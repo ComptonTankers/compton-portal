@@ -102,7 +102,7 @@
   async function stockLineFull(s) { const l = stockLine(s), r = await inspection(s.id, false); if (!r) { l.notes = (s.long_description ? s.long_description + '\n' : '') + 'Sold as seen, subject to inspection'; return l; }
     const v = (k) => ((r.rows.find(([, lab]) => lab.toLowerCase() === k) || [])[2] || '').trim();
     const title = [v('make'), v('model')].filter(Boolean).join(' '), yr = v('year of registration') || v('year of manufacture') || v('year');
-    if (title) l.desc = title + (yr ? ' (' + yr + ')' : '') + ' – ' + s.reg;
+    if (title) l.desc = title + (yr ? ' (' + yr + ')' : '') + ' – ' + String(s.reg || '').split(/\s+[-–]\s+/)[0];
     l.notes = [v('body type'), v('condition'), 'Inspected ' + r.date + ' – full report attached', 'Sold as seen'].filter(Boolean).join(' · ');
     if (s.long_description) l.notes = s.long_description + '\n' + l.notes; return l; }
   // kit on order (Kit on order page) – quote it before it arrives
@@ -343,41 +343,57 @@
     w.document.write('<p style="font-family:Arial;padding:30px;color:#164698">Preparing the quote…</p>');
     const insp = []; for (const l of (q.lines || []).filter((l) => l.type === 'sale')) { const st = stockOf(l); if (st) { const r = await inspection(st.id, true); if (r) insp.push(Object.assign(r, { title: l.desc || st.reg })); } }
     const inspHtml = insp.map((r) => { let g = '';
-      return `<div class="pb"></div><h3 style="font-size:14pt;margin-top:0">Inspection report – ${esc(r.title)}</h3><div class="sm" style="margin-bottom:8px">Inspected ${esc(r.date)}${r.status === 'reviewed' ? ' · checked by Compton Tankers' : ''}${r.defects.length ? ' · ' + r.defects.length + ' item' + (r.defects.length > 1 ? 's' : '') + ' noted' : ''}</div>
+      return `<div class="pb"></div><div class="eyb">Inspection report</div><h2 class="h2">${esc(r.title)}</h2><div class="sub">Inspected ${esc(r.date)}${r.status === 'reviewed' ? ' · checked by Compton Tankers' : ''}${r.defects.length ? ' · ' + r.defects.length + ' item' + (r.defects.length > 1 ? 's' : '') + ' noted' : ''}</div>
         ${r.photos.length ? `<div class="pg">${r.photos.map((x) => `<figure><img src="${x.src}" alt=""><figcaption>${esc(x.label || '')}</figcaption></figure>`).join('')}</div>` : ''}
-        <table class="it">${r.rows.map(([cat, l, v]) => { const h = cat !== g ? `<tr><th colspan="2">${esc(cat)}</th></tr>` : ''; g = cat; return h + `<tr><td>${esc(l)}</td><td>${esc(v)}</td></tr>`; }).join('')}</table>
-        ${r.defects.filter((x) => x.note).length ? `<h3>Items noted</h3><ul>${r.defects.filter((x) => x.note).map((x) => `<li>${esc(x.note)}</li>`).join('')}</ul>` : ''}`; }).join('');
+        <div class="box"><h4>Inspection details</h4><table class="nt it">${r.rows.map(([cat, l, v]) => { const h = cat !== g ? `<tr><th colspan="2" class="ig">${esc(cat)}</th></tr>` : ''; g = cat; return h + `<tr><td>${esc(l)}</td><td>${esc(v)}</td></tr>`; }).join('')}</table></div>
+        ${r.defects.filter((x) => x.note).length ? `<div class="box"><h4>Items noted</h4><ul>${r.defects.filter((x) => x.note).map((x) => `<li>${esc(x.note)}</li>`).join('')}</ul></div>` : ''}`; }).join('');
     w.document.open();
+    const FR = X.fleetReg;
     const row = (l) => { const hire = l.type === 'hire', wk = hire || l.per === 'week', total = (+l.qty || 0) * (+l.rate || 0) * (wk ? 52 / 12 : 1);
-      const FR = X.fleetReg, cat = hire && FR && l.cat_id ? FR.cat(l.cat_id) : {};
+      const cat = hire && FR && l.cat_id ? FR.cat(l.cat_id) : {};
       const unitTxt = (un) => { const u = FR && FR.units().find((x) => FR.norm(x.unit) === FR.norm(un)); if (!u) return '<div class="ud"><b>' + esc(un) + '</b></div>'; const d = FR.fullDesc(u);
-        return '<div class="ud"><b>' + esc(u.unit) + '</b>' + (d.reg ? ' (' + esc(d.reg) + ')' : '') + ' – ' + esc(d.title) + (d.year || d.condition ? ' · ' + esc([d.year, d.condition].filter(Boolean).join(', ')) : '') + (d.long ? '<br><span class="sm">' + esc(d.long) + '</span>' : d.lines.length ? '<br><span class="sm">' + esc(d.lines.join(' · ')) + '</span>' : '') + '</div>'; };
-      return `<tr><td><b>${esc(l.desc || '')}</b>${cat.description ? `<br><span class="sm">${esc(cat.description)}</span>` : ''}${l.notes ? `<br><span class="sm">${esc(l.notes).replace(/\n/g, "<br>")}</span>` : ''}${l.units && l.units.length ? l.units.map(unitTxt).join('') : ''}</td>
-        <td class="n">${l.qty || 1}</td><td class="n">${l.rate !== '' && l.rate != null ? gbp(l.rate) : '–'}<br><span class="sm">${hire ? 'per unit / week' : l.per === 'week' ? 'per week' : 'each'}</span></td>
-        <td class="n">${hire && l.term ? l.term + ' months' : ''}</td><td class="n">${gbp(total)}<br><span class="sm">${wk ? 'per month' : 'one-off'}</span></td></tr>`; };
+        return '<div class="ud"><b>' + esc(u.unit) + '</b>' + (d.reg ? ' (' + esc(d.reg) + ')' : '') + ' – ' + esc(d.title) + (d.year || d.condition ? ' · ' + esc([d.year, d.condition].filter(Boolean).join(', ')) : '') + (d.long ? '<div class="kd">' + esc(d.long) + '</div>' : d.lines.length ? '<div class="kd">' + esc(d.lines.join(' · ')) + '</div>' : '') + '</div>'; };
+      const long = (l.notes || '').trim(), many = l.type === 'sale' && long.length > 90;
+      return `<tr><td class="dl"><span class="ty">${hire ? 'Hire' : l.type === 'sale' ? 'Sale' : 'Extra'}</span><b>${esc(l.desc || '')}</b>${cat.description ? `<div class="kd">${esc(cat.description)}</div>` : ''}${long && !many ? `<div class="kd">${esc(long).replace(/\n/g, '<br>')}</div>` : ''}${l.units && l.units.length ? l.units.map(unitTxt).join('') : ''}</td>
+        <td>${l.qty || 1}</td><td>${l.rate !== '' && l.rate != null ? gbp(l.rate) : '–'}<div class="m">${hire ? 'per unit / week' : l.per === 'week' ? 'per week' : 'each'}</div></td>
+        <td>${hire && l.term ? l.term + ' months' : '–'}</td><td><b>${gbp(total)}</b><div class="m">${wk ? 'per month' : 'one-off'}</div></td></tr>${many ? `<tr><td colspan="5" class="ks"><div class="ksh">Description</div><div class="kd">${esc(long).replace(/\n/g, '<br>')}</div></td></tr>` : ''}`; };
+    const kind = t.sale && !t.weekly ? 'Sales quotation' : t.sale ? 'Quotation' : 'Hire quotation';
+    const big = t.sale ? ['Sale price', gbp(t.sale + (t.oneoff || 0)), t.oneoff ? 'including ' + gbp(t.oneoff) + ' extras' : ''] : t.weekly ? ['Hire per month', gbp(t.monthly), gbp(t.weekly) + ' a week'] : ['Total', gbp(t.oneoff), ''];
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Quote ${esc(q.ref)} v${q.version} – ${esc(q.customer || '')}</title><style>
-      @page{size:A4;margin:16mm 18mm 22mm}body{font-family:Arial,sans-serif;color:#0B2A66;font-size:10.5pt;margin:0}
-      .hd{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #E4611D;padding-bottom:10px}.hd img{height:62px}.hd .r{text-align:right;font-size:9pt;line-height:1.5}.hd .r b{color:#164698}.tag{color:#E4611D;font-weight:bold;font-size:9pt}
-      h1{font-size:20pt;margin:22px 0 4px;color:#164698}.meta{display:flex;gap:34px;flex-wrap:wrap;margin:10px 0 16px;font-size:10pt}.meta div span{display:block;color:#6B7280;font-size:8.5pt}
-      table{width:100%;border-collapse:collapse;margin:8px 0 12px}th{background:#164698;color:#fff;text-align:left;padding:7px 8px;font-size:9.5pt}td{padding:8px;border-bottom:1px solid #E3E7EE;vertical-align:top}td.n,th.n{text-align:right}.sm{color:#6B7280;font-size:8.5pt}
-      .tots{display:flex;gap:0;justify-content:flex-end;margin:4px 0 16px}.tots div{border:1px solid #164698;padding:8px 14px;text-align:right;margin-left:-1px}.tots span{display:block;font-size:8.5pt;color:#6B7280}.tots b{font-size:12pt}
-      h3{font-size:11pt;color:#164698;margin:16px 0 6px}.pb{page-break-before:always}.pg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.pg figure{margin:0}.pg img{width:100%;height:62mm;object-fit:cover;border-radius:4px}.pg figcaption{font-size:8pt;color:#6B7280}table.it td{padding:4px 8px;font-size:9.5pt}table.it td:first-child{color:#6B7280;width:42%}table.it th{background:#EEF3FB;color:#164698}.ud{margin-top:5px;padding-left:8px;border-left:2px solid #E4611D;font-size:9.5pt}ul{margin:0;padding-left:18px;color:#222}li{margin:3px 0}.no{color:#222}
-      .acc{margin-top:18px;border:1.5px solid #164698;border-radius:6px;padding:12px 14px;page-break-inside:avoid}.acc .g{display:grid;grid-template-columns:1fr 1fr;gap:18px 28px;margin-top:10px}.acc .f{border-bottom:1px solid #94A3B8;height:26px;font-size:8.5pt;color:#6B7280}
-      .ft{position:fixed;bottom:0;left:0;right:0;border-top:1px solid #164698;padding-top:6px;font-size:7.5pt;color:#6B7280}.ft b{color:#164698}@media screen{body{max-width:820px;margin:20px auto;padding:20px}.ft{position:static;margin-top:40px}}
+      @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');@page{size:A4;margin:12mm 14mm 14mm}
+      body{font-family:Poppins,Arial,sans-serif;color:#082956;font-size:9pt;margin:0}
+      .ph{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #F15C16;padding-bottom:8px;margin-bottom:12px}.ph img{height:46px}.ph span.r{color:#82868C;font-size:8.5pt;text-align:right;line-height:1.5}
+      .pt{margin:4px 0 12px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px}.eyb{color:#F15C16;font-weight:700;text-transform:uppercase;letter-spacing:1px;font-size:8.5pt}.pt h1{font-size:21pt;margin:2px 0 0;line-height:1.15}.h2{font-size:17pt;margin:2px 0 0}.sub{color:#82868C;font-size:9.5pt;margin-bottom:10px}
+      .facts{display:grid;grid-template-columns:auto auto;gap:2px 14px;text-align:right;white-space:nowrap}.facts dt{color:#82868C}.facts dd{margin:0;font-weight:600}
+      .box{border:1px solid #E6E9EE;border-radius:8px;padding:10px 14px;margin-bottom:10px;break-inside:avoid;page-break-inside:avoid}.box h4{margin:0 0 6px;font-size:11pt;border-bottom:2px solid #F15C16;display:inline-block;padding-bottom:2px}
+      dl.kv{display:grid;grid-template-columns:120px 1fr;gap:3px 10px;margin:4px 0 0}dl.kv dt{color:#82868C}dl.kv dd{margin:0}
+      .intro{margin:0 0 10px;line-height:1.6}table{width:100%;border-collapse:collapse}tr{page-break-inside:avoid}
+      .eqw{border:1px solid #D5DBE5;border-radius:8px;overflow:hidden;margin:6px 0 4px}.eq th{background:#082956;color:#fff;font-weight:600;font-size:8.5pt;padding:8px 6px;text-align:center}.eq th:first-child{text-align:left}
+      .eq td{border-top:1px solid #D5DBE5;padding:9px 6px;text-align:center;vertical-align:top}.eq td.dl{text-align:left}.eq td+td{border-left:1px solid #D5DBE5}.ty{display:inline-block;background:#FDE7DB;color:#B8470F;border-radius:4px;font-size:7pt;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:1px 5px;margin-right:6px}
+      .ks{text-align:left!important;background:#FAFBFD}.ksh{font-weight:600;font-size:8.5pt;margin-bottom:3px}.kd{color:#334155;font-size:8.5pt;line-height:1.55;margin-top:3px;white-space:normal}.m{color:#82868C;font-size:7.5pt}.ud{margin-top:6px;padding-left:8px;border-left:2px solid #F15C16;font-size:8.5pt}
+      .tots{display:flex;gap:10px;justify-content:flex-end;align-items:stretch;margin-top:10px}.tots .t{border:1px solid #D5DBE5;border-radius:8px;padding:6px 14px;text-align:right}.tots span{display:block;font-size:7.5pt;color:#82868C;text-transform:uppercase;letter-spacing:.5px}.tots b{font-size:11pt}
+      .tots .main{background:#082956;color:#fff;border-color:#082956}.tots .main span{color:#FDBA8C}.tots .main b{font-size:15pt}.tots .main i{display:block;font-style:normal;font-size:7.5pt;color:#CBD5E1}
+      ul{margin:4px 0 0;padding-left:18px}li{margin:3px 0;line-height:1.5}.sig{display:grid;grid-template-columns:1fr 1fr;gap:16px 26px;margin-top:10px}.sig div{border-bottom:1px solid #94A3B8;height:28px;font-size:8pt;color:#82868C}
+      .cta{background:#F15C16;color:#fff;border-radius:8px;padding:9px 14px;display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px;font-weight:600}.cta span{font-weight:400;font-size:8.5pt}
+      .pb{page-break-before:always}.pg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 10px}.pg figure{margin:0}.pg img{width:100%;height:62mm;object-fit:cover;border-radius:8px}.pg figcaption{font-size:7.5pt;color:#82868C;margin-top:2px}
+      .it td{padding:4px 6px;border-bottom:1px solid #EEF1F5;font-size:8.5pt}.it td:first-child{color:#82868C;width:42%}.it th.ig{text-align:left;font-size:8.5pt;color:#082956;padding:8px 6px 3px;border-bottom:1px solid #F15C16}
+      .ft{margin-top:14px;border-top:1px solid #E6E9EE;padding-top:6px;color:#82868C;font-size:7.5pt;text-align:center}@media screen{body{max-width:820px;margin:20px auto;padding:20px}}
       </style></head><body>
-      <div class="hd"><span style="display:flex;align-items:center;gap:14px"><img src="${base + LOGO}" alt="Compton Tankers"><img src="${base}assets/tanker-rent-logo.png" alt="Tanker Rent UK" style="height:36px;width:auto;padding-left:14px;border-left:1px solid #D5DBE5"></span><div class="r"><div class="tag">Tanker Rent UK Ltd, trading as Compton Tankers</div><b>T</b> 01525 371 707<br><b>E</b> info@comptontankers.com<br><b>W</b> www.comptontankers.com</div></div>
-      <h1>${t.sale && !t.weekly ? 'Sales quotation' : 'Quotation'}</h1>
-      <div class="meta"><div><span>Quote</span>${esc(q.ref)}${q.version > 1 ? ' v' + q.version : ''}</div><div><span>Date</span>${fd(q.quote_date)}</div><div><span>Valid until</span>${fd(q.valid_until)}</div>
-        <div><span>For</span><b>${esc(q.customer || '')}</b>${q.customer_address ? '<br>' + esc(q.customer_address).replace(/\n/g, '<br>') : ''}${q.contact_name ? '<br>FAO ' + esc(q.contact_name) : ''}</div>${q.site ? `<div><span>Site / delivery</span>${esc(q.site)}</div>` : ''}</div>
-      <p class="no">${esc(q.intro || INTRO)}</p>
-      <table><tr><th>Description</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Minimum term</th><th class="n">Total</th></tr>${q.lines.map(row).join('')}</table>
-      <div class="tots">${t.weekly ? `<div><span>Hire per month</span><b>${gbp(t.monthly)}</b></div>` : ''}${t.oneoff ? `<div><span>One-off charges</span><b>${gbp(t.oneoff)}</b></div>` : ''}${t.sale ? `<div><span>Sale price</span><b>${gbp(t.sale)}</b></div>` : ''}<div><span>VAT</span><b>excluded</b></div></div>
-      ${terms.length ? `<h3>Terms</h3><ul>${terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      <div class="acc"><b>Acceptance</b> – to go ahead, sign and return this page, or reply to this quote by email.<div class="g"><div class="f">Name</div><div class="f">Position</div><div class="f">Signature</div><div class="f">Date</div><div class="f">Purchase order no.</div><div class="f">Required start date</div></div></div>
-      <div class="no" style="margin-top:18px">Kind regards,<br><br><b>${esc(who)}</b><br>Compton Tankers</div>
+      <div class="ph"><span style="display:flex;align-items:center;gap:14px"><img src="${base + LOGO}" alt="Compton Tankers"><img src="${base}assets/tanker-rent-logo.png" alt="Tanker Rent UK" style="height:36px;width:auto;padding-left:14px;border-left:1px solid #D5DBE5"></span><span class="r"><b style="color:#082956">Tanker Rent UK Ltd</b>, trading as Compton Tankers<br>01525 371 707 · info@comptontankers.com</span></div>
+      <div class="pt"><div><div class="eyb">${kind} ${esc(q.ref || '')}${q.version > 1 ? ' v' + q.version : ''}</div><h1>${esc(q.customer || '')}</h1></div>
+        <dl class="facts"><dt>Quote date</dt><dd>${fd(q.quote_date)}</dd><dt>Valid until</dt><dd>${fd(q.valid_until)}</dd><dt>Prepared by</dt><dd>${esc(who)}</dd></dl></div>
+      <div class="box"><h4>Customer</h4><dl class="kv"><dt>Company</dt><dd><b>${esc(q.customer || '')}</b></dd>${q.customer_address ? `<dt>Address</dt><dd>${esc(q.customer_address).replace(/\n/g, '<br>')}</dd>` : ''}${q.contact_name ? `<dt>Contact</dt><dd>${esc([q.contact_name, q.contact_phone].filter(Boolean).join(' · '))}</dd>` : ''}${q.contact_email ? `<dt>Email</dt><dd>${esc(q.contact_email)}</dd>` : ''}${q.site ? `<dt>Site / delivery</dt><dd>${esc(q.site)}</dd>` : ''}</dl></div>
+      <div class="box"><h4>From</h4><dl class="kv"><dt>Company</dt><dd><b>Tanker Rent UK Ltd</b> (No. 04432719), trading as Compton Tankers</dd><dt>Address</dt><dd>Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS</dd><dt>Contact</dt><dd>${esc(who)} · 01525 371 707 · info@comptontankers.com</dd></dl></div>
+      <p class="intro">${esc(q.intro || INTRO)}</p>
+      <div class="box"><h4>1. What we are quoting</h4><div class="eqw"><table class="eq"><tr><th>Description</th><th>Qty</th><th>Rate (ex VAT)</th><th>Minimum term</th><th>Total (ex VAT)</th></tr>${q.lines.map(row).join('')}</table></div>
+        <div class="tots">${t.sale && t.oneoff ? `<div class="t"><span>Extras</span><b>${gbp(t.oneoff)}</b></div>` : ''}${t.sale && t.weekly ? `<div class="t"><span>Hire per month</span><b>${gbp(t.monthly)}</b></div>` : ''}${!t.sale && t.weekly && t.oneoff ? `<div class="t"><span>One-off charges</span><b>${gbp(t.oneoff)}</b></div>` : ''}${t.contract ? `<div class="t"><span>Over the minimum term</span><b>${gbp(t.contract)}</b></div>` : ''}
+          <div class="t main"><span>${big[0]} · ex VAT</span><b>${big[1]}</b>${big[2] ? `<i>${big[2]}</i>` : ''}</div></div></div>
+      ${terms.length ? `<div class="box"><h4>2. Terms</h4><ul>${terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+      <div class="box"><h4>${terms.length ? '3' : '2'}. Acceptance</h4><div>To go ahead, sign and return this page, or simply reply to this quote by email.</div><div class="sig"><div>Name</div><div>Position</div><div>Signature</div><div>Date</div><div>Purchase order no.</div><div>${t.sale && !t.weekly ? 'Collection / delivery date' : 'Required start date'}</div></div></div>
+      <div class="cta">Questions about this quote? <span>Call ${esc(who)} on 01525 371 707 · info@comptontankers.com</span></div>
       ${inspHtml}
-      <div class="ft"><b>Leighton Buzzard · Ellesmere Port · Mpumalanga, South Africa</b><br>Compton Tankers is a trading name of Tanker Rent UK Limited. Registered in England and Wales, company number 04432719. Registered office: Comptons Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS.</div>
-      <script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`);
+      <div class="ft">Tanker Rent UK Ltd · trading as Compton Tankers · Registered in England No. 04432719 · Leighton Buzzard · Ellesmere Port · Mpumalanga, South Africa</div>
+      <script>window.onload=function(){setTimeout(function(){window.print()},600)}<\/script></body></html>`);
     w.document.close();
   }
   X.quotes = { totals };
