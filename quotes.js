@@ -133,6 +133,15 @@
     box.querySelectorAll('[data-sk]').forEach((b) => (b.onclick = async () => { b.disabled = true; b.textContent = 'Loading…'; cb(await stockLineFull(STOCK.find((x) => x.id === +b.dataset.sk))); }));
   }
 
+  // action bar styling (quote editor)
+  (function () { if (document.getElementById('qbar-css')) return; const c = document.createElement('style'); c.id = 'qbar-css';
+    c.textContent = `.qbar{position:sticky;bottom:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;background:#fff;border:1px solid #E3E7EE;border-radius:12px;padding:12px 16px;margin-top:12px;box-shadow:0 -4px 18px rgba(8,41,86,.08)}
+      .qgrp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.qgrp+.qgrp{padding-left:18px;border-left:1px solid #E3E7EE}.qend{margin-left:auto}.qlab{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#94A3B8;font-weight:600;margin-right:2px}
+      .qb{font:inherit;font-size:14px;font-weight:600;border-radius:8px;padding:9px 16px;cursor:pointer;border:1.5px solid transparent;line-height:1.1;transition:background .15s,box-shadow .15s}.qb:hover{box-shadow:0 2px 8px rgba(8,41,86,.15)}.qb:disabled{opacity:.5;cursor:default}
+      .qb-pri{background:#082956;color:#fff}.qb-pri:hover{background:#0B3A7A}.qb-acc{background:#F15C16;color:#fff}.qb-acc:hover{background:#D84E0F}.qb-out{background:#fff;color:#082956;border-color:#082956}.qb-out:hover{background:#F1F5FA}
+      .qb-ok{background:#16A34A;color:#fff}.qb-ok:hover{background:#15803D}.qb-no{background:#fff;color:#B91C1C;border-color:#FCA5A5}.qb-no:hover{background:#FEF2F2}
+      .qb-ghost{background:transparent;color:#475569;border-color:#E3E7EE;font-weight:500}.qb-ghost:hover{background:#F8FAFC}.qb-del{color:#B91C1C}.qlink{font-size:13px;color:#475569}.qok{font-size:13px;color:#15803D;font-weight:600}.qmsg{flex-basis:100%;font-size:12.5px;color:#64748B}.qmsg:empty{display:none}`;
+    document.head.appendChild(c); })();
   // ---------------- editor ----------------
   function editor() {
     const q = CUR, locked = ['Accepted', 'Declined', 'Superseded'].includes(q.status), FR = X.fleetReg, cats = FR ? FR.cats().filter((c) => c.active !== false) : [];
@@ -156,11 +165,13 @@
         <table><thead><tr><th>Type</th><th>Description</th><th class="n">Qty</th><th class="n">Rate £</th><th>Per</th><th class="n">Min term (months)</th><th class="n">Total</th><th></th></tr></thead><tbody id="qe_lines"></tbody></table>
         <div id="qe_tot" style="margin-top:10px"></div></div>
       <div class="card"><h3>Terms</h3><textarea id="qe_terms" rows="5" style="width:100%" ${locked ? 'disabled' : ''}>${esc(q.terms || '')}</textarea></div>
-      <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        ${locked ? '' : '<button class="pri2" id="qe_save">Save</button>'}<button id="qe_pdf">Quote PDF${q.status === 'Draft' && !locked ? ' and mark as sent' : ''}</button>
-        ${q.id && !locked ? '<button id="qe_acc" style="border-color:#16A34A;color:#15803D">Customer accepted</button><button id="qe_dec" style="border-color:#DC2626;color:#B91C1C">Declined</button>' : ''}
-        ${q.id ? '<button id="qe_ver">New version</button>' : ''}${q.status === 'Accepted' && (q.lines || []).some((l) => l.type !== 'hire') ? (q.invoice_no ? `<span class="small" style="color:#15803D"><b>Invoiced ${esc(q.invoice_no)}</b> ${new Date(q.invoiced_at).toLocaleDateString('en-GB')}${q.paid_at ? ' · paid ' + new Date(q.paid_at).toLocaleDateString('en-GB') : ''}</span>${q.paid_at ? '' : '<button id="qe_paid">Mark as paid</button>'}` : '<button id="qe_dep">Deposit invoice</button><button class="pri2" id="qe_fin">Final invoice</button><a href="#" class="small" id="qe_inv" title="If the invoice was raised in Xero by hand">already invoiced in Xero?</a>') + '<span id="qe_invs" class="small"></span>' : ''}${q.status === 'Accepted' && (q.lines || []).some((l) => l.type === 'hire') ? (HA.find((h) => h.quote_id === q.id) ? `<a class="small" href="#/p-agreements?a=${HA.find((h) => h.quote_id === q.id).id}">Hire agreement ${esc(HA.find((h) => h.quote_id === q.id).ref)} (${esc(HA.find((h) => h.quote_id === q.id).status)})</a>` : '<button class="pri2" id="qe_ha">Raise hire agreement</button>') : ''}${q.id && q.status === 'Draft' ? '<button id="qe_del" style="margin-left:auto">Delete draft</button>' : ''}
-        ${deal ? `<a href="#/p-pipeline" class="small" style="margin-left:auto">Open in pipeline (${esc(deal.ref)})</a>` : ''}<span id="qe_msg" class="small muted"></span></div>`;
+      <div class="qbar">
+        <div class="qgrp">${locked ? '' : '<button class="qb qb-pri" id="qe_save">Save</button>'}<button class="qb qb-out" id="qe_pdf">${q.status === 'Draft' && !locked ? 'Quote PDF and mark as sent' : 'Quote PDF'}</button></div>
+        ${q.id && !locked ? '<div class="qgrp"><span class="qlab">Customer’s answer</span><button class="qb qb-ok" id="qe_acc">✓ Accepted</button><button class="qb qb-no" id="qe_dec">✕ Declined</button></div>' : ''}
+        ${q.status === 'Accepted' && (q.lines || []).some((l) => l.type !== 'hire') ? '<div class="qgrp"><span class="qlab">Invoicing</span>' + (q.invoice_no ? `<span class="qok">Invoiced ${esc(q.invoice_no)} · ${new Date(q.invoiced_at).toLocaleDateString('en-GB')}${q.paid_at ? ' · paid ' + new Date(q.paid_at).toLocaleDateString('en-GB') : ''}</span>${q.paid_at ? '' : '<button class="qb qb-out" id="qe_paid">Mark as paid</button>'}` : '<button class="qb qb-out" id="qe_dep">Deposit invoice</button><button class="qb qb-acc" id="qe_fin">Final invoice</button><a href="#" class="qlink" id="qe_inv" title="If the invoice was raised in Xero by hand">already invoiced in Xero?</a>') + '<span id="qe_invs" class="small"></span></div>' : ''}
+        ${q.status === 'Accepted' && (q.lines || []).some((l) => l.type === 'hire') ? '<div class="qgrp"><span class="qlab">Hire</span>' + (HA.find((h) => h.quote_id === q.id) ? `<a class="qb qb-out" style="text-decoration:none" href="#/p-agreements?a=${HA.find((h) => h.quote_id === q.id).id}">Hire agreement ${esc(HA.find((h) => h.quote_id === q.id).ref)} (${esc(HA.find((h) => h.quote_id === q.id).status)})</a>` : '<button class="qb qb-acc" id="qe_ha">Raise hire agreement</button>') + '</div>' : ''}
+        <div class="qgrp qend">${q.id ? '<button class="qb qb-ghost" id="qe_ver">New version</button>' : ''}${q.id && q.status === 'Draft' ? '<button class="qb qb-ghost qb-del" id="qe_del">Delete draft</button>' : ''}${deal ? `<a href="#/p-pipeline" class="qlink">Open in pipeline (${esc(deal.ref)})</a>` : ''}</div>
+        <div id="qe_msg" class="qmsg"></div></div>`;
     lines(); wire(locked);
   }
   function lines() {

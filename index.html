@@ -56,7 +56,7 @@ svg text{font-family:Barlow,sans-serif}
 iframe.emb{width:100%;border:0;height:calc(100vh - 20px);margin:-24px -28px;width:calc(100% + 56px);background:var(--bg)}
 .tip{position:fixed;pointer-events:none;background:#16202D;color:#fff;padding:6px 9px;border-radius:6px;font-size:12.5px;z-index:60;display:none;max-width:260px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
-.form button{padding:9px 14px;border:0;border-radius:8px;background:var(--blue);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.form button{padding:9px 15px;border:1.5px solid #082956;border-radius:8px;background:#082956;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .mb{display:none;position:sticky;top:0;background:var(--blue);color:#fff;padding:10px 14px;z-index:30;align-items:center;gap:10px}
 .mb button{background:none;border:1px solid #fff5;color:#fff;border-radius:8px;padding:4px 10px;font:inherit}
 @media(max-width:820px){aside{transform:translateX(-100%);transition:.2s}aside.open{transform:none}main{margin-left:0;padding:16px}.mb{display:flex}iframe.emb{margin:-16px;width:calc(100% + 32px)}}
@@ -80,7 +80,21 @@ table.cf tr.tot td{font-weight:700;background:#fafbfd}table.cf tr.tot .lab{backg
 table.cf tr.bal td{font-weight:600}table.cf tr.big td{background:#eef2f9;font-size:14px}table.cf tr.big .lab{background:#eef2f9}
 table.cf td.var{font-size:12px;min-width:54px}table.cf td.var.g{color:var(--good)}table.cf td.var.b{color:var(--bad)}
 table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--mut)}
-.mini{font:inherit;font-size:12px;padding:4px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;cursor:pointer;color:var(--blue)}.mini.pri2{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
+
+
+/* ---- buttons: one style everywhere (navy outline; orange = the main action; navy filled = save) ---- */
+:where(#main,.dlg,.dh-dw,.dlg-bg) button,:where(#main) a.btnx{font:inherit;font-size:14px;font-weight:600;line-height:1.15;border-radius:8px;padding:8px 15px;cursor:pointer;border:1.5px solid #082956;background:#fff;color:#082956;transition:background .15s,box-shadow .15s}
+:where(#main,.dlg,.dh-dw,.dlg-bg) button:hover{background:#F1F5FA;box-shadow:0 2px 8px rgba(8,41,86,.12)}
+:where(#main,.dlg,.dh-dw,.dlg-bg) button:disabled{opacity:.5;cursor:default;box-shadow:none}
+:where(#main,.dlg,.dh-dw,.dlg-bg) button.pri2,.dlg .acts button.go{background:#F15C16;border-color:#F15C16;color:#fff}
+:where(#main,.dlg,.dh-dw,.dlg-bg) button.pri2:hover,.dlg .acts button.go:hover{background:#D84E0F;border-color:#D84E0F}
+:where(#main) button[id$="_save"]:not(.mini),:where(#main) button[id$="save"]:not(.mini){background:#082956;border-color:#082956;color:#fff}
+:where(#main) button[id$="_save"]:not(.mini):hover{background:#0B3A7A}
+.dlg .acts button{font-weight:600;border:1.5px solid #CBD5E1;color:#334155}
+.mini,a.mini{display:inline-block;font:inherit;font-size:12.5px;font-weight:600;line-height:1.2;padding:5px 11px;border:1px solid #CBD5E1;border-radius:7px;background:#fff;color:#082956;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s}
+.mini:hover,a.mini:hover{background:#F1F5FA;border-color:#082956}.mini.pri2,a.mini.pri2{background:#F15C16;border-color:#F15C16;color:#fff}.mini.pri2:hover{background:#D84E0F}
+:where(#main) button[style*="#b3261e"],:where(#main) button[style*="#B91C1C"],:where(#main) button[style*="#DC2626"]{border-color:#FCA5A5!important;color:#B91C1C!important;background:#fff}
+:where(#main) button[style*="#16A34A"]{background:#16A34A!important;border-color:#16A34A!important;color:#fff!important}
 </style></head><body>
 <div id="gate"><div class="box"><img src="assets/compton-logo.png" alt="Compton Tankers" style="height:64px;display:block;margin:0 0 14px"><p>Staff portal – please sign in</p>
 <label for="em">Email</label><input id="em" type="email" autocomplete="username">
@@ -457,7 +471,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="terms.js?v=1"></script>
 <script src="agreement-doc.js?v=6"></script>
 <script src="agreements.js?v=6"></script>
-<script src="quotes.js?v=11"></script>
+<script src="quotes.js?v=12"></script>
 <script src="invoice-doc.js?v=3"></script>
 <script src="invoices.js?v=3"></script>
 <script src="forecast.js?v=1"></script>
