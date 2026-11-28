@@ -31,7 +31,8 @@
     const days = Math.max(0, Math.round((Date.now() - new Date(s.created_at)) / 864e5));
     return { nbv, basis, settle, hpKnown: !!hp || s.hp_settle_override != null, ask, cash: ask != null ? ask - settle : null, profit: ask != null && basis != null ? ask - basis : null, days, pm: hp ? hp.pm : 0, faId: fa && fa.id };
   }
-  X.salesStock = { load, val, held: () => ST.filter(HELD) };   // used by the board pack
+  X.salesStock = { load, val, held: () => ST.filter(HELD) };
+  addEventListener('hashchange', () => { if (!/^#\/p-sales(\?|$)/.test(location.hash)) document.querySelectorAll('.dh-dw,.dh-dbg').forEach((x) => x.remove()); });   // used by the board pack
 
   // ---- photos: one signed link per inspection photo (private bucket) ----
   const jobPhotos = (j) => { const d = (j && j.data) || {}; return [...(d.cutouts || []).filter((c) => c && c.path).map((c) => ({ path: c.path, label: 'Cut-out' })), ...(d.photos || []).filter((p) => p && p.path && p.status !== 'skipped').map((p) => ({ path: p.path, label: p.label || p.key || '' }))]; };
@@ -148,6 +149,8 @@
         ${rows.length ? `<table class="dh-kv">${rows.slice(0, 40).map((r) => `<tr><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</table>${rows.length > 40 ? `<div class="small muted">…and ${rows.length - 40} more</div>` : ''}` : ''}</div>`;
     const q = (x) => dw.querySelector(x), msg = (t, ok) => { q('#du_msg').innerHTML = `<span style="color:${ok ? '#15803D' : '#b3261e'}">${esc(t)}</span>`; };
     q('#du_x').onclick = () => close(dw._dirty);
+    // links to other pages (quote, inspection, invoices…) must take the panel away with them
+    dw.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener('click', () => { dw.remove(); bg.remove(); }));
     dw.querySelectorAll('.dh-th img').forEach((t) => (t.onclick = () => { q('#du_big').src = t.src; dw.querySelectorAll('.dh-th img').forEach((x) => x.classList.toggle('on', x === t)); }));
     const save = async (body, input) => { try { await patch('stock', s.id, body); Object.assign(s, body); dw._dirty = true; if (input) input.style.background = '#ECFDF3'; } catch (e) { msg('Could not save: ' + e.message); } };
     q('#du_ld').onchange = (e) => save({ long_description: e.target.value.trim() || null }, e.target);
