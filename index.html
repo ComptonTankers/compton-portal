@@ -95,6 +95,13 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 .mini:hover,a.mini:hover{background:#F1F5FA;border-color:#082956}.mini.pri2,a.mini.pri2{background:#F15C16;border-color:#F15C16;color:#fff}.mini.pri2:hover{background:#D84E0F}
 :where(#main) button[style*="#b3261e"],:where(#main) button[style*="#B91C1C"],:where(#main) button[style*="#DC2626"]{border-color:#FCA5A5!important;color:#B91C1C!important;background:#fff}
 :where(#main) button[style*="#16A34A"]{background:#16A34A!important;border-color:#16A34A!important;color:#fff!important}
+
+/* ---- text boxes: one style everywhere ---- */
+:where(#main,.dlg,.dh-dw) textarea{width:100%;font:inherit;font-size:14px;line-height:1.5;padding:9px 11px;border:1px solid #cdd5e0;border-radius:8px;background:#fff;color:#16202D;resize:vertical}
+:where(#main,.dlg,.dh-dw) :is(input,select,textarea){transition:border-color .15s,box-shadow .15s}
+:where(#main,.dlg,.dh-dw) :is(input,select,textarea):focus{outline:none;border-color:#082956;box-shadow:0 0 0 3px rgba(8,41,86,.12)}
+:where(#main,.dlg,.dh-dw) :is(input,select,textarea):disabled{background:#F8FAFC;color:#475569}
+:where(#main) textarea.small,:where(#main) input.small{font-size:13px}
 </style></head><body>
 <div id="gate"><div class="box"><img src="assets/compton-logo.png" alt="Compton Tankers" style="height:64px;display:block;margin:0 0 14px"><p>Staff portal – please sign in</p>
 <label for="em">Email</label><input id="em" type="email" autocomplete="username">
@@ -109,15 +116,19 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <aside id="side"><div class="brand"><a href="#/home" data-r="" style="background:#fff;padding:10px 12px;margin:0;display:block"><img src="assets/compton-logo.png" alt="Compton Tankers" style="height:46px;display:block"></a></div>
 <a href="#/home" data-r="home">Overview</a>
 <input id="navq" class="navq" placeholder="Find a page…" autocomplete="off">
-<div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">5</span></button><div class="nb">
+<div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">7</span></button><div class="nb">
 <a href="#/p-availability" data-r="p-availability">Availability</a>
 <a href="#/p-register" data-r="p-register">Fleet register</a>
+<a href="#/p-quotes?div=hire" data-r="p-quotes">Hire quotes</a>
+<a href="#/p-pipeline?div=hire" data-r="p-pipeline">Hire pipeline</a>
 <a href="#/p-agreements" data-r="p-agreements">Hire agreements</a>
 <a href="#/p-fleet" data-r="p-fleet">Fleet performance</a>
 <a href="#/p-assets" data-r="p-assets">Asset summary</a>
 </div></div>
-<div class="ng" data-g="sales"><button type="button" class="nh">Sales<span class="nc">4</span></button><div class="nb">
+<div class="ng" data-g="sales"><button type="button" class="nh">Sales<span class="nc">6</span></button><div class="nb">
 <a href="#/p-salesov" data-r="p-salesov">Sales overview</a>
+<a href="#/p-quotes?div=sales" data-r="p-quotes">Sales quotes</a>
+<a href="#/p-pipeline?div=sales" data-r="p-pipeline">Sales pipeline</a>
 <a href="#/p-sales" data-r="p-sales">Dealership stock</a>
 <a href="#/p-stock" data-r="p-stock">Inspections</a>
 <a href="#/p-invoices" data-r="p-invoices">Invoices</a>
@@ -127,9 +138,7 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <a href="#/p-parkmap" data-r="p-parkmap">Yard map</a>
 <a href="#/p-parktest" data-r="p-parktest">Layout planner</a>
 </div></div>
-<div class="ng" data-g="deals"><button type="button" class="nh">Customers &amp; deals<span class="nc">4</span></button><div class="nb">
-<a href="#/p-quotes" data-r="p-quotes">Quotes</a>
-<a href="#/p-pipeline" data-r="p-pipeline">Pipeline</a>
+<div class="ng" data-g="deals"><button type="button" class="nh">Customers &amp; deals<span class="nc">2</span></button><div class="nb">
 <a href="#/p-crm" data-r="p-crm">Customers</a>
 <a href="#/analyser" data-r="analyser">Deal analyser</a>
 </div></div>
@@ -422,7 +431,7 @@ const routes={fleet:el=>embed(el,'dashboard/'),analyser:pageAnalyser,hp:pageHP,h
 window.CT.routes=routes;
 async function route(){
  const r=(location.hash.replace(/^#\/?/,'')||'home').split('?')[0];const fn=routes[r]||routes.home;
- document.querySelectorAll('aside a').forEach(a=>a.classList.toggle('on',a.dataset.r===(routes[r]?r:'home')));
+ document.querySelectorAll('aside a').forEach(a=>{const h=a.getAttribute('href')||'',qq=h.split('?')[1];a.classList.toggle('on',a.dataset.r===(routes[r]?r:'home')&&(!qq||location.hash.indexOf(qq)>=0))});
  $('side').classList.remove('open');
  try{await fn($('main'))}catch(e){if(e.auth){store.clear();gate('Session expired – please sign in again.')}else $('main').innerHTML='<div class="empty">Something went wrong: '+esc(e.message)+'</div>'}}
 function gate(msg){$('app').style.display='none';$('gate').style.display='flex';$('err').textContent=msg||''}
@@ -458,10 +467,10 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="home.js?v=13"></script>
 <script src="finance.js?v=3"></script>
 <script src="disposals.js?v=5"></script>
-<script src="taxonomy.js?v=1"></script>
+<script src="taxonomy.js?v=2"></script>
 <script src="procurement.js?v=3"></script>
 <script src="orders.js?v=20"></script>
-<script src="pipeline.js?v=4"></script>
+<script src="pipeline.js?v=5"></script>
 <script src="sales.js?v=7"></script>
 <script src="crm.js?v=2"></script>
 <script src="parking.js?v=4"></script>
@@ -471,7 +480,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="terms.js?v=1"></script>
 <script src="agreement-doc.js?v=6"></script>
 <script src="agreements.js?v=6"></script>
-<script src="quotes.js?v=12"></script>
+<script src="quotes.js?v=13"></script>
 <script src="invoice-doc.js?v=3"></script>
 <script src="invoices.js?v=3"></script>
 <script src="forecast.js?v=1"></script>

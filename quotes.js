@@ -12,7 +12,7 @@
   const INTRO = 'Thank you for your enquiry. We are pleased to quote as follows.';
   const TERMS = 'All prices exclude VAT.\nHire rates are per unit, per week, for the minimum hire term shown, invoiced monthly in arrears; payment is due 30 days from the end of the month of invoice.\nDelivery, collection, damage and insurance are as set out in our standard terms and conditions of hire.\nThis quote is subject to availability and credit approval, and is valid until the date shown.';
   const CHARGES = ['Delivery', 'Collection', 'Clean / de-gas on return', 'Inspection / certification'];
-  let Q = [], P = [], DEALS = [], STOCK = [], CUST = [], HA = [], ORD = [], FAX = [], CHG = [], CUR = null, EL = null, FILTER = 'open';
+  let DIV = 'hire', Q = [], P = [], DEALS = [], STOCK = [], CUST = [], HA = [], ORD = [], FAX = [], CHG = [], CUR = null, EL = null, FILTER = 'open';
   // address: kept as lines in customer_address (line 1, line 2, town, county, postcode)
   const PC = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
   function splitAddr(t) { const L = String(t || '').split(/\n|,\s*/).map((x) => x.trim()).filter(Boolean); const o = ['', '', '', '', '']; if (L.length && PC.test(L[L.length - 1])) o[4] = L.pop().toUpperCase();
@@ -25,7 +25,7 @@
     [Q, P, DEALS, STOCK, crm, con] = await Promise.all([all('quotes', 'id.desc'), all('pipeline', 'id.desc'), all('fleet_deals', 'updated_at.desc').catch(() => []),
       api("stock?select=id,reg,vehicle_type,status,asking_price,stock_ref,source,fa_id,cost,long_description,category_id,subgroup_id&status=not.in.(sold,moved_to_hire,written_off)").catch(() => []), all('crm_customers', 'name.asc').catch(() => []), api('contracts?select=customer&active=is.true').catch(() => [])]);
     HA = await api('hire_agreements?select=id,ref,quote_id,status').catch(() => []);
-    CHG = await api('charge_items?select=code,name,kind,unit,standard_price&active=is.true&unit=neq.note&order=sort').catch(() => []);
+    CHG = await api('charge_items?select=code,name,kind,unit,standard_price,applies&active=is.true&unit=neq.note&order=sort').catch(() => []);
     try { if (X.fa) { await X.fa.load(); FAX = X.fa.get().assets.filter((a) => a.active); } } catch (e) { FAX = []; }
     ORD = await api('asset_orders?select=id,description,category,fleet_type,qty,unit_price,delivery_date,status,weekly_rate,term_months&order=delivery_date.asc').catch(() => []);
     ORD = ORD.filter((o) => !/deliver|cancel|received|complete/i.test(o.status || ''));
@@ -48,6 +48,9 @@
     EL = el; el.innerHTML = X.head('Quotes', '') + '<div class="empty">Loading…</div>';
     try { await load(); } catch (e) { el.innerHTML = X.head('Quotes', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
     const prm = new URLSearchParams(location.hash.split('?')[1] || '');
+    DIV = prm.get('div') === 'sales' || prm.get('stock') || prm.get('sell') ? 'sales' : prm.get('div') === 'hire' ? 'hire' : DIV;
+    if (prm.get('deal')) { const d0 = P.find((x) => x.id === +prm.get('deal')); if (d0) DIV = d0.division || 'hire'; }
+    if (prm.get('q')) { const q0 = Q.find((x) => x.id === +prm.get('q')); if (q0) DIV = q0.division || 'hire'; }
     if (prm.get('q')) { CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === +prm.get('q')) || null)); }
     else if (prm.get('stock')) { const st = STOCK.find((x) => x.id === +prm.get('stock')); CUR = st ? fresh({ lines: [await stockLineFull(st)], source: 'dealership', intro: SALE_INTRO, terms: SALE_TERMS }) : null; }
     else if (prm.get('sell')) { const a = FAX.find((x) => x.id === +prm.get('sell')), st = a && STOCK.find((x) => x.fa_id === a.id); CUR = a ? fresh({ lines: [st ? await stockLineFull(st) : faLine(a)], source: 'fixed asset', intro: SALE_INTRO, terms: SALE_TERMS }) : null; }
@@ -57,30 +60,31 @@
     else CUR = null;
     CUR ? editor() : list();
   };
-  const fresh = (o) => Object.assign({ id: null, ref: null, version: 1, status: 'Draft', quote_date: today(), valid_until: addDays(today(), 30), intro: INTRO, terms: TERMS, lines: [], source: 'blank' }, o || {});
+  const fresh = (o) => Object.assign({ division: DIV, id: null, ref: null, version: 1, status: 'Draft', quote_date: today(), valid_until: addDays(today(), 30), intro: INTRO, terms: TERMS, lines: [], source: 'blank' }, o || {});
 
   function list() {
-    const L = latest(), open = L.filter((q) => ['Draft', 'Sent'].includes(q.status)), m = today().slice(0, 7);
+    const L = latest().filter((q) => (q.division || 'hire') === DIV), SALE = DIV === 'sales', open = L.filter((q) => ['Draft', 'Sent'].includes(q.status)), m = today().slice(0, 7);
     const acc = L.filter((q) => q.status === 'Accepted'), dec = L.filter((q) => q.status === 'Declined'), rows = L.filter((q) => FILTER === 'all' || (FILTER === 'open' ? ['Draft', 'Sent'].includes(q.status) : q.status === FILTER));
     const stage = (q) => (P.find((p) => p.id === q.pipeline_id) || {}).stage || '';
-    EL.innerHTML = X.head('Quotes', 'Build quotes from the fleet register, the deal analyser or dealership stock. Every quote is also a pipeline deal with the same Q- number.') +
+    const xt = (q) => (q.lines || []).filter((l) => l.type === 'charge').reduce((t, l) => t + (+l.qty || 0) * (+l.rate || 0) * (l.per === 'week' ? 52 / 12 : 1), 0), val = (q) => (SALE ? totals(q).sale : totals(q).monthly);
+    EL.innerHTML = X.head(SALE ? 'Sales quotes' : 'Hire quotes', SALE ? 'Quotes for units we are selling – from dealership stock or the fleet. Each one is also a deal in the sales pipeline (SQ- numbers).' : 'Quotes for hire – from the fleet register, kit on order or the deal analyser. Each one is also a deal in the hire pipeline.') +
       X.tiles([{ l: 'Open quotes', v: open.length, s: L.filter((q) => q.status === 'Sent').length + ' sent · ' + L.filter((q) => q.status === 'Draft').length + ' draft' },
-        { l: 'Open quotes – hire / month', v: gbp(open.reduce((t, q) => t + totals(q).monthly, 0)), s: 'at full value, ex VAT' },
-        { l: 'Accepted this month', v: acc.filter((q) => String(q.accepted_at || '').slice(0, 7) === m).length, s: gbp(acc.filter((q) => String(q.accepted_at || '').slice(0, 7) === m).reduce((t, q) => t + totals(q).monthly, 0)) + '/month' },
+        { l: SALE ? 'Open quotes – sale value' : 'Open quotes – hire / month', v: gbp(open.reduce((t, q) => t + val(q), 0)), s: 'ex VAT · extras ' + gbp(open.reduce((t, q) => t + xt(q), 0)) },
+        { l: 'Accepted this month', v: acc.filter((q) => String(q.accepted_at || '').slice(0, 7) === m).length, s: gbp(acc.filter((q) => String(q.accepted_at || '').slice(0, 7) === m).reduce((t, q) => t + val(q), 0)) + (SALE ? ' sales' : '/month') + ' · extras ' + gbp(acc.filter((q) => String(q.accepted_at || '').slice(0, 7) === m).reduce((t, q) => t + xt(q), 0)) },
         { l: 'Win rate', v: acc.length + dec.length ? Math.round(acc.length / (acc.length + dec.length) * 100) + '%' : '–', s: acc.length + ' accepted · ' + dec.length + ' declined' }]) +
-      `<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><button class="pri2" id="qn_new">+ New quote</button><button id="qn_an">From the deal analyser</button><button id="qn_fa">Sell a fleet asset</button><button id="qn_st">Sale from dealership stock</button>
+      `<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${SALE ? '<button class="pri2" id="qn_st">+ Quote a unit from dealership stock</button><button id="qn_fa">Quote a fleet asset</button>' : '<button class="pri2" id="qn_new">+ New hire quote</button><button id="qn_an">From the deal analyser</button>'}<a class="mini" style="margin-left:6px" href="#/p-pipeline?div=${DIV}">${SALE ? 'Sales' : 'Hire'} pipeline</a>
         <span style="margin-left:auto" class="small">Show <select id="qn_f">${[['open', 'Open (draft and sent)'], ['Accepted', 'Accepted'], ['Declined', 'Declined'], ['all', 'All']].map(([k, t]) => `<option value="${k}" ${k === FILTER ? 'selected' : ''}>${t}</option>`).join('')}</select></span></div><div id="qn_pick"></div>
-      <table><thead><tr><th>Quote</th><th>Customer</th><th>What</th><th class="n">£/week</th><th class="n">£/month</th><th class="n">One-off / sale</th><th>Status</th><th>Valid until</th><th>Pipeline</th></tr></thead><tbody>
+      <table><thead><tr><th>Quote</th><th>Customer</th><th>What</th>${SALE ? '<th class="n">Sale price</th><th class="n">Extras</th>' : '<th class="n">£/week</th><th class="n">£/month</th><th class="n">Extras</th>'}<th>Status</th><th>Valid until</th><th>Pipeline</th></tr></thead><tbody>
       ${rows.map((q) => { const t = totals(q), exp = q.status === 'Sent' && q.valid_until && q.valid_until < today();
         return `<tr style="cursor:pointer" data-open="${q.id}"><td><b>${esc(q.ref)}</b> <span class="muted small">v${q.version}</span></td><td>${esc(q.customer || '')}</td><td class="small">${esc(summaryText(q)).slice(0, 70)}</td>
-          <td class="n">${t.weekly ? gbp(t.weekly) : ''}</td><td class="n">${t.monthly ? gbp(t.monthly) : ''}</td><td class="n">${t.oneoff + t.sale ? gbp(t.oneoff + t.sale) : ''}</td>
+          ${SALE ? `<td class="n">${t.sale ? gbp(t.sale) : ''}</td><td class="n">${xt(q) ? gbp(xt(q)) : ''}</td>` : `<td class="n">${t.weekly ? gbp(t.weekly) : ''}</td><td class="n">${t.monthly ? gbp(t.monthly) : ''}</td><td class="n">${xt(q) ? gbp(xt(q)) : ''}</td>`}
           <td><span style="font-weight:600;color:${q.status === 'Accepted' ? '#16A34A' : q.status === 'Declined' ? '#DC2626' : q.status === 'Sent' ? '#164698' : '#B45309'}">${esc(q.status)}</span>${exp ? ' <span class="small" style="color:#DC2626">expired</span>' : ''}</td>
           <td>${q.valid_until ? new Date(q.valid_until).toLocaleDateString('en-GB') : ''}</td><td class="small">${esc(stage(q))}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">No quotes yet – start one above.</td></tr>'}</tbody></table></div>`;
     $('qn_f').onchange = (e) => { FILTER = e.target.value; list(); };
-    $('qn_new').onclick = () => { CUR = fresh(); editor(); };
-    $('qn_an').onclick = () => pickDeal($('qn_pick'), (line, deal) => { CUR = fresh({ customer: (deal.customer || '').trim(), lines: line, source: 'analyser', fleet_deal_id: deal.id }); editor(); });
-    $('qn_fa').onclick = () => pickFA($('qn_pick'), (line) => { CUR = fresh({ lines: [line], source: 'fixed asset', intro: SALE_INTRO, terms: SALE_TERMS }); editor(); });
-    $('qn_st').onclick = () => pickStock($('qn_pick'), (line) => { CUR = fresh({ lines: [line], source: 'dealership', intro: SALE_INTRO, terms: SALE_TERMS }); editor(); });
+    if ($('qn_new')) $('qn_new').onclick = () => { CUR = fresh(); editor(); };
+    if ($('qn_an')) $('qn_an').onclick = () => pickDeal($('qn_pick'), (line, deal) => { CUR = fresh({ customer: (deal.customer || '').trim(), lines: line, source: 'analyser', fleet_deal_id: deal.id }); editor(); });
+    if ($('qn_fa')) $('qn_fa').onclick = () => pickFA($('qn_pick'), (line) => { CUR = fresh({ lines: [line], source: 'fixed asset', intro: SALE_INTRO, terms: SALE_TERMS }); editor(); });
+    if ($('qn_st')) $('qn_st').onclick = () => pickStock($('qn_pick'), (line) => { CUR = fresh({ lines: [line], source: 'dealership', intro: SALE_INTRO, terms: SALE_TERMS }); editor(); });
     EL.querySelectorAll('[data-open]').forEach((r) => (r.onclick = () => { CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === +r.dataset.open))); editor(); }));
   }
 
@@ -140,15 +144,17 @@
       .qb{font:inherit;font-size:14px;font-weight:600;border-radius:8px;padding:9px 16px;cursor:pointer;border:1.5px solid transparent;line-height:1.1;transition:background .15s,box-shadow .15s}.qb:hover{box-shadow:0 2px 8px rgba(8,41,86,.15)}.qb:disabled{opacity:.5;cursor:default}
       .qb-pri{background:#082956;color:#fff}.qb-pri:hover{background:#0B3A7A}.qb-acc{background:#F15C16;color:#fff}.qb-acc:hover{background:#D84E0F}.qb-out{background:#fff;color:#082956;border-color:#082956}.qb-out:hover{background:#F1F5FA}
       .qb-ok{background:#16A34A;color:#fff}.qb-ok:hover{background:#15803D}.qb-no{background:#fff;color:#B91C1C;border-color:#FCA5A5}.qb-no:hover{background:#FEF2F2}
-      .qb-ghost{background:transparent;color:#475569;border-color:#E3E7EE;font-weight:500}.qb-ghost:hover{background:#F8FAFC}.qb-del{color:#B91C1C}.qlink{font-size:13px;color:#475569}.qok{font-size:13px;color:#15803D;font-weight:600}.qmsg{flex-basis:100%;font-size:12.5px;color:#64748B}.qmsg:empty{display:none}`;
+      .qb-ghost{background:transparent;color:#475569;border-color:#E3E7EE;font-weight:500}.qb-ghost:hover{background:#F8FAFC}.qb-del{color:#B91C1C}.qlink{font-size:13px;color:#475569}.qok{font-size:13px;color:#15803D;font-weight:600}.qmsg{flex-basis:100%;font-size:12.5px;color:#64748B}.qmsg:empty{display:none}
+      .qadd{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}.qtab td{vertical-align:top;padding:10px 8px}.qtab th{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:#64748B}.qrm{color:#94A3B8;text-decoration:none;font-size:16px}.qrm:hover{color:#B91C1C}
+      .qts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}.qt{border:1px solid #E3E7EE;border-radius:10px;padding:8px 14px;text-align:right;min-width:130px}.qt span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#94A3B8;font-weight:600}.qt b{font-size:16px;color:#082956}.qt i{display:block;font-style:normal;font-size:11.5px;color:#64748B}.qtm{background:#082956;border-color:#082956}.qtm span{color:#FDBA8C}.qtm b{color:#fff;font-size:19px}.qtm i{color:#CBD5E1}`;
     document.head.appendChild(c); })();
   // ---------------- editor ----------------
   function editor() {
     const q = CUR, locked = ['Accepted', 'Declined', 'Superseded'].includes(q.status), FR = X.fleetReg, cats = FR ? FR.cats().filter((c) => c.active !== false) : [];
     const deal = P.find((p) => p.id === q.pipeline_id), versions = Q.filter((x) => q.ref && x.ref === q.ref).sort((a, b) => a.version - b.version);
     const inp = (k, ph, t = 'text') => `<input id="qe_${k}" type="${t}" value="${esc(q[k] ?? '')}" placeholder="${ph || ''}" ${locked ? 'disabled' : ''}>`;
-    EL.innerHTML = X.head(q.ref ? 'Quote ' + q.ref + ' v' + q.version : 'New quote', (deal ? 'Pipeline: ' + esc(deal.stage) + ' · ' : '') + 'Status: ' + esc(q.status) + (locked ? ' – this version is closed; make a new version to change it.' : '')) +
-      `<div style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="qe_back">← All quotes</button>${versions.length > 1 ? 'Versions: ' + versions.map((v) => `<a href="#" data-ver="${v.id}" style="${v.id === q.id ? 'font-weight:700' : ''}">v${v.version} (${esc(v.status)})</a>`).join(' · ') : ''}</div>
+    EL.innerHTML = X.head((q.division === 'sales' ? 'Sales quote' : 'Hire quote') + (q.ref ? ' ' + q.ref + ' v' + q.version : ' – new'), (deal ? 'Pipeline: ' + esc(deal.stage) + ' · ' : '') + 'Status: ' + esc(q.status) + (locked ? ' – this version is closed; make a new version to change it.' : '')) +
+      `<div style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="qe_back">← All ${q.division === 'sales' ? 'sales' : 'hire'} quotes</button>${versions.length > 1 ? 'Versions: ' + versions.map((v) => `<a href="#" data-ver="${v.id}" style="${v.id === q.id ? 'font-weight:700' : ''}">v${v.version} (${esc(v.status)})</a>`).join(' · ') : ''}</div>
       <div class="grid2"><div class="card"><h3>Customer</h3><div class="form" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <label style="grid-column:span 2">Customer<input id="qe_customer" list="qe_cl" value="${esc(q.customer || '')}" ${locked ? 'disabled' : ''}><datalist id="qe_cl">${CUST.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
         ${(() => { const a = splitAddr(q.customer_address), d = locked ? 'disabled' : ''; return `<label style="grid-column:span 2">Address line 1<input id="qe_a0" value="${esc(a[0])}" ${d}></label><label style="grid-column:span 2">Address line 2<input id="qe_a1" value="${esc(a[1])}" ${d}></label>
@@ -156,14 +162,15 @@
         <label>Contact${inp('contact_name')}</label><label>Phone${inp('contact_phone')}</label><label>Email${inp('contact_email', '', 'email')}</label><label>Site / delivery to${inp('site')}</label></div></div>
         <div class="card"><h3>Quote</h3><div class="form" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>Date${inp('quote_date', '', 'date')}</label><label>Valid until${inp('valid_until', '', 'date')}</label>
         <label style="grid-column:span 2">Opening line${inp('intro')}</label></div></div></div>
-      <div class="card"><h3>What we’re quoting</h3>
-        ${locked ? '' : `<div class="hint" style="margin-bottom:8px">Build the quote from the buttons below – each one adds a line to the table. <b>Hire</b> is charged per week, <b>Sale</b> is a one-off price for a unit, and <b>Extras</b> are things like delivery or damage waiver that go on top.</div>
-        <div style="display:grid;grid-template-columns:70px 1fr;gap:6px 10px;align-items:center;margin-bottom:10px">
-          <b class="small">Hire</b><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini pri2" id="qa_fleet" title="An available unit on the fleet register">+ A unit from our fleet</button><button class="mini" id="qa_ord" title="Kit we have ordered that has not arrived yet">+ Kit on order</button><button class="mini" id="qa_fh" title="Something we don't have yet – type the description">+ Not in the fleet yet</button><button class="mini" id="qa_an" title="New kit priced up in the deal analyser">+ From the deal analyser</button></div>
-          <b class="small">Sale</b><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini pri2" id="qa_st" title="A unit in dealership stock – brings its description and inspection">+ A unit from dealership stock</button><button class="mini" id="qa_fa" title="A unit on the fixed asset register that is not in sales stock">+ A fleet asset</button></div>
-          <b class="small">Extras</b><div style="display:flex;gap:6px;flex-wrap:wrap">${(CHG.length ? CHG.map((c) => `<button class="mini" data-chg="${esc(c.name)}" data-pr="${c.standard_price ?? ''}" data-per="${/week/.test(c.unit) ? 'week' : 'each'}" title="${c.standard_price != null ? 'Standard price ' + gbp(c.standard_price) + ' ' + esc(c.unit) : 'No standard price set – Admin → Lists & prices'}">+ ${esc(c.name)}</button>`) : CHARGES.map((c) => `<button class="mini" data-chg="${esc(c)}">+ ${esc(c)}</button>`)).join('')}<button class="mini" id="qa_free">+ Any other line</button></div></div><div id="qa_pick"></div>`}
-        <table><thead><tr><th>Type</th><th>Description</th><th class="n">Qty</th><th class="n">Rate £</th><th>Per</th><th class="n">Min term (months)</th><th class="n">Total</th><th></th></tr></thead><tbody id="qe_lines"></tbody></table>
-        <div id="qe_tot" style="margin-top:10px"></div></div>
+      ${(() => { const SALE = q.division === 'sales', ap = CHG.filter((c) => (c.applies || 'both') === 'both' || c.applies === (SALE ? 'sales' : 'hire'));
+        return `<div class="card"><h3>${SALE ? 'Units for sale' : 'Equipment for hire'}</h3>
+        ${locked ? '' : `<div class="qadd">${SALE ? '<button class="mini pri2" id="qa_st" title="A unit in dealership stock – brings its description and inspection report">+ A unit from dealership stock</button><button class="mini" id="qa_fa" title="A unit on the fixed asset register that is not in sales stock yet">+ A fleet asset</button>'
+          : '<button class="mini pri2" id="qa_fleet" title="An available unit on the fleet register">+ A unit from our fleet</button><button class="mini" id="qa_ord" title="Kit we have ordered that has not arrived yet">+ Kit on order</button><button class="mini" id="qa_fh" title="Something we do not have yet – type the description">+ Not in the fleet yet</button><button class="mini" id="qa_an" title="New kit priced up in the deal analyser">+ From the deal analyser</button>'}</div><div id="qa_pick"></div>`}
+        <table class="qtab"><thead><tr><th>Description</th><th class="n">Qty</th><th class="n">${SALE ? 'Price £' : 'Rate £ a week'}</th>${SALE ? '' : '<th class="n">Min term (months)</th>'}<th class="n">Total</th><th></th></tr></thead><tbody id="qe_lines"></tbody></table></div>
+        <div class="card"><h3>Extras</h3><div class="hint">Charged on top of the ${SALE ? 'sale price' : 'hire'} and logged separately from it. Standard prices come from Admin → Lists &amp; prices.</div>
+        ${locked ? '' : `<div class="qadd">${ap.length ? ap.map((c) => `<button class="mini" data-chg="${esc(c.name)}" data-pr="${c.standard_price ?? ''}" data-per="${/week/.test(c.unit) ? 'week' : 'each'}" title="${c.standard_price != null ? 'Standard price ' + gbp(c.standard_price) + ' ' + esc(c.unit) : 'No standard price set yet'}">+ ${esc(c.name)}</button>`).join('') : CHARGES.map((c) => `<button class="mini" data-chg="${esc(c)}">+ ${esc(c)}</button>`).join('')}<button class="mini" id="qa_free">+ Any other extra</button></div>`}
+        <table class="qtab"><thead><tr><th>Extra</th><th class="n">Qty</th><th class="n">Price £</th><th>Charged</th><th class="n">Total</th><th></th></tr></thead><tbody id="qe_extras"></tbody></table>
+        <div id="qe_tot" style="margin-top:12px"></div></div>`; })()}
       <div class="card"><h3>Terms</h3><textarea id="qe_terms" rows="5" style="width:100%" ${locked ? 'disabled' : ''}>${esc(q.terms || '')}</textarea></div>
       <div class="qbar">
         <div class="qgrp">${locked ? '' : '<button class="qb qb-pri" id="qe_save">Save</button>'}<button class="qb qb-out" id="qe_pdf">${q.status === 'Draft' && !locked ? 'Quote PDF and mark as sent' : 'Quote PDF'}</button></div>
@@ -175,24 +182,36 @@
     lines(); wire(locked);
   }
   function lines() {
-    const q = CUR, locked = ['Accepted', 'Declined', 'Superseded'].includes(q.status), tb = $('qe_lines'); if (!tb) return;
-    const dis = locked ? 'disabled' : '';
-    tb.innerHTML = q.lines.map((l, i) => { const tot = l.type === 'hire' || l.per === 'week' ? (+l.qty || 0) * (+l.rate || 0) * 52 / 12 : (+l.qty || 0) * (+l.rate || 0);
-      return `<tr><td class="small">${l.type === 'hire' ? 'Hire' : l.type === 'sale' ? 'Sale' : 'Extra'}</td>
-        <td><input data-l="${i}" data-k="desc" value="${esc(l.desc || '')}" style="width:100%" ${dis}>${l.units && l.units.length ? `<div class="small muted">Units: ${esc(l.units.join(', '))}</div>` : ''}${l.stock_id && !l.fa_id ? (() => { const st = STOCK.find((x) => x.id === l.stock_id), pr = (+l.qty || 1) * (+l.rate || 0); return st ? `<div class="small" style="color:#64748B">Internal only – bought for resale${st.cost != null ? ' · cost ' + gbp(+st.cost) + (l.rate !== '' ? ` · margin <b style="color:${pr - st.cost >= 0 ? '#15803D' : '#B91C1C'}">${gbp(pr - st.cost)}</b>` : '') : ''}</div>` : ''; })() : ''}${l.fa_id ? (() => { const a = FAX.find((x) => x.id === l.fa_id), bv = a ? bvToday(a) : null, pr = (+l.qty || 1) * (+l.rate || 0); return a ? `<div class="small" style="color:#64748B">Internal only – ex-fleet ${esc(a.ref)} · book value today ${bv != null ? gbp(bv) : 'n/a'}${bv != null && l.rate !== '' ? ` · ${pr - bv >= 0 ? 'profit' : 'loss'} on disposal <b style="color:${pr - bv >= 0 ? '#15803D' : '#B91C1C'}">${gbp(Math.abs(pr - bv))}</b>` : ''}${a.disposed_date ? ' · already disposed ' + new Date(a.disposed_date).toLocaleDateString('en-GB') : ''}</div>` : ''; })() : ''}<textarea data-l="${i}" data-k="notes" rows="${l.type === 'sale' ? 4 : 1}" placeholder="${l.type === 'sale' ? 'Full description shown on the quote and invoice' : 'Note on the quote (optional)'}" class="small" style="width:100%;margin-top:3px;min-width:380px" ${dis}>${esc(l.notes || '')}</textarea></td>
-        <td class="n"><input data-l="${i}" data-k="qty" type="number" min="1" value="${l.qty ?? 1}" style="width:60px" ${dis}></td><td class="n"><input data-l="${i}" data-k="rate" type="number" step="0.01" value="${l.rate ?? ''}" style="width:100px" ${dis}></td>
-        <td>${l.type === 'hire' ? 'week' : l.type === 'sale' ? 'each' : `<select data-l="${i}" data-k="per" ${dis}><option value="each" ${l.per !== 'week' ? 'selected' : ''}>each</option><option value="week" ${l.per === 'week' ? 'selected' : ''}>week</option></select>`}</td>
-        <td class="n">${l.type === 'hire' ? `<input data-l="${i}" data-k="term" type="number" min="0" value="${l.term ?? ''}" style="width:60px" ${dis}>` : ''}</td>
-        <td class="n">${gbp(tot)}<div class="small muted">${l.type === 'hire' || l.per === 'week' ? 'a month' : ''}</div></td><td>${locked ? '' : `<a href="#" data-rm="${i}">✕</a>`}</td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">Nothing on the quote yet – add a hire unit, a sale unit or an extra with the buttons above.</td></tr>';
-    tb.querySelectorAll('[data-l]').forEach((x) => (x.oninput = x.onchange = () => { const l = q.lines[+x.dataset.l], k = x.dataset.k; l[k] = ['qty', 'rate', 'term'].includes(k) ? (x.value === '' ? '' : +x.value) : x.value; tot(); }));
-    tb.querySelectorAll('[data-rm]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); q.lines.splice(+a.dataset.rm, 1); lines(); }));
+    const q = CUR, locked = ['Accepted', 'Declined', 'Superseded'].includes(q.status), tb = $('qe_lines'), te = $('qe_extras'); if (!tb) return;
+    const dis = locked ? 'disabled' : '', SALE = q.division === 'sales', rm = (i) => (locked ? '' : `<a href="#" data-rm="${i}" class="qrm" title="Remove">✕</a>`);
+    const main = q.lines.map((l, i) => [l, i]).filter(([l]) => l.type !== 'charge'), ext = q.lines.map((l, i) => [l, i]).filter(([l]) => l.type === 'charge');
+    tb.innerHTML = main.map(([l, i]) => { const hire = l.type === 'hire', tot = hire ? (+l.qty || 0) * (+l.rate || 0) * 52 / 12 : (+l.qty || 0) * (+l.rate || 0);
+      const st = l.stock_id && !l.fa_id ? STOCK.find((x) => x.id === l.stock_id) : null, pr = (+l.qty || 1) * (+l.rate || 0);
+      return `<tr><td style="min-width:380px"><input data-l="${i}" data-k="desc" value="${esc(l.desc || '')}" placeholder="${hire ? 'What we are hiring, e.g. 26t jetvac combination unit' : 'Unit title'}" ${dis}>
+          ${l.units && l.units.length ? `<div class="small muted" style="margin-top:4px">Units: ${esc(l.units.join(', '))}</div>` : ''}
+          <textarea data-l="${i}" data-k="notes" rows="${hire ? 2 : 4}" placeholder="${hire ? 'Description shown on the quote (optional)' : 'Full description shown on the quote and invoice'}" style="margin-top:6px" ${dis}>${esc(l.notes || '')}</textarea>
+          ${st ? `<div class="small" style="color:#64748B;margin-top:4px">Internal only – bought for resale${st.cost != null ? ' · cost ' + gbp(+st.cost) + (l.rate !== '' ? ' · margin <b style="color:' + (pr - st.cost >= 0 ? '#15803D' : '#b3261e') + '">' + gbp(pr - st.cost) + '</b>' : '') : ''}</div>` : ''}</td>
+        <td class="n"><input data-l="${i}" data-k="qty" type="number" min="1" value="${l.qty ?? 1}" style="width:64px" ${dis}></td><td class="n"><input data-l="${i}" data-k="rate" type="number" step="0.01" value="${l.rate ?? ''}" style="width:110px" ${dis}></td>
+        ${SALE ? '' : `<td class="n">${hire ? `<input data-l="${i}" data-k="term" type="number" min="0" value="${l.term ?? ''}" style="width:64px" ${dis}>` : ''}</td>`}
+        <td class="n"><b>${gbp(tot)}</b><div class="small muted">${hire ? 'a month' : ''}</div></td><td>${rm(i)}</td></tr>`; }).join('') || `<tr><td colspan="6" class="muted">${SALE ? 'Add the unit you are selling with the buttons above.' : 'Add the equipment with the buttons above.'}</td></tr>`;
+    te.innerHTML = ext.map(([l, i]) => { const tot = l.per === 'week' ? (+l.qty || 0) * (+l.rate || 0) * 52 / 12 : (+l.qty || 0) * (+l.rate || 0);
+      return `<tr><td style="min-width:300px"><input data-l="${i}" data-k="desc" value="${esc(l.desc || '')}" placeholder="e.g. Delivery to site" ${dis}><input data-l="${i}" data-k="notes" value="${esc(l.notes || '')}" placeholder="Note (optional)" class="small" style="margin-top:4px" ${dis}></td>
+        <td class="n"><input data-l="${i}" data-k="qty" type="number" min="1" value="${l.qty ?? 1}" style="width:64px" ${dis}></td><td class="n"><input data-l="${i}" data-k="rate" type="number" step="0.01" value="${l.rate ?? ''}" style="width:110px" ${dis}></td>
+        <td><select data-l="${i}" data-k="per" ${dis} style="width:auto"><option value="each" ${l.per !== 'week' ? 'selected' : ''}>once</option><option value="week" ${l.per === 'week' ? 'selected' : ''}>per week</option></select></td>
+        <td class="n"><b>${gbp(tot)}</b><div class="small muted">${l.per === 'week' ? 'a month' : ''}</div></td><td>${rm(i)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">No extras.</td></tr>';
+    [tb, te].forEach((T) => { T.querySelectorAll('[data-l]').forEach((x) => (x.oninput = x.onchange = () => { const l = q.lines[+x.dataset.l], k = x.dataset.k; l[k] = ['qty', 'rate', 'term'].includes(k) ? (x.value === '' ? '' : +x.value) : x.value; if (x.tagName === 'SELECT') lines(); else tot(); }));
+      T.querySelectorAll('[data-rm]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); q.lines.splice(+a.dataset.rm, 1); lines(); })); });
     tot();
   }
   function tot() {
-    const t = totals(CUR), b = $('qe_tot'); if (!b) return;
-    b.innerHTML = `<div style="display:flex;gap:24px;flex-wrap:wrap;font-size:14px">${t.weekly ? `<div><span class="small muted">Hire per week</span><br><b>${gbp(t.weekly)}</b></div><div><span class="small muted">Hire per month</span><br><b>${gbp(t.monthly)}</b></div>` : ''}
-      ${t.contract ? `<div><span class="small muted">Value over the minimum term</span><br><b>${gbp(t.contract)}</b></div>` : ''}${t.oneoff ? `<div><span class="small muted">One-off charges</span><br><b>${gbp(t.oneoff)}</b></div>` : ''}${t.sale ? `<div><span class="small muted">Sale</span><br><b>${gbp(t.sale)}</b></div>` : ''}<div class="small muted" style="align-self:end">All ex VAT</div></div>`;
+    const q = CUR, t = totals(q), b = $('qe_tot'); if (!b) return;
+    const ch = (q.lines || []).filter((l) => l.type === 'charge'), once = ch.filter((l) => l.per !== 'week').reduce((x, l) => x + (+l.qty || 0) * (+l.rate || 0), 0), wkx = ch.filter((l) => l.per === 'week').reduce((x, l) => x + (+l.qty || 0) * (+l.rate || 0), 0);
+    const hireWk = t.weekly - wkx, box = (l, v, s, main) => `<div class="qt${main ? ' qtm' : ''}"><span>${l}</span><b>${v}</b>${s ? `<i>${s}</i>` : ''}</div>`;
+    b.innerHTML = `<div class="qts">${q.division === 'sales'
+      ? box('Unit price', gbp(t.sale)) + box('Extras', gbp(once + wkx * 52 / 12), wkx ? 'incl. weekly extras for a month' : '') + box('Total', gbp(t.sale + once + wkx * 52 / 12), 'ex VAT', 1)
+      : box('Hire', gbp(hireWk) + ' / week', gbp(hireWk * 52 / 12) + ' a month') + box('Weekly extras', gbp(wkx) + ' / week', gbp(wkx * 52 / 12) + ' a month') + box('One-off extras', gbp(once)) + box('Per month', gbp(t.monthly), 'ex VAT' + (t.contract ? ' · ' + gbp(t.contract) + ' over the minimum term' : ''), 1)}</div>`;
   }
+
   function fleetPicker(box) {
     const FR = X.fleetReg, cats = FR.cats().filter((c) => c.active !== false);
     let cid = cats[0] && cats[0].id;
@@ -218,17 +237,17 @@
     if ($('qe_customer') && !locked) $('qe_customer').onchange = () => { const nm = $('qe_customer').value.trim().toLowerCase(), prev = Q.find((x) => x.id !== CUR.id && String(x.customer || '').trim().toLowerCase() === nm); if (!prev) return;
       const a = splitAddr(prev.customer_address); if (![0, 1, 2, 3, 4].some((i) => $('qe_a' + i).value.trim())) a.forEach((v, i) => { $('qe_a' + i).value = v; });
       [['contact_name', 'contact_name'], ['contact_phone', 'contact_phone'], ['contact_email', 'contact_email']].forEach(([k]) => { const e = $('qe_' + k); if (e && !e.value.trim() && prev[k]) e.value = prev[k]; }); };
-    $('qe_back').onclick = () => { if (location.hash.includes('?')) location.hash = '#/p-quotes'; else { CUR = null; list(); } };
+    $('qe_back').onclick = () => { DIV = CUR.division || DIV; const h = '#/p-quotes?div=' + DIV; if (location.hash !== h) location.hash = h; else { CUR = null; list(); } };
     EL.querySelectorAll('[data-ver]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === +a.dataset.ver))); editor(); }));
     if (!locked) {
-      $('qa_fleet').onclick = () => fleetPicker($('qa_pick'));
-      $('qa_an').onclick = () => pickDeal($('qa_pick'), (ls, d) => { CUR.lines.push(...ls); CUR.source = CUR.source === 'blank' ? 'analyser' : CUR.source; CUR.fleet_deal_id = d.id; if (!CUR.customer && d.customer) { CUR.customer = d.customer.trim(); $('qe_customer').value = CUR.customer; } $('qa_pick').innerHTML = ''; lines(); });
-      $('qa_fa').onclick = () => pickFA($('qa_pick'), (l) => { CUR.lines.push(l); $('qa_pick').innerHTML = ''; lines(); });
-      $('qa_st').onclick = () => pickStock($('qa_pick'), (l) => { CUR.lines.push(l); $('qa_pick').innerHTML = ''; lines(); });
+      if ($('qa_fleet')) $('qa_fleet').onclick = () => fleetPicker($('qa_pick'));
+      if ($('qa_an')) $('qa_an').onclick = () => pickDeal($('qa_pick'), (ls, d) => { CUR.lines.push(...ls); CUR.source = CUR.source === 'blank' ? 'analyser' : CUR.source; CUR.fleet_deal_id = d.id; if (!CUR.customer && d.customer) { CUR.customer = d.customer.trim(); $('qe_customer').value = CUR.customer; } $('qa_pick').innerHTML = ''; lines(); });
+      if ($('qa_fa')) $('qa_fa').onclick = () => pickFA($('qa_pick'), (l) => { CUR.lines.push(l); $('qa_pick').innerHTML = ''; lines(); });
+      if ($('qa_st')) $('qa_st').onclick = () => pickStock($('qa_pick'), (l) => { CUR.lines.push(l); $('qa_pick').innerHTML = ''; lines(); });
       EL.querySelectorAll('[data-chg]').forEach((b) => (b.onclick = () => { CUR.lines.push({ type: 'charge', desc: b.dataset.chg, qty: 1, rate: b.dataset.pr === undefined || b.dataset.pr === '' ? '' : +b.dataset.pr, per: b.dataset.per || 'each' }); lines(); }));
-      $('qa_ord').onclick = () => pickOrder($('qa_pick'), (l) => { CUR.lines.push(l); $('qa_pick').innerHTML = ''; lines(); });
-      $('qa_fh').onclick = () => { CUR.lines.push({ type: 'hire', desc: '', qty: 1, rate: '', per: 'week', term: '', notes: '' }); lines(); };
-      $('qa_free').onclick = () => { CUR.lines.push({ type: 'charge', desc: '', qty: 1, rate: '', per: 'each' }); lines(); };
+      if ($('qa_ord')) $('qa_ord').onclick = () => pickOrder($('qa_pick'), (l) => { CUR.lines.push(l); $('qa_pick').innerHTML = ''; lines(); });
+      if ($('qa_fh')) $('qa_fh').onclick = () => { CUR.lines.push({ type: 'hire', desc: '', qty: 1, rate: '', per: 'week', term: '', notes: '' }); lines(); };
+      if ($('qa_free')) $('qa_free').onclick = () => { CUR.lines.push({ type: 'charge', desc: '', qty: 1, rate: '', per: 'each' }); lines(); };
       $('qe_save').onclick = async () => { read(); if (await save()) msg('Saved – pipeline deal ' + CUR.ref + ' updated.'); };
     }
     $('qe_pdf').onclick = async () => { if (!locked) { read(); if (!(await save())) return; } pdf(CUR);
@@ -308,12 +327,13 @@
       const firstCat = q.lines.find((l) => l.type === 'hire' && l.cat_id), cat = firstCat && X.fleetReg ? X.fleetReg.cat(firstCat.cat_id) : null;
       const deal = { customer: q.customer, contact_name: q.contact_name, contact_email: q.contact_email, contact_phone: q.contact_phone, kit: summaryText(q).slice(0, 200), qty: t.units || 1,
         weekly_rate: t.units ? Math.round(t.weekly / t.units * 100) / 100 : t.weekly || null, term_months: t.maxTerm || null, quote_date: q.quote_date, quote_valid_until: q.valid_until, quote_terms: q.terms,
-        fleet_type: cat ? cat.name : null, fleet_deal_id: q.fleet_deal_id ? String(q.fleet_deal_id) : null, new_kit: q.source === 'analyser' };
+        fleet_type: cat ? cat.name : null, fleet_deal_id: q.fleet_deal_id ? String(q.fleet_deal_id) : null, new_kit: q.source === 'analyser', division: q.division || 'hire' };
+      if (q.division === 'sales') { const sl = q.lines.find((l) => l.type === 'sale'); Object.assign(deal, { sale_value: t.sale || null, stock_id: sl && sl.stock_id ? sl.stock_id : null, weekly_rate: null, qty: q.lines.filter((l) => l.type === 'sale').length || 1, new_kit: false }); }
       if (!q.pipeline_id) { const r = await api('pipeline', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(Object.assign(deal, { stage: 'Enquiry', probability: PROB.Enquiry, next_action: 'Finish and send quote', next_action_date: today() })) });
         q.pipeline_id = r[0].id; q.ref = r[0].ref; }
       else await api('pipeline?id=eq.' + q.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(deal) });
       if (!q.ref) q.ref = (P.find((p) => p.id === q.pipeline_id) || {}).ref;
-      const body = { ref: q.ref, version: q.version, pipeline_id: q.pipeline_id, status: q.status, customer: q.customer, customer_address: q.customer_address || null, contact_name: q.contact_name, contact_email: q.contact_email, contact_phone: q.contact_phone, site: q.site,
+      const body = { division: q.division || 'hire', ref: q.ref, version: q.version, pipeline_id: q.pipeline_id, status: q.status, customer: q.customer, customer_address: q.customer_address || null, contact_name: q.contact_name, contact_email: q.contact_email, contact_phone: q.contact_phone, site: q.site,
         quote_date: q.quote_date, valid_until: q.valid_until, intro: q.intro, terms: q.terms, lines: q.lines, totals: t, source: q.source, fleet_deal_id: q.fleet_deal_id || null, updated_at: new Date().toISOString() };
       if (q.id) await api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
       else { const r = await api('quotes', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); q.id = r[0].id; }

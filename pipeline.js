@@ -19,20 +19,76 @@
   const today = () => new Date().toISOString().slice(0, 10);
   const addDays = (s, n) => { const d = new Date(s); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   const num = (s) => { const n = parseFloat(String(s || '').replace(/[£,]/g, '')); return isNaN(n) ? null : n; };
-  let P = [], DEALS = [], TYPES = [], FILTER = 'open';
+  let P = [], PALL = [], SSTOCK = [], DIV = 'hire', DEALS = [], TYPES = [], FILTER = 'open';
 
   async function load() {
     const [p, d, t] = await Promise.all([all('pipeline', 'updated_at.desc'), api('fleet_deals?select=local_id,name,customer,summary,payload&order=updated_at.desc').catch(() => []), api('hire_types?select=type&order=type').catch(() => [])]);
-    P = p; DEALS = d; TYPES = [...new Set(t.map((x) => x.type))];
+    PALL = p; P = p.filter((x) => (x.division || 'hire') === DIV); DEALS = d; TYPES = [...new Set(t.map((x) => x.type))];
+    if (DIV === 'sales') SSTOCK = await api('stock?select=id,reg,asking_price,status&status=not.in.(sold,moved_to_hire,written_off)&order=reg').catch(() => []);
   }
 
-  X.pipeline = { load, data: () => P, pm, wpm, prob, OPEN };   // used by the board pack
+  X.pipeline = { load, data: () => PALL.filter((x) => (x.division || 'hire') === 'hire'), sales: () => PALL.filter((x) => x.division === 'sales'), pm, wpm, prob, OPEN };   // used by the board pack
 
   X.routes['p-pipeline'] = async function (el) {
-    el.innerHTML = X.head('Pipeline', 'Every hire opportunity from enquiry to won or lost') + '<div class="empty">Loading…</div>';
+    DIV = /[?&]div=sales/.test(location.hash) ? 'sales' : 'hire';
+    el.innerHTML = X.head(DIV === 'sales' ? 'Sales pipeline' : 'Hire pipeline', '') + '<div class="empty">Loading…</div>';
     try { await load(); } catch (e) { el.innerHTML = X.head('Pipeline', '') + `<div class="card"><div class="hint">Could not load the pipeline: ${esc(e.message)}</div></div>`; return; }
-    draw(el);
+    DIV === 'sales' ? drawSales(el) : draw(el);
   };
+  // ================= SALES PIPELINE – units we are selling, from enquiry to sold =================
+  const sv = (d) => +d.sale_value || 0, wsv = (d) => sv(d) * prob(d) / 100;
+  function drawSales(el) {
+    const open = P.filter((d) => OPEN.includes(d.stage)), fy0 = (() => { const t = new Date(); return (t.getMonth() >= 4 ? t.getFullYear() : t.getFullYear() - 1) + '-05-01'; })();
+    const won = P.filter((d) => d.stage === 'Won' && (d.won_at || '') >= fy0), lost = P.filter((d) => d.stage === 'Lost' && (d.lost_at || '') >= fy0), overdue = open.filter((d) => d.next_action_date && d.next_action_date < today());
+    const shown = FILTER === 'open' ? open : FILTER === 'all' ? P : P.filter((d) => d.stage === FILTER), STK = SSTOCK;
+    el.innerHTML = X.head('Sales pipeline', 'Every unit we are selling, from first enquiry to sold. Values are sale prices ex VAT; extras are on the quotes.') +
+      X.tiles([{ l: 'Open sales', v: gbp(open.reduce((t, d) => t + sv(d), 0)), s: open.length + ' open deal' + (open.length === 1 ? '' : 's') }, { l: 'Weighted by probability', v: gbp(open.reduce((t, d) => t + wsv(d), 0)), s: 'what we expect to land', c: 'g' },
+        { l: 'Won this financial year', v: gbp(won.reduce((t, d) => t + sv(d), 0)), s: won.length + ' sold' }, { l: 'Win rate (this year)', v: won.length + lost.length ? Math.round(won.length / (won.length + lost.length) * 100) + '%' : '–', s: won.length + ' won · ' + lost.length + ' lost' },
+        { l: 'Actions overdue', v: overdue.length, s: 'next action date passed', c: overdue.length ? 'r' : '' }]) +
+      `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="pl_new">+ New sales enquiry</button><a class="mini" href="#/p-quotes?div=sales">Sales quotes</a>
+        <label class="small">Show <select id="pl_f" style="width:auto">${[['open', 'Open deals'], ['all', 'Everything'], ...STAGES.map((s) => [s, s])].map(([k, v]) => `<option value="${k}" ${k === FILTER ? 'selected' : ''}>${v}</option>`).join('')}</select></label><span id="pl_msg" class="small"></span></div><div id="pl_form"></div>
+        <div class="box2" style="margin-top:10px"><table><thead><tr><th>Ref</th><th>Customer</th><th>Unit</th><th class="n">Sale price</th><th>Stage</th><th class="n">Prob.</th><th>Next action</th><th></th></tr></thead><tbody>
+        ${shown.map((d) => { const st = STK.find((x) => x.id === d.stock_id); return `<tr><td>${esc(d.ref || '')}</td><td><b>${esc(d.customer)}</b>${d.contact_name ? `<div class="small muted">${esc(d.contact_name)}</div>` : ''}</td>
+          <td>${st ? `<a href="#/p-sales?s=${st.id}">${esc(String(st.reg).split(/\s+[-–]\s+/)[0])}</a><div class="small muted">${esc(d.kit || '')}</div>` : esc(d.kit || '')}</td><td class="n"><b>${d.sale_value != null ? gbp(d.sale_value) : '–'}</b></td>
+          <td><select data-stage="${d.id}" class="mini" style="width:auto">${STAGES.map((s) => `<option ${s === d.stage ? 'selected' : ''}>${s}</option>`).join('')}</select>${d.stage === 'Lost' && d.lost_reason ? `<div class="small muted">${esc(d.lost_reason)}</div>` : ''}</td><td class="n">${prob(d)}%</td>
+          <td>${d.next_action ? esc(d.next_action) : '<span class="muted">–</span>'}${d.next_action_date ? `<div class="small" style="color:${d.next_action_date < today() && OPEN.includes(d.stage) ? '#b3261e' : '#6B7280'}">${fd(d.next_action_date)}</div>` : ''}</td>
+          <td style="white-space:nowrap"><button class="mini" data-edit="${d.id}">Edit</button> <button class="mini" data-quote="${d.id}">Quote</button></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No deals here yet.</td></tr>'}</tbody></table></div></div>`;
+    $('pl_f').onchange = (e) => { FILTER = e.target.value; drawSales(el); };
+    $('pl_new').onclick = () => formSales(el, null);
+    el.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => formSales(el, P.find((d) => d.id == b.dataset.edit))));
+    el.querySelectorAll('[data-quote]').forEach((b) => (b.onclick = () => { location.hash = '#/p-quotes?deal=' + b.dataset.quote; }));
+    el.querySelectorAll('[data-stage]').forEach((s) => (s.onchange = async () => { const d = P.find((x) => x.id == s.dataset.stage), patch = { stage: s.value, probability: PROB[s.value] };
+      if (s.value === 'Lost') { const r = prompt('Why was it lost? (' + LOST.join(', ') + ')', d.lost_reason || 'Price'); if (r === null) { s.value = d.stage; return; } patch.lost_reason = r.trim() || 'Other'; }
+      try { await save(d.id, patch); await load(); drawSales(el); } catch (e) { $('pl_msg').textContent = 'Could not save: ' + e.message; } }));
+  }
+  function formSales(el, d) {
+    d = d || { stage: 'Enquiry', division: 'sales' }; const f = $('pl_form'), v = (k) => (d[k] == null ? '' : esc(d[k]));
+    f.innerHTML = `<div class="card" style="margin-top:12px;border:2px solid #082956"><h3>${d.id ? 'Edit ' + esc(d.ref || '') : 'New sales enquiry'}</h3><div class="form">
+      <div><label>Customer</label><input id="ps_customer" value="${v('customer')}"></div><div><label>Contact name</label><input id="ps_contact_name" value="${v('contact_name')}"></div>
+      <div><label>Contact email</label><input id="ps_contact_email" value="${v('contact_email')}"></div><div><label>Contact phone</label><input id="ps_contact_phone" value="${v('contact_phone')}"></div>
+      <div><label>Unit from dealership stock</label><select id="ps_stock_id"><option value="">– not picked yet –</option>${SSTOCK.map((s) => `<option value="${s.id}" ${s.id === d.stock_id ? 'selected' : ''}>${esc(s.reg)}${s.asking_price ? ' – ' + gbp(s.asking_price) : ''}</option>`).join('')}</select></div>
+      <div><label>What they want</label><input id="ps_kit" value="${v('kit')}" placeholder="e.g. 2 x 6 compartment fuel trailers"></div>
+      <div><label>Sale price £ (ex VAT)</label><input id="ps_sale_value" type="number" step="100" value="${v('sale_value')}"></div>
+      <div><label>Stage</label><select id="ps_stage">${STAGES.map((s) => `<option ${s === d.stage ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div><label>Probability %</label><input id="ps_probability" type="number" min="0" max="100" value="${d.probability == null ? PROB[d.stage] : d.probability}"></div>
+      <div><label>Owner</label><input id="ps_owner" value="${v('owner')}"></div><div><label>Next action</label><input id="ps_next_action" value="${v('next_action')}" placeholder="e.g. Send photos"></div>
+      <div><label>Next action date</label><input id="ps_next_action_date" type="date" value="${v('next_action_date')}"></div><div><label>Expected sale date</label><input id="ps_start_date" type="date" value="${v('start_date')}"></div>
+      <div><label>Lost reason</label><select id="ps_lost_reason"><option value=""></option>${LOST.map((x) => `<option ${x === d.lost_reason ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+      <div style="margin-top:8px"><label class="small">Notes</label><textarea id="ps_notes" rows="2">${v('notes')}</textarea></div>
+      <div style="margin-top:10px;display:flex;gap:8px"><button class="pri2" id="ps_save">Save</button><button id="ps_cancel">Cancel</button>${d.id ? '<button id="ps_del" style="margin-left:auto;color:#b3261e">Delete</button>' : ''}<span id="ps_msg" class="small"></span></div></div>`;
+    f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('ps_stage').onchange = () => { $('ps_probability').value = PROB[$('ps_stage').value]; };
+    $('ps_stock_id').onchange = () => { const s = SSTOCK.find((x) => x.id === +$('ps_stock_id').value); if (s) { if (!$('ps_sale_value').value && s.asking_price) $('ps_sale_value').value = s.asking_price; if (!$('ps_kit').value) $('ps_kit').value = s.reg; } };
+    $('ps_cancel').onclick = () => { f.innerHTML = ''; };
+    if ($('ps_del')) $('ps_del').onclick = async () => { if (!confirm('Delete ' + (d.ref || 'this deal') + '?')) return; await api('pipeline?id=eq.' + d.id, { method: 'DELETE' }); await load(); drawSales(el); };
+    $('ps_save').onclick = async () => { const g = (k) => $('ps_' + k).value.trim();
+      const body = { division: 'sales', customer: g('customer'), contact_name: g('contact_name') || null, contact_email: g('contact_email') || null, contact_phone: g('contact_phone') || null, stock_id: g('stock_id') ? +g('stock_id') : null, kit: g('kit') || null,
+        sale_value: num(g('sale_value')), stage: g('stage'), probability: g('probability') === '' ? null : Math.max(0, Math.min(100, +g('probability'))), owner: g('owner') || null, next_action: g('next_action') || null, next_action_date: g('next_action_date') || null,
+        start_date: g('start_date') || null, lost_reason: g('lost_reason') || null, notes: g('notes') || null, new_kit: false, qty: 1 };
+      if (!body.customer) { $('ps_msg').innerHTML = '<span style="color:#b3261e">Enter the customer.</span>'; return; }
+      try { if (d.id) await save(d.id, body); else await api('pipeline', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) }); await load(); drawSales(el); $('pl_msg').innerHTML = '<span style="color:#1b7f4b">Saved ✓</span>'; }
+      catch (e) { $('ps_msg').innerHTML = '<span style="color:#b3261e">Could not save: ' + esc(e.message) + '</span>'; } };
+  }
 
   function draw(el) {
     const open = P.filter((d) => OPEN.includes(d.stage)), agreed = P.filter((d) => d.stage === 'Agreed');
@@ -47,7 +103,7 @@
     const noStart = open.filter((d) => !d.start_date).length;
     const lostWhy = {}; P.filter((d) => d.stage === 'Lost').forEach((d) => { const k = d.lost_reason || 'No reason given'; lostWhy[k] = (lostWhy[k] || 0) + 1; });
 
-    el.innerHTML = X.head('Pipeline', 'Every hire opportunity from enquiry to won or lost. Monthly values are at full hire: quantity × weekly rate × 52 ÷ 12.') +
+    el.innerHTML = X.head('Hire pipeline', 'Every hire opportunity from enquiry to won or lost. Monthly values are at full hire: quantity × weekly rate × 52 ÷ 12.') +
       X.tiles([
         { l: 'Open pipeline', v: gbp(open.reduce((t, d) => t + pm(d), 0)) + '/mo', s: open.length + ' open deal' + (open.length === 1 ? '' : 's') },
         { l: 'Weighted by probability', v: gbp(open.reduce((t, d) => t + wpm(d), 0)) + '/mo', s: 'what we expect to land', c: 'g' },
@@ -55,7 +111,7 @@
         { l: 'Cash needed up front', v: gbp(cashNeed), s: 'new kit, weighted by probability', c: 'o' },
         { l: 'Win rate (12 months)', v: closed.length ? Math.round(won.length / closed.length * 100) + '%' : '–', s: won.length + ' won · ' + (closed.length - won.length) + ' lost' },
         { l: 'Actions overdue', v: overdue.length, s: 'next action date passed', c: overdue.length ? 'r' : '' }]) +
-      `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="pl_new">+ New opportunity</button>
+      `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="pl_new">+ New hire opportunity</button><a class="mini" href="#/p-quotes?div=hire">Hire quotes</a>
         <label class="small">Show <select id="pl_f">${[['open', 'Open deals'], ['all', 'Everything'], ...STAGES.map((s) => [s, s])].map(([k, v]) => `<option value="${k}" ${k === FILTER ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <span id="pl_msg" class="small"></span></div><div id="pl_form"></div>
         <div class="box2" style="margin-top:10px"><table><thead><tr><th>Ref</th><th>Customer</th><th>Kit</th><th class="n">Qty</th><th class="n">£/wk</th><th class="n">£/month</th><th>Stage</th><th class="n">Prob.</th><th>Start</th><th>Next action</th><th class="n">Up-front cash</th><th></th></tr></thead><tbody>
@@ -138,7 +194,7 @@
         sector: g('sector') || null, fleet_type: g('fleet_type') || null, fleet_deal_id: g('fleet_deal_id') || null, kit: g('kit') || null, qty: +g('qty') || 1,
         weekly_rate: num(g('weekly_rate')), term_months: +g('term_months') || null, start_date: g('start_date') || null, stage: g('stage'), probability: g('probability') === '' ? null : Math.max(0, Math.min(100, +g('probability'))),
         owner: g('owner') || null, next_action: g('next_action') || null, next_action_date: g('next_action_date') || null, upfront_cash: num(g('upfront_cash')), new_kit: g('new_kit') === 'true',
-        lost_reason: g('lost_reason') || null, quote_date: g('quote_date') || null, quote_valid_until: g('quote_valid_until') || null, notes: g('notes') || null, quote_terms: g('quote_terms') || null };
+        division: 'hire', lost_reason: g('lost_reason') || null, quote_date: g('quote_date') || null, quote_valid_until: g('quote_valid_until') || null, notes: g('notes') || null, quote_terms: g('quote_terms') || null };
       if (!body.customer) { $('pf_msg').innerHTML = '<span style="color:#b3261e">Enter the customer.</span>'; return; }
       if (body.stage === 'Lost' && !body.lost_reason) { $('pf_msg').innerHTML = '<span style="color:#b3261e">Choose why it was lost.</span>'; return; }
       try { $('pf_msg').textContent = 'Saving…';
