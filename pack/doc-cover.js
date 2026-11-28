@@ -2,7 +2,7 @@
    Header: Compton | Tanker Rent logos left, legal line right, orange rule. Orange document label, picture at the top over the
    swoosh emblem, title and key figures, then the "Straightforward buying / hire from Compton Tankers" band as the footer.
    window.CT.docCover(o, base) → '<div class="sheet">…</div>'   window.CT.docCoverCSS → the CSS it needs.
-   o = { kind, label, facts:[[k,v]], boxes:[{title, rows:[[k,v]]}], photo, cutout, body }
+   o = { kind, label, facts:[[k,v]], boxes:[{title, rows:[[k,v]]}], photo, cutout, body } */
 (function (W) {
   W.CT = W.CT || {};
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
