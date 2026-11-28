@@ -369,7 +369,7 @@
   }
   const stockOf = (l) => (l.stock_id ? STOCK.find((x) => x.id === l.stock_id) || { id: l.stock_id } : l.fa_id ? STOCK.find((x) => x.fa_id === l.fa_id && !['sold', 'written_off'].includes(x.status)) : null);
 
-  async function pdf(q) {
+  async function pdf(q, opt) {
     const s = await X.session().catch(() => null), who = (s && s.user && (s.user.user_metadata?.name || s.user.email)) || 'Compton Tankers', t = totals(q);
     const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
     const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal to open the quote.'); return; }
@@ -386,7 +386,7 @@
     }
     if (!SALE && X.fleetReg) { const FR = X.fleetReg, l0 = lines[0] || {}, u = (l0.units || []).map((x) => FR.units().find((y) => FR.norm(y.unit) === FR.norm(x))).find(Boolean), c = l0.cat_id ? FR.cat(l0.cat_id) : u ? FR.cat(u.category_id) : null;
       const ph = (u && u.photo_url) || (c && c.photo_url); if (ph) unit = { photo: ph }; }
-    w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, print: true }, base)); w.document.close();
+    w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, print: !(opt && opt.noPrint) }, base)); w.document.close();
   }
-  X.quotes = { totals };
+  X.quotes = { totals, pdf: (id, opt) => { const q = Q.find((x) => x.id === id); return q ? pdf(q, opt) : null; }, load };
 })();
