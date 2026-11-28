@@ -370,9 +370,12 @@
   const stockOf = (l) => (l.stock_id ? STOCK.find((x) => x.id === l.stock_id) || { id: l.stock_id } : l.fa_id ? STOCK.find((x) => x.fa_id === l.fa_id && !['sold', 'written_off'].includes(x.status)) : null);
 
   async function pdf(q, opt) {
-    const s = await X.session().catch(() => null), who = (s && s.user && (s.user.user_metadata?.name || s.user.email)) || 'Compton Tankers', t = totals(q);
+    const s = await X.session().catch(() => null), t = totals(q); let who = (s && s.user && (s.user.user_metadata?.name || s.user.email)) || '';
     const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
-    const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal to open the quote.'); return; }
+    const w = window.open('', '_blank');
+    if (!who && s) { try { const cfg = window.SUPABASE_CONFIG, u = await (await fetch(cfg.url + '/auth/v1/user', { headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + s.access_token } })).json();
+      const st = u && u.id ? await api('staff?select=name&user_id=eq.' + u.id).catch(() => []) : []; who = (st[0] && st[0].name) || (u.user_metadata && u.user_metadata.name) || u.email || ''; } catch (e) { /* keep the default */ } }
+    who = who || 'Compton Tankers'; if (!w) { alert('Allow pop-ups for the portal to open the quote.'); return; }
     w.document.write('<p style="font-family:Arial;padding:30px;color:#164698">Preparing the quotation…</p>');
     if (!X.quoteDoc) { w.document.body.innerHTML = '<p style="font-family:Arial;padding:30px">The quotation layout is still loading – refresh the portal and try again.</p>'; return; }
     const SALE = q.division === 'sales', lines = (q.lines || []).filter((l) => l.type !== 'charge'), extras = (q.lines || []).filter((l) => l.type === 'charge');
@@ -380,9 +383,9 @@
     if (SALE) { const sl = lines.find((l) => l.type === 'sale'), st = sl && stockOf(sl);
       if (st && st.id) insp = await inspection(st.id, true);
       const v = (re) => { const r = insp && insp.rows.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
-      const comps = v(/number of compartments/i), cap = v(/total plated capacity|^capacity/i);
+      const comps = v(/number of compartments/i), cap = v(/total plated capacity|^capacity/i), cn = parseInt(comps, 10);
       unit = { title: sl ? String(sl.desc || '').split(' – ')[0] : '', year: v(/^year/i), type: st ? (X.tax && st.category_id ? (X.tax.group(st.category_id) || {}).name : '') || String(st.vehicle_type || '').replace(/_/g, ' ') : '',
-        capacity: [cap, comps ? comps + ' compartments' : ''].filter(Boolean).join(' · ') || (sl ? String(sl.desc || '').split(' – ')[1] || '' : ''), long: sl ? sl.notes : '' };
+        capacity: [cap, cn > 1 ? cn + ' compartments' : ''].filter(Boolean).join(' · ') || (sl ? String(sl.desc || '').split(' – ')[1] || '' : ''), long: sl ? sl.notes : '' };
     }
     if (!SALE && X.fleetReg) { const FR = X.fleetReg, l0 = lines[0] || {}, u = (l0.units || []).map((x) => FR.units().find((y) => FR.norm(y.unit) === FR.norm(x))).find(Boolean), c = l0.cat_id ? FR.cat(l0.cat_id) : u ? FR.cat(u.category_id) : null;
       const ph = (u && u.photo_url) || (c && c.photo_url); if (ph) unit = { photo: ph }; }

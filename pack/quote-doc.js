@@ -102,14 +102,14 @@
       p3 = `<div class="sheet">${HDR}${head(esc(title), ins ? 'INSPECTED ' + esc(ins.date).toUpperCase() + (ins.status === 'reviewed' ? ' · CHECKED BY COMPTON TANKERS' : '') : 'THE UNIT ON THIS QUOTATION')}
         <div class="stack" style="top:156px;height:${FT - 172}px">
           ${card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(U.long || 'Full details are in the inspection report that follows.')}</div>`)}
-          ${ph.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${ph.map((x) => `<figure style="margin:0"><img class="pic" src="${x.src}" style="height:${ph.length > 2 ? 230 : 300}px"><figcaption style="font-size:9.5px;color:var(--grey);margin-top:4px">${esc(x.label || '')}</figcaption></figure>`).join('')}</div>` : ''}
+          ${ph.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${ph.map((x) => `<figure style="margin:0"><img class="pic" src="${x.src}" style="height:${ph.length > 2 ? 268 : 330}px;object-position:center 30%"><figcaption style="font-size:9.5px;color:var(--grey);margin-top:4px">${esc(x.label || '')}</figcaption></figure>`).join('')}</div>` : ''}
           ${keys.length ? card('condition', 'KEY DETAILS', `<div style="column-count:2;column-gap:26px">${kv(keys)}</div>`) : ''}
         </div>${FOOT}</div>`;
     }
     // ---- inspection report + more photos ----
     let pr = '';
     if (SALE && ins && ins.rows.length) {
-      const groups = []; ins.rows.forEach(([g, l, v]) => { let G = groups[groups.length - 1]; if (!G || G.g !== g) { G = { g, rows: [] }; groups.push(G); } G.rows.push([l, v]); });
+      const groups = []; ins.rows.filter(([, l, v]) => !/^(skipped|skip|n\/a|not available|none|-)$/i.test(String(v).trim()) && !/video|inspector|reg match|inspection date/i.test(l)).forEach(([g, l, v]) => { let G = groups.find((x) => x.g.toLowerCase() === String(g).toLowerCase()); if (!G) { G = { g, rows: [] }; groups.push(G); } G.rows.push([l, /^\d{4,}$/.test(String(v)) && /mileage|km|hours/i.test(l) ? (+v).toLocaleString('en-GB') : v]); });
       const pages = []; let cur = [], n = 0; groups.forEach((G) => { const sz = G.rows.length + 2; if (n + sz > 84 && cur.length) { pages.push(cur); cur = []; n = 0; } cur.push(G); n += sz; }); if (cur.length) pages.push(cur);
       pr = pages.map((pg, i) => `<div class="sheet">${HDR}${head('Inspection report', esc(title).toUpperCase() + (pages.length > 1 ? ' · PAGE ' + (i + 1) + ' OF ' + pages.length : ''))}
         <div class="a cols" style="left:24px;top:156px;width:${SW - 48}px;height:${FT - 176}px;overflow:hidden">${pg.map((G) => `<div class="grp"><div class="gh">${esc(G.g)}</div>${G.rows.map(([l, v]) => `<div class="kv"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`).join('')}</div>${FOOT}</div>`).join('');
