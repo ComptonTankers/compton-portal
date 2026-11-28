@@ -28,7 +28,7 @@
     const dl = (rows) => `<dl>${rows.filter((r) => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
     const FT = 940;
     return `<div class="sheet dc">
-      <img class="a" src="${P}bg_swoosh.png" style="right:-120px;top:300px;height:420px;mix-blend-mode:multiply">
+      <img class="a" src="${P}bg_swoosh_t.png" style="right:-120px;top:300px;height:420px">
       <div class="a" style="left:28px;top:16px;display:flex;align-items:center;gap:14px"><img src="${P}compton-logo.png" style="height:46px"><img src="${base}assets/tanker-rent-logo.png" style="height:34px;padding-left:14px;border-left:1px solid #D5DBE5"></div>
       <div class="a lg" style="right:28px;top:22px"><b>Tanker Rent UK Ltd</b>, trading as Compton Tankers<br>01525 371 707 · info@comptontankers.com</div>
       <div class="a" style="left:28px;top:76px;width:${SW - 56}px;height:3px;background:#E4611D"></div>
