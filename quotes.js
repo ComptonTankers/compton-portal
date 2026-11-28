@@ -18,7 +18,7 @@
     if (X.fleetReg) await X.fleetReg.load();
     let crm = [], con = [];
     [Q, P, DEALS, STOCK, crm, con] = await Promise.all([all('quotes', 'id.desc'), all('pipeline', 'id.desc'), all('fleet_deals', 'updated_at.desc').catch(() => []),
-      api("stock?select=id,reg,vehicle_type,status,asking_price,stock_ref,source,fa_id,cost&status=not.in.(sold,moved_to_hire,written_off)").catch(() => []), all('crm_customers', 'name.asc').catch(() => []), api('contracts?select=customer&active=is.true').catch(() => [])]);
+      api("stock?select=id,reg,vehicle_type,status,asking_price,stock_ref,source,fa_id,cost,long_description&status=not.in.(sold,moved_to_hire,written_off)").catch(() => []), all('crm_customers', 'name.asc').catch(() => []), api('contracts?select=customer&active=is.true').catch(() => [])]);
     HA = await api('hire_agreements?select=id,ref,quote_id,status').catch(() => []);
     try { if (X.fa) { await X.fa.load(); FAX = X.fa.get().assets.filter((a) => a.active); } } catch (e) { FAX = []; }
     ORD = await api('asset_orders?select=id,description,category,fleet_type,qty,unit_price,delivery_date,status,weekly_rate,term_months&order=delivery_date.asc').catch(() => []);
@@ -91,11 +91,12 @@
   }
   function stockLine(s) { return { type: 'sale', desc: [String(s.vehicle_type || '').replace(/_/g, ' '), s.reg].filter(Boolean).join(' – '), stock_id: s.id, fa_id: s.fa_id || null, qty: 1, rate: +s.asking_price || 0, per: 'each', notes: 'Sold as seen' }; }
   // fill the line from the unit's inspection: make, model, year, body, condition
-  async function stockLineFull(s) { const l = stockLine(s), r = await inspection(s.id, false); if (!r) { l.notes = 'Sold as seen, subject to inspection'; return l; }
+  async function stockLineFull(s) { const l = stockLine(s), r = await inspection(s.id, false); if (!r) { l.notes = (s.long_description ? s.long_description + '\n' : '') + 'Sold as seen, subject to inspection'; return l; }
     const v = (k) => ((r.rows.find(([, lab]) => lab.toLowerCase() === k) || [])[2] || '').trim();
     const title = [v('make'), v('model')].filter(Boolean).join(' '), yr = v('year of registration') || v('year of manufacture') || v('year');
     if (title) l.desc = title + (yr ? ' (' + yr + ')' : '') + ' – ' + s.reg;
-    l.notes = [v('body type'), v('condition'), 'Inspected ' + r.date + ' – full report attached', 'Sold as seen'].filter(Boolean).join(' · '); return l; }
+    l.notes = [v('body type'), v('condition'), 'Inspected ' + r.date + ' – full report attached', 'Sold as seen'].filter(Boolean).join(' · ');
+    if (s.long_description) l.notes = s.long_description + '\n' + l.notes; return l; }
   // kit on order (Kit on order page) – quote it before it arrives
   const mon = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : '');
   function orderLine(o) { const FR = X.fleetReg, c = FR ? FR.cats().find((x) => x.name === o.category || x.name === o.fleet_type) : null;

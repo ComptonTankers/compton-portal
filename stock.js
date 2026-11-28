@@ -21,7 +21,11 @@
   async function page(el) {
     await loadTpls();
     el.innerHTML = X.head('Sales stock', 'Loading…');
-    await load(); draw(el);
+    await load();
+    const mo = /[?&]open=(\d+)/.exec(location.hash), md = /[?&]dup=(\d+)/.exec(location.hash);
+    draw(el, mo ? +mo[1] : null);
+    if (md) duplicate(ST.find((x) => x.id === +md[1]), el);
+    if (mo) setTimeout(() => { const v = $('s_view'); if (v) v.scrollIntoView({ behavior: 'smooth' }); }, 400);
   }
 
   function draw(el, open) {
