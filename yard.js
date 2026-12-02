@@ -207,7 +207,7 @@
       ${cs.length ? `<table style="margin-top:10px"><thead><tr><th>Created</th><th>Sent to</th><th>Status</th><th>Result</th><th></th></tr></thead><tbody>${cs.map((c) => { const it = (c.data && c.data.items) || [], fails = it.filter((x) => x.found === 'no' || Object.values(x.answers || {}).includes('no')).length, doneN = it.filter((x) => x.found === 'no' || x.photo).length;
         return `<tr><td>${fd(c.created_at.slice(0, 10))}</td><td>${esc(c.sent_to || '')}</td><td>${c.status === 'submitted' ? '<span class="yd-p yd-g">Submitted ' + fd((c.submitted_at || '').slice(0, 10)) + '</span><div class="small muted">by ' + esc(c.submitted_by || '') + '</div>' : c.status === 'open' ? `<span class="yd-p yd-o">${c.started_at ? 'In progress – ' + doneN + ' of ' + ex.length : 'Not started'}</span>` : '<span class="yd-p yd-m">' + esc(c.status) + '</span>'}</td>
           <td>${c.status === 'submitted' ? (fails ? `<span class="yd-p yd-r">${fails} need action</span>` : '<span class="yd-p yd-g">All OK</span>') : ''}</td>
-          <td style="white-space:nowrap">${c.status === 'open' ? `<button class="mini" data-cshow="${c.id}">Link</button> <a href="#" class="small" data-ccancel="${c.id}">cancel</a>` : ''}${c.status === 'submitted' ? `<button class="mini" data-cview="${c.id}">View results</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}</div>`;
+          <td style="white-space:nowrap">${c.status === 'open' ? `<button class="mini" data-cshow="${c.id}">Link</button> <a href="#" class="small" data-ccancel="${c.id}">cancel</a>` : ''}${c.status === 'submitted' ? `<button class="mini" data-cview="${c.id}">View results</button> <button class="mini" data-ccert="${c.id}">Certificate</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}</div>`;
   }
   function showLink(md, c) {
     const link = checkLink(c), m = `Hi${c.sent_to ? ' ' + c.sent_to.split(' ')[0] : ''}, please do the monthly fire extinguisher check today – it takes you to each one on your phone, photo and a few checks: ${link}${c.notes ? ' (' + c.notes + ')' : ''}`;
@@ -225,18 +225,83 @@
     md.querySelectorAll('[data-cshow]').forEach((b) => (b.onclick = () => showLink(md, CH.find((c) => c.id === b.dataset.cshow))));
     md.querySelectorAll('[data-ccancel]').forEach((a) => (a.onclick = async (e) => { e.preventDefault(); if (!confirm('Cancel this check link? It will stop working.')) return; await api('yard_checks?id=eq.' + a.dataset.ccancel, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) }); await load(); md.remove(); openJob(el, T.find((x) => x.id === t.id)); }));
     md.querySelectorAll('[data-cview]').forEach((b) => (b.onclick = () => viewCheck(CH.find((c) => c.id === b.dataset.cview), t)));
+    md.querySelectorAll('[data-ccert]').forEach((b) => (b.onclick = () => certificate(CH.find((c) => c.id === b.dataset.ccert), t)));
   }
   async function viewCheck(c, t) {
     const it = (c.data && c.data.items) || [], ex = exList(t), v = document.createElement('div'); v.className = 'yd-modal';
-    v.innerHTML = `<div><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Extinguisher check – ${fd((c.submitted_at || '').slice(0, 10))}</h2><button id="cv_x">Close</button></div>
+    v.innerHTML = `<div><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Extinguisher check – ${fd((c.submitted_at || '').slice(0, 10))}</h2><span><button class="pri2" id="cv_pdf">Certificate (PDF)</button> <button id="cv_x">Close</button></span></div>
       <div class="small muted" style="margin:4px 0 10px">Checked by ${esc(c.submitted_by || '')}${c.sent_to ? ' · sent to ' + esc(c.sent_to) : ''}</div>
       ${it.map((x, k) => { const e = ex.find((o) => o.code === x.code) || {}, bad = x.found === 'no' || Object.values(x.answers || {}).includes('no');
         return `<div class="card" style="display:flex;gap:14px;flex-wrap:wrap;${bad ? 'border-left:4px solid #DC2626' : ''}"><div style="width:220px;max-width:100%">${x.photo ? `<img data-ph="${esc(x.photo)}" alt="${esc(x.code)}" style="width:100%;border-radius:8px;background:#EEF0F3;min-height:140px;object-fit:cover">` : '<div class="empty">No photo</div>'}</div>
           <div style="flex:1;min-width:220px"><h3 style="margin:0">${esc(x.code)} ${bad ? '<span class="yd-p yd-r">Needs action</span>' : '<span class="yd-p yd-g">OK</span>'}</h3><div class="small muted">${esc(e.label || '')}${x.type ? ' · ' + esc(x.type) : ''}</div>
           ${x.found === 'no' ? '<p><b style="color:#B3261E">Not found.</b></p>' : `<div style="margin-top:6px">${Object.entries(x.answers || {}).map(([q, a]) => `<div class="small">${a === 'yes' ? '✅' : a === 'no' ? '❌' : '➖'} ${esc(q)}</div>`).join('')}</div>`}
           ${x.note ? `<div class="note" style="margin-top:6px">${esc(x.note)}</div>` : ''}</div></div>`; }).join('')}</div>`;
-    document.body.appendChild(v); v.onclick = (e) => { if (e.target === v) v.remove(); }; v.querySelector('#cv_x').onclick = () => v.remove();
+    document.body.appendChild(v); v.onclick = (e) => { if (e.target === v) v.remove(); }; v.querySelector('#cv_x').onclick = () => v.remove(); v.querySelector('#cv_pdf').onclick = () => certificate(c, t);
     for (const img of v.querySelectorAll('[data-ph]')) { try { img.src = await signed(img.dataset.ph); img.style.cursor = 'zoom-in'; img.onclick = () => window.open(img.src, '_blank'); } catch (e) { img.alt = 'Photo could not be loaded'; } }
+  }
+
+
+  // ------------------------------------------------------------ inspection certificate (print / save as PDF), with the photos
+  async function certificate(c, t) {
+    const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal to open the certificate.'); return; }
+    w.document.write('<p style="font-family:Arial;padding:30px">Preparing the certificate…</p>');
+    const it = (c.data && c.data.items) || [], ex = exList(t), site = SITES.find((x) => x.id === (c.site_id || t.site_id || SITE)) || {}, B = base();
+    const bad = it.filter((x) => x.found === 'no' || Object.values(x.answers || {}).includes('no')), ok = !bad.length;
+    const when = c.submitted_at ? new Date(c.submitted_at) : new Date(), dl = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const no = 'FEC-' + when.getFullYear() + String(when.getMonth() + 1).padStart(2, '0') + '-' + String(c.id).slice(0, 4).toUpperCase();
+    const log = L.find((l) => l.id === c.log_id), task = T.find((x) => x.id === c.task_id) || t;
+    const next = task.next_due && task.next_due > iso(when) ? task.next_due : nextDue(task, iso(when));
+    const ph = {}; await Promise.all(it.filter((x) => x.photo).map(async (x) => { try { const b = await (await fetch(await signed(x.photo))).blob(); ph[x.code] = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); }); } catch (e) {} }));
+    const QS = ['In place', 'Sign in place', 'Mounted securely', 'Pin & seal intact', 'Gauge in green', 'No damage or leaks', 'Hose & nozzle OK', 'Label readable', 'Serviced in last 12 months'];
+    const mark = (a) => (a === 'yes' ? '<span class="tk">✓</span>' : a === 'no' ? '<span class="xx">✗</span>' : a === 'na' ? '<span class="na">N/A</span>' : '–');
+    const card = (x) => { const e = ex.find((o) => o.code === x.code) || {}, fail = x.found === 'no' || Object.values(x.answers || {}).includes('no');
+      return `<div class="ex ${fail ? 'f' : ''}"><div class="pic">${ph[x.code] ? `<img src="${ph[x.code]}" alt="${esc(x.code)}">` : '<div class="nop">No photo</div>'}</div>
+        <div class="det"><div class="eh"><b>${esc(x.code)}</b><span class="res ${fail ? 'r' : 'g'}">${x.found === 'no' ? 'NOT FOUND' : fail ? 'ACTION NEEDED' : 'PASS'}</span></div>
+        <div class="loc">${esc(e.label || '')}${x.type ? ' · ' + esc(x.type) : ''}</div>
+        ${x.found === 'no' ? '' : `<table class="ck">${QS.map((q) => `<tr><td>${esc(q)}</td><td>${mark((x.answers || {})[q])}</td></tr>`).join('')}</table>`}
+        ${x.note ? `<div class="nt">${esc(x.note)}</div>` : ''}</div></div>`; };
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${no} – Fire extinguisher inspection certificate</title>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');@page{size:A4;margin:0}
+      *{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:#082956;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .pg{width:210mm;height:297mm;overflow:hidden;padding:12mm;page-break-after:always;position:relative}.pg:last-child{page-break-after:auto}
+      .frame{border:3px solid #082956;outline:1.5px solid #F15C16;outline-offset:-8px;height:273mm;padding:10mm 12mm 14mm;position:relative}
+      .lg{display:flex;justify-content:space-between;align-items:center}.lg img{height:44px}.lg .tr{height:34px;padding-left:12px;border-left:1px solid #D5DBE5}
+      .ttl{text-align:center;margin:5mm 0 1mm}.ttl .k{letter-spacing:4px;font-size:10pt;color:#F15C16;font-weight:700;text-transform:uppercase}.ttl h1{font-size:25pt;margin:4px 0 2px;letter-spacing:.5px}.ttl .s{color:#64748B;font-size:10pt}
+      .rule{height:2px;background:linear-gradient(90deg,transparent,#F15C16,transparent);margin:4mm 20mm}
+      .cert{font-size:11pt;line-height:1.7;text-align:center;margin:0 8mm}.cert b{font-size:12pt}
+      .seal{width:32mm;height:32mm;border-radius:50%;margin:4mm auto 3mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;font-weight:700;border:4px double #fff;box-shadow:0 0 0 3px ${ok ? '#16A34A' : '#DC2626'}}
+      .seal.g{background:#16A34A}.seal.r{background:#DC2626}.seal .big{font-size:16pt;line-height:1}.seal .sm{font-size:8pt;letter-spacing:1.5px;margin-top:4px}
+      .facts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2.5mm 6mm;margin:3mm 2mm;font-size:9pt}.facts div{border-bottom:1px solid #E6E9EE;padding-bottom:2mm}.facts span{display:block;color:#64748B;font-size:8pt;text-transform:uppercase;letter-spacing:1px}
+      table.sum{width:100%;border-collapse:collapse;font-size:8.5pt;margin-top:3mm}table.sum th{background:#082956;color:#fff;padding:4px 6px;text-align:left;font-weight:600}table.sum td{border-bottom:1px solid #E6E9EE;padding:3px 6px}
+      .res{border-radius:10px;padding:1px 8px;font-size:8pt;font-weight:700}.res.g{background:#E7F6EC;color:#166534}.res.r{background:#FDECEC;color:#B3261E}
+      .act{background:#FDECEC;border:1px solid #F5B5B5;border-radius:8px;padding:2mm 4mm;margin-top:3mm;font-size:8.5pt;line-height:1.45}
+      .sig{margin:6mm 4mm 0;display:grid;grid-template-columns:1fr 1fr;gap:10mm;font-size:8.5pt}.sig div{border-top:1px solid #082956;padding-top:2mm;color:#64748B}.sig b{display:block;color:#082956;font-size:11pt;margin-bottom:1mm}
+      .foot{position:absolute;left:12mm;right:12mm;bottom:5mm;text-align:center;font-size:7.5pt;color:#94A3B8}
+      .h2{font-size:14pt;margin:0 0 4mm;display:flex;justify-content:space-between;align-items:baseline}.h2 small{font-size:9pt;color:#64748B;font-weight:400}
+      .ex{display:flex;gap:6mm;border:1px solid #E6E9EE;border-radius:8px;padding:3mm;margin-bottom:3mm;break-inside:avoid}.ex.f{border-left:4px solid #DC2626}
+      .pic{width:48mm;flex:none}.pic img{width:48mm;height:54mm;object-fit:cover;border-radius:6px;display:block}.nop{width:48mm;height:54mm;border-radius:6px;background:#EEF0F3;display:flex;align-items:center;justify-content:center;color:#94A3B8}
+      .det{flex:1}.eh{display:flex;justify-content:space-between;align-items:center;font-size:12.5pt}.loc{color:#64748B;font-size:8.5pt;margin:0.5mm 0 1.5mm}
+      table.ck{width:100%;border-collapse:collapse;font-size:8.5pt}table.ck td{padding:0.8mm 0;border-bottom:1px dotted #E2E8F0}table.ck td:last-child{text-align:right;width:14mm}
+      .tk{color:#16A34A;font-weight:700}.xx{color:#DC2626;font-weight:700}.na{color:#64748B;font-size:8pt}.nt{background:#FFF7F2;border-radius:6px;padding:1.5mm 3mm;margin-top:2mm;font-size:8.5pt}
+      @media screen{body{background:#E5E9F0}.pg{margin:10px auto;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.15)}}</style></head><body>
+      <div class="pg"><div class="frame">
+        <div class="lg"><img src="${B}assets/compton-logo.png" alt="Compton Tankers"><img class="tr" src="${B}assets/tanker-rent-logo.png" alt="Tanker Rent UK"></div>
+        <div class="ttl"><div class="k">Certificate of inspection</div><h1>Fire Extinguisher Monthly Check</h1><div class="s">Certificate No. ${no}</div></div><div class="rule"></div>
+        <div class="cert">This is to certify that the fire extinguishers at<br><b>${esc(site.name || '')}${site.location ? ', ' + esc(site.location) : ''}</b><br>were visually inspected on <b>${dl(when)}</b> by <b>${esc(c.submitted_by || '')}</b>.</div>
+        <div class="seal ${ok ? 'g' : 'r'}"><div class="big">${ok ? 'PASS' : 'ACTION'}</div><div class="sm">${ok ? 'ALL ' + it.length + ' OK' : bad.length + ' OF ' + it.length + ' NEED ACTION'}</div></div>
+        <div class="facts"><div><span>Site</span>${esc(site.name || '')}</div><div><span>Date and time</span>${dl(when)}, ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
+          <div><span>Inspected by</span>${esc(c.submitted_by || '')}</div><div><span>Extinguishers checked</span>${it.length} (${it.filter((x) => x.photo).length} photographed)</div>
+          <div><span>Type of check</span>Monthly visual check</div><div><span>Next check due</span>${next ? dl(new Date(next + 'T12:00:00')) : '–'}</div></div>
+        ${(() => { const rowH = (x) => { const e = ex.find((o) => o.code === x.code) || {}, f = x.found === 'no' || Object.values(x.answers || {}).includes('no'); return `<tr><td><b>${esc(x.code)}</b></td><td>${esc(e.label || '')}${x.type ? '<div style="color:#64748B;font-size:7.5pt">' + esc(x.type) + '</div>' : ''}</td><td><span class="res ${f ? 'r' : 'g'}">${x.found === 'no' ? 'Not found' : f ? 'Action' : 'Pass'}</span></td></tr>`; };
+          const th = '<tr><th>No.</th><th>Location / type</th><th>Result</th></tr>', half = Math.ceil(it.length / 2);
+          return it.length > 4 ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4mm"><table class="sum">${th}${it.slice(0, half).map(rowH).join('')}</table><table class="sum">${th}${it.slice(half).map(rowH).join('')}</table></div>` : `<table class="sum">${th}${it.map(rowH).join('')}</table>`; })()}
+        ${bad.length ? `<div class="act"><b>Action needed</b><br>${bad.slice(0, 4).map((x) => esc(x.code) + ': ' + (x.found === 'no' ? 'not found' : Object.entries(x.answers || {}).filter(([, a]) => a === 'no').map(([q]) => q).join(', ')) + (x.note ? ' – ' + esc(x.note) : '')).join('<br>')}${bad.length > 4 ? '<br>…and ' + (bad.length - 4) + ' more – see the records that follow.' : ''}</div>` : ''}
+        <div class="sig"><div><b>${esc(c.submitted_by || '')}</b>Inspected by (submitted electronically ${dl(when)})</div><div><b>&nbsp;</b>Reviewed for Tanker Rent UK Ltd – name, signature, date</div></div>
+        <div class="foot">Tanker Rent UK Ltd, trading as Compton Tankers · Registered in England No. 04432719 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707 · A record of the site’s monthly visual check – it does not replace the annual service by a competent engineer.</div></div></div>
+      ${(() => { const pages = []; for (let k = 0; k < it.length; k += 3) pages.push(it.slice(k, k + 3)); return pages.map((p, n) => `<div class="pg"><div class="frame" style="padding-bottom:12mm"><div class="h2"><span>Extinguisher records</span><small>${no} · page ${n + 2} of ${pages.length + 1}</small></div>${p.map(card).join('')}
+</div></div>`).join(''); })()}
+      <script>window.onload=function(){var im=[].slice.call(document.images),n=im.length,go=function(){setTimeout(function(){window.print()},400)};if(!n)return go();var d=0;im.forEach(function(i){if(i.complete){if(++d===n)go();}else{i.onload=i.onerror=function(){if(++d===n)go();};}});}<\/script></body></html>`;
+    w.document.open(); w.document.write(html); w.document.close();
   }
 
   // ------------------------------------------------------------ Outlook / phone calendar with reminders
