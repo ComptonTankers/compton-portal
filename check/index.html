@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Compton Tankers – yard check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#082956;--orange:#F15C16;--grey:#6B7280;--line:#E6E9EE}
+  *{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:var(--navy);background:#F3F5F8}
+  header{background:#fff;border-bottom:3px solid var(--orange);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;z-index:5}
+  header img{height:34px}header span{color:var(--grey);font-size:13px;text-align:right}
+  main{max-width:640px;margin:0 auto;padding:14px}
+  .card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(8,41,86,.08);padding:16px;margin-bottom:12px}
+  h1{font-size:21px;margin:0 0 4px}h2{font-size:19px;margin:0 0 6px}.muted{color:var(--grey);font-size:14px}
+  .bar{height:8px;background:#E6E9EE;border-radius:5px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--orange)}
+  .where{background:#FFF7F2;border:1px solid #FBD5BF;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px}.where b{color:var(--orange)}
+  input[type=text],select,textarea{width:100%;padding:11px 12px;border:1px solid #CBD2DC;border-radius:8px;font:16px Poppins,Arial,sans-serif;color:var(--navy);background:#fff}
+  label.l{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  button{font:600 15px Poppins,Arial,sans-serif;border-radius:9px;border:2px solid var(--navy);background:#fff;color:var(--navy);padding:10px 16px;cursor:pointer}
+  button.go{background:var(--orange);border-color:var(--orange);color:#fff;font-size:17px;padding:13px 22px}button:disabled{opacity:.5}button.sm{font-size:13px;padding:6px 10px;border-width:1px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.grow{flex:1}
+  .q{border-top:1px solid var(--line);padding:10px 0}.q .t{font-size:15px;margin-bottom:6px}.q .h{font-size:12px;color:var(--grey);margin:-3px 0 6px}
+  .yn{display:flex;gap:8px}.yn button{flex:1;padding:10px 6px;border-width:1px;border-color:#CBD2DC;font-weight:600}
+  .yn button.y.on{background:#16A34A;border-color:#16A34A;color:#fff}.yn button.n.on{background:#DC2626;border-color:#DC2626;color:#fff}.yn button.na.on{background:#64748B;border-color:#64748B;color:#fff}
+  .photo{border:2px dashed #9AA7BA;border-radius:12px;padding:14px;text-align:center;background:#FAFBFC}.photo img{max-width:100%;max-height:280px;border-radius:8px;display:block;margin:0 auto 8px}
+  .photo label{display:inline-block;background:var(--navy);color:#fff;border-radius:9px;padding:12px 18px;font-weight:600;cursor:pointer}.photo input{display:none}
+  .err{color:#B91C1C;font-size:14px;margin-top:8px}.ok{font-size:44px}.c{text-align:center}
+  .list a{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-top:8px;text-decoration:none;color:inherit;background:#fff}
+  .tag{border-radius:10px;padding:2px 9px;font-size:12px;font-weight:600}.tg{background:#E7F6EC;color:#166534}.tr{background:#FDECEC;color:#B3261E}.tm{background:#EEF0F3;color:#5B6472}
+  footer{color:var(--grey);font-size:11px;text-align:center;padding:14px}
+</style></head>
+<body>
+<header><img src="../assets/compton-logo.png" alt="Compton Tankers"><span id="hs">Yard check</span></header>
+<main id="app"><div class="card c muted">Loading…</div></main>
+<footer>Compton Tankers · Tanker Rent UK Ltd · 01525 371 707</footer>
+<script src="../park-doc.js?v=3"></script>
+<script>
+(function(){
+  const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
+  const T=new URLSearchParams((location.hash||'').replace(/^#/,'')).get('t'), app=document.getElementById('app'), base=location.href.replace(/[#?].*$/,'').replace(/check\/[^/]*$/,'');
+  const esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), $=(id)=>document.getElementById(id);
+  const rpc=(fn,body)=>fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async(r)=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.hint))||'Something went wrong');return j;});
+  const fail=(t)=>{app.innerHTML=`<div class="card c"><h1>${esc(t)}</h1><p class="muted">Ask the office for a new link, or call 01525 371 707.</p></div>`};
+  if(!/^[0-9a-f-]{36}$/i.test(T||''))return fail('This link is not complete');
+  // monthly visual check of a fire extinguisher (what a responsible person checks between annual services)
+  const QS=[
+    ['In place','Is the extinguisher in its place, clearly visible and easy to get to?','Nothing parked or stacked in front of it.'],
+    ['Sign in place','Is the extinguisher sign above or next to it in place and readable?',''],
+    ['Mounted securely','Is it hung on its bracket or in its stand – not lying on the ground?',''],
+    ['Pin & seal intact','Is the safety pin in and the tamper seal unbroken?',''],
+    ['Gauge in green','Is the pressure gauge needle in the green?','CO₂ extinguishers have no gauge – choose N/A.',1],
+    ['No damage or leaks','Is it free of dents, rust, leaks and damage?',''],
+    ['Hose & nozzle OK','Is the hose or horn in good condition, not cracked or blocked?',''],
+    ['Label readable','Are the operating instructions on the label readable?',''],
+    ['Serviced in last 12 months','Does the service label show a service within the last 12 months?','Look for the engineer’s label or tag with a date.',1]];
+  const TYPES=['Water (red)','Foam (cream)','CO₂ (black)','Dry powder (blue)','Wet chemical (yellow)','Not sure'];
+  let C=null, D=null, EX=[], i=-1, saving=null;
+  const local='ct_check_'+T;
+  rpc('yard_check_get',{t:T}).then((c)=>{ if(!c) return fail('This check link is not valid any more'); C=c;
+      EX=(c.site_plan&&c.site_plan.safety||[]).filter((o)=>o.kind==='fire').sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),undefined,{numeric:true}));
+      let saved=c.data&&c.data.items?c.data:null; try{const l=JSON.parse(localStorage.getItem(local)||'null'); if(l&&(!saved||(l.at||0)>(saved.at||0)))saved=l;}catch(e){}
+      D=saved||{name:'',items:[]}; (D.items||[]).forEach((x)=>delete x.photo_url); EX.forEach((e)=>{ if(!D.items.find((x)=>x.code===e.code)) D.items.push({code:e.code,answers:{}}); });
+      D.items=D.items.filter((x)=>EX.some((e)=>e.code===x.code));
+      $('hs').textContent=(c.site_name||'Yard')+' · '+(c.task||'Check');
+      if(c.status==='submitted') return done(true); if(!EX.length) return fail('No extinguishers are marked on the yard map yet'); start(); })
+    .catch((e)=>fail('Could not open the check: '+e.message));
+  const item=(code)=>D.items.find((x)=>x.code===code);
+  const complete=(it)=>it.found==='no'||(it.photo&&QS.every(([k])=>it.answers[k])&&it.type);
+  const failed=(it)=>it.found==='no'||QS.some(([k])=>it.answers[k]==='no');
+  const persist=()=>{ D.at=Date.now(); try{localStorage.setItem(local,JSON.stringify(D));}catch(e){} clearTimeout(saving); saving=setTimeout(()=>rpc('yard_check_save',{t:T,d:D}).catch(()=>{}),600); };
+
+  function start(){
+    const n=D.items.filter(complete).length;
+    app.innerHTML=`<div class="card"><h1>Monthly fire extinguisher check</h1><div class="muted">${esc(C.site_name||'')}${C.due_date?' · due '+new Date(C.due_date).toLocaleDateString('en-GB',{day:'numeric',month:'long'}):''}</div>
+        ${C.notes?`<div class="where">${esc(C.notes)}</div>`:''}
+        <p style="font-size:15px">Go to each extinguisher in turn. For each one take a clear photo showing the whole extinguisher and its label, then answer the checks. It saves as you go, so you can stop and come back to this link.</p>
+        <div class="bar"><i style="width:${Math.round(n/EX.length*100)}%"></i></div><div class="muted">${n} of ${EX.length} done</div>
+        <label class="l" for="nm">Your name</label><input type="text" id="nm" value="${esc(D.name||'')}" autocomplete="name">
+        <div class="row"><button class="go grow" id="go">${n?'Carry on':'Start the check'}</button></div><div class="err" id="er"></div></div>
+      <div class="card"><h2>Where they are</h2>${window.CT.parkSiteSvg(C.site_plan,base,{only:'fire'})}</div>
+      <div class="card"><h2>Extinguishers</h2><div class="list">${EX.map((e,k)=>{const it=item(e.code);return `<a href="#" data-k="${k}"><span><b>${esc(e.code)}</b> <span class="muted">${esc(e.label||'')}</span></span>${complete(it)?(failed(it)?'<span class="tag tr">Problem</span>':'<span class="tag tg">✓ Done</span>'):'<span class="tag tm">To do</span>'}</a>`;}).join('')}</div>
+        ${n===EX.length?'<div class="row"><button class="go grow" id="fin">Review and submit</button></div>':''}</div>`;
+    $('nm').oninput=()=>{D.name=$('nm').value;persist();};
+    const need=()=>{ if(($('nm').value||'').trim().length<2){$('er').textContent='Please put your name first.';$('nm').focus();return false;} return true; };
+    $('go').onclick=()=>{ if(!need())return; const k=EX.findIndex((e)=>!complete(item(e.code))); k<0?review():one(k); };
+    app.querySelectorAll('[data-k]').forEach((a)=>a.onclick=(e)=>{e.preventDefault(); if(need())one(+a.dataset.k);});
+    if($('fin'))$('fin').onclick=()=>{ if(need())review(); };
+  }
+
+  function one(k){
+    i=k; const e=EX[k], it=item(e.code); window.scrollTo(0,0);
+    app.innerHTML=`<div class="card"><div class="muted">${k+1} of ${EX.length}</div><div class="bar"><i style="width:${Math.round((k)/EX.length*100)}%"></i></div>
+        <h1>Extinguisher ${esc(e.code)}</h1><div class="where">📍 <b>Where:</b> ${esc(e.label||'See the map – it is the flashing one')}</div>
+        <div id="mp">${window.CT.parkSiteSvg(C.site_plan,base,{only:'fire',hi:e.code,focus:e.code,zoom:30,nokey:1})}</div>
+        <div class="row"><button class="sm" id="full">Show the whole yard</button><button class="sm" id="nf" style="margin-left:auto;${it.found==='no'?'background:#DC2626;color:#fff;border-color:#DC2626':''}">${it.found==='no'?'Marked as not found – undo':'I can’t find it'}</button></div></div>
+      ${it.found==='no'?`<div class="card"><h2>Not found</h2><label class="l" for="note">What did you find there?</label><textarea id="note" rows="3" placeholder="e.g. bracket empty, sign still there">${esc(it.note||'')}</textarea></div>`:`
+      <div class="card"><h2>1. Photo</h2><div class="photo" id="ph">${it.photo_url||it.photo?`<img src="${esc(it.photo_url||'')}" alt="Photo of ${esc(e.code)}" ${it.photo_url?'':'style="display:none"'}><div class="muted" style="margin-bottom:8px">${it.photo_url?'':'Photo saved ✓'}</div>`:''}<label>${it.photo?'Retake photo':'📷 Take photo'}<input type="file" id="cam" accept="image/*" capture="environment"></label><div class="muted" id="pst" style="margin-top:6px"></div></div></div>
+      <div class="card"><h2>2. Type</h2><select id="ty"><option value="">Choose…</option>${TYPES.map((t)=>`<option ${it.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+      <div class="card"><h2>3. Checks</h2>${QS.map(([key,q,h,na])=>`<div class="q"><div class="t">${esc(q)}</div>${h?`<div class="h">${esc(h)}</div>`:''}<div class="yn" data-q="${esc(key)}"><button class="y ${it.answers[key]==='yes'?'on':''}" data-v="yes">Yes</button><button class="n ${it.answers[key]==='no'?'on':''}" data-v="no">No</button>${na?`<button class="na ${it.answers[key]==='na'?'on':''}" data-v="na">N/A</button>`:''}</div></div>`).join('')}
+        <label class="l" for="note">Anything else to report? ${QS.some(([kk])=>it.answers[kk]==='no')?'<span style="color:#B91C1C">(say what is wrong)</span>':''}</label><textarea id="note" rows="2">${esc(it.note||'')}</textarea></div>`}
+      <div class="card"><div class="row" style="margin-top:0"><button id="bk">‹ Back</button><button class="go grow" id="nx">${k===EX.length-1?'Review and submit':'Next extinguisher ›'}</button></div><div class="err" id="er"></div></div>`;
+    $('full').onclick=()=>{ const m=$('mp'); m.dataset.full=m.dataset.full?'':'1'; m.innerHTML=window.CT.parkSiteSvg(C.site_plan,base,m.dataset.full?{only:'fire',hi:e.code,nokey:1}:{only:'fire',hi:e.code,focus:e.code,zoom:30,nokey:1}); $('full').textContent=m.dataset.full?'Zoom in':'Show the whole yard'; };
+    $('nf').onclick=()=>{ it.found=it.found==='no'?undefined:'no'; persist(); one(k); };
+    if($('note'))$('note').oninput=()=>{it.note=$('note').value;persist();};
+    if($('ty'))$('ty').onchange=()=>{it.type=$('ty').value;persist();};
+    app.querySelectorAll('.yn').forEach((g)=>g.querySelectorAll('button').forEach((b)=>b.onclick=()=>{it.answers[g.dataset.q]=b.dataset.v;persist();g.querySelectorAll('button').forEach((x)=>x.classList.toggle('on',x===b));}));
+    if($('cam'))$('cam').onchange=async()=>{ const f=$('cam').files[0]; if(!f)return; const st=$('pst'); st.textContent='Saving photo…';
+      try{ const blob=await shrink(f), path=`checks/${T}/${e.code}-${Date.now().toString(36)}.jpg`;
+        const r=await fetch(CFG.url+'/storage/v1/object/yard-docs/'+path,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'image/jpeg','x-upsert':'false'},body:blob});
+        if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.message||('upload failed '+r.status));}
+        it.photo=path; it.photo_url=URL.createObjectURL(blob); persist(); one(k); }
+      catch(err){ st.innerHTML='<span style="color:#B91C1C">Could not save the photo: '+esc(err.message)+'. Check your signal and try again.</span>'; } };
+    $('bk').onclick=()=>{ k?one(k-1):start(); };
+    $('nx').onclick=()=>{ const er=$('er'); er.textContent='';
+      if(it.found!=='no'){ if(!it.photo){er.textContent='Please take a photo of the extinguisher.';return;} if(!it.type){er.textContent='Please choose the type of extinguisher.';return;}
+        const miss=QS.filter(([kk])=>!it.answers[kk]); if(miss.length){er.textContent='Please answer every check ('+miss.length+' left).';return;}
+        if(QS.some(([kk])=>it.answers[kk]==='no')&&!(it.note||'').trim()){er.textContent='Please say what is wrong in the box above.';return;} }
+      persist(); k<EX.length-1?one(k+1):review(); };
+  }
+
+  function review(){
+    window.scrollTo(0,0); const todo=EX.filter((e)=>!complete(item(e.code))), bad=D.items.filter((it)=>complete(it)&&failed(it));
+    app.innerHTML=`<div class="card"><h1>Review</h1>${todo.length?`<p class="err">Still to do: ${todo.map((e)=>esc(e.code)).join(', ')}</p>`:''}
+        ${bad.length?`<div class="where" style="background:#FDECEC;border-color:#F5B5B5"><b style="color:#B3261E">${bad.length} need action</b><br>${bad.map((it)=>esc(it.code)+': '+(it.found==='no'?'not found':QS.filter(([kk])=>it.answers[kk]==='no').map(([kk])=>kk).join(', '))+(it.note?' – '+esc(it.note):'')).join('<br>')}</div>`:(todo.length?'':'<div class="where" style="background:#E7F6EC;border-color:#BBDDBB">All extinguishers OK ✓</div>')}
+        <div class="list">${EX.map((e,k)=>{const it=item(e.code);return `<a href="#" data-k="${k}"><span><b>${esc(e.code)}</b> <span class="muted">${esc(it.type||'')}</span></span>${complete(it)?(failed(it)?'<span class="tag tr">Problem</span>':'<span class="tag tg">✓ OK</span>'):'<span class="tag tm">To do</span>'}</a>`;}).join('')}</div>
+        <label class="l" for="nm">Checked by</label><input type="text" id="nm" value="${esc(D.name||'')}">
+        <div class="row"><button class="go grow" id="sub" ${todo.length?'disabled':''}>Submit check</button></div><div class="err" id="er"></div></div>`;
+    $('nm').oninput=()=>{D.name=$('nm').value;persist();};
+    app.querySelectorAll('[data-k]').forEach((a)=>a.onclick=(ev)=>{ev.preventDefault();one(+a.dataset.k);});
+    $('sub').onclick=async()=>{ const b=$('sub'); if((D.name||'').trim().length<2){$('er').textContent='Please put your name.';return;} b.disabled=true;b.textContent='Submitting…'; clearTimeout(saving); saving=null;
+      try{ const clean=JSON.parse(JSON.stringify(D)); clean.items.forEach((x)=>delete x.photo_url); const r=await rpc('yard_check_submit',{t:T,p_name:D.name,d:clean}); if(!r||!r.ok)throw new Error((r&&r.error)||'Could not submit');
+        clearTimeout(saving); try{localStorage.removeItem(local);}catch(e){} C.submitted_by=D.name; C.submitted_at=new Date().toISOString(); done(false,r); }
+      catch(e){ $('er').textContent=e.message; b.disabled=false; b.textContent='Submit check'; } };
+  }
+  function done(already,r){
+    const bad=D.items.filter(failed).length;
+    app.innerHTML=`<div class="card c"><div class="ok">${bad?'⚠️':'✅'}</div><h1>${already?'This check has been submitted':'Check submitted – thank you'}</h1>
+      <p class="muted">${esc(C.submitted_by||D.name||'')}${C.submitted_at?' · '+new Date(C.submitted_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}</p>
+      ${bad?`<p>${bad} extinguisher${bad>1?'s need':' needs'} action. The office has been told – if anything is dangerous, tell someone straight away.</p>`:'<p>All extinguishers checked and OK.</p>'}</div>`;
+  }
+  function shrink(f){ return new Promise((res,rej)=>{ const img=new Image(), u=URL.createObjectURL(f); img.onload=()=>{ const m=1600,s=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas'); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); c.toBlob((b)=>b?res(b):rej(new Error('could not read the photo')),'image/jpeg',0.82); }; img.onerror=()=>rej(new Error('could not read the photo')); img.src=u; }); }
+})();
+</script>
+</body></html>

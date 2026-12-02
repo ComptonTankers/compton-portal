@@ -8,17 +8,22 @@
   const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
   const addFreq = (s, f) => { f = +f || 0; if (!s || !f) return null; if (f < 1) return addDays(s, Math.round(f * 28)); const d = new Date(s + 'T12:00:00'), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + Math.round(f)); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return iso(d); };
+  const lastThu = (s) => { const d = new Date(s + 'T12:00:00'), e = new Date(d.getFullYear(), d.getMonth() + 1, 0, 12); e.setDate(e.getDate() - ((e.getDay() - 4 + 7) % 7)); return iso(e); };
+  // next due after a job done on d: 'last-thu' = the last Thursday of the month (this month's if over 2 weeks away)
+  const nextDue = (t, d) => { if (!d) return null; if (t && t.schedule === 'last-thu') { const l = lastThu(d); return days2(d, l) > 14 ? l : lastThu(addFreq(d, 1)); } return addFreq(d, t ? t.freq_months : 0); };
+  const days2 = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
   const fd = (s) => (s ? new Date(s + (s.length === 10 ? 'T12:00:00' : '')).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
   const days = (s) => Math.round((new Date(s + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5);
   const FREQ = [[0.25, 'Weekly'], [0.5, 'Every 2 weeks'], [1, 'Monthly'], [3, 'Every 3 months'], [6, 'Every 6 months'], [12, 'Yearly'], [24, 'Every 2 years'], [36, 'Every 3 years'], [60, 'Every 5 years'], [0, 'One-off / as needed']];
+  const freqT = (t) => (t.schedule === 'last-thu' ? 'Last Thursday of every month' : freqL(t.freq_months));
   const freqL = (f) => { const m = FREQ.find((x) => +x[0] === +f); return m ? m[1] : f ? 'Every ' + f + ' months' : 'As needed'; };
   const CATS = ['Drainage & environment', 'Electrical & gas', 'Fire safety', 'Health & safety', 'Site & security', 'Insurance & admin', 'Other'];
   const OUT = ['Done – all OK', 'Done – actions needed', 'Failed', 'Not done'];
-  let T = [], L = [], SITES = [], SITE = 1, TAB = 'due', MON = today().slice(0, 7), Q = '';
+  let T = [], L = [], CH = [], SITES = [], SITE = 1, TAB = 'due', MON = today().slice(0, 7), Q = '';
   const cfg = () => window.SUPABASE_CONFIG;
 
   async function load() {
-    [T, L, SITES] = await Promise.all([api('yard_tasks?select=*&order=sort.asc,id.asc'), api('yard_logs?select=*&order=done_on.desc'), api('park_sites?select=id,name,status&order=id')]);
+    [T, L, SITES, CH] = await Promise.all([api('yard_tasks?select=*&order=sort.asc,id.asc'), api('yard_logs?select=*&order=done_on.desc'), api('park_sites?select=id,name,status,plan&order=id'), api('yard_checks?select=*&order=created_at.desc').catch(() => [])]);
     if (!SITES.some((s) => s.id === SITE)) SITE = (SITES[0] || {}).id;
   }
   const mine = () => T.filter((t) => t.site_id === SITE || t.site_id == null);
@@ -64,7 +69,7 @@
     const body = el.querySelector('#yd_body');
     ({ due: drawDue, cal: drawCal, all: drawAll, docs: drawDocs })[TAB](el, body);
   }
-  const row = (t, extra) => `<tr><td><a href="#" data-job="${t.id}"><b>${esc(t.name)}</b></a>${t.legal ? ' <span class="yd-p yd-l" title="A legal requirement or a condition of insurance in most cases">Required</span>' : ''}<div class="small muted">${esc(t.category || '')}</div></td><td>${freqL(t.freq_months)}</td><td>${fd(t.last_done) || '–'}</td><td>${fd(t.next_due) || '–'}</td><td>${pill(t)}</td><td class="small">${esc(t.contractor || '')}</td>${extra || ''}</tr>`;
+  const row = (t, extra) => `<tr><td><a href="#" data-job="${t.id}"><b>${esc(t.name)}</b></a>${t.legal ? ' <span class="yd-p yd-l" title="A legal requirement or a condition of insurance in most cases">Required</span>' : ''}<div class="small muted">${esc(t.category || '')}</div></td><td>${freqT(t)}</td><td>${fd(t.last_done) || '–'}</td><td>${fd(t.next_due) || '–'}</td><td>${pill(t)}</td><td class="small">${esc(t.contractor || '')}</td>${extra || ''}</tr>`;
   const head = '<thead><tr><th>Job</th><th>How often</th><th>Last done</th><th>Next due</th><th></th><th>Contractor</th></tr></thead>';
   function wireJobs(el, box) { box.querySelectorAll('[data-job]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); openJob(el, T.find((t) => t.id === +a.dataset.job)); })); }
 
@@ -86,7 +91,7 @@
     mine().filter((t) => t.active && t.next_due).forEach((t) => {
       let d = t.next_due, n = 0; const st = state(t);
       if (d < today() && st === 'over' && s0 <= today() && today() <= s1) put(today(), `<a class="yd-ev over" data-job="${t.id}" title="Overdue since ${fd(t.next_due)}">⚠ ${esc(t.name)}</a>`);
-      while (d && d <= s1 && n < 400) { if (d >= s0 && !(st === 'over' && d === t.next_due && d < today())) put(d, `<a class="yd-ev ${n === 0 ? (st === 'soon' ? 'soon' : 'due') : 'fut'}" data-job="${t.id}" title="${n ? 'Repeats – projected' : 'Next due'}">${esc(t.name)}</a>`); if (!(+t.freq_months)) break; d = addFreq(d, t.freq_months); n++; }
+      while (d && d <= s1 && n < 400) { if (d >= s0 && !(st === 'over' && d === t.next_due && d < today())) put(d, `<a class="yd-ev ${n === 0 ? (st === 'soon' ? 'soon' : 'due') : 'fut'}" data-job="${t.id}" title="${n ? 'Repeats – projected' : 'Next due'}">${esc(t.name)}</a>`); if (!(+t.freq_months) && t.schedule !== 'last-thu') break; d = t.schedule === 'last-thu' ? lastThu(addFreq(d, 1)) : addFreq(d, t.freq_months); n++; }
     });
     const ids = new Set(mine().map((t) => t.id));
     L.filter((l) => ids.has(l.task_id) && l.done_on >= s0 && l.done_on <= s1).forEach((l) => { const t = T.find((x) => x.id === l.task_id) || {}; put(l.done_on, `<a class="yd-ev done" data-job="${t.id}">✓ ${esc(t.name || '')}</a>`); });
@@ -135,14 +140,15 @@
     md.innerHTML = `<div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0">${t.id ? esc(t.name) : 'New job'}</h2><button id="yj_x">Close</button></div>
       ${t.id ? `<div style="margin:6px 0 10px">${pill(t)} ${t.legal ? '<span class="yd-p yd-l">Required</span>' : ''}</div>` : ''}
       ${t.guidance ? `<div class="note" style="margin-bottom:10px">${esc(t.guidance)}</div>` : ''}
-      ${t.id ? `<div class="card" style="border:2px solid #F15C16"><h3 style="margin-top:0">Record as done</h3><div class="yd-grid">
+      ${t.id && t.check_kind ? checkCard(t) : ''}
+      ${t.id ? `<div class="card" style="border:2px solid ${t.check_kind ? '#E6E9EE' : '#F15C16'}"><h3 style="margin-top:0">Record as done${t.check_kind ? ' <span class="small muted">(by hand – the check link does this for you)</span>' : ''}</h3><div class="yd-grid">
           <label>Date done<input id="yl_date" type="date" value="${today()}"></label><label>Contractor<input id="yl_con" value="${esc(t.contractor || '')}"></label><label>Cost £ (ex VAT)<input id="yl_cost" type="number" step="0.01" value="${t.est_cost ?? ''}"></label>
           <label>Outcome<select id="yl_out">${OUT.map((o) => `<option>${o}</option>`).join('')}</select></label><label style="grid-column:span 2">Notes / actions<input id="yl_notes" placeholder="e.g. 2,400 L removed, consignment note 12345; alarm tested OK"></label></div>
           <label style="display:block;margin-top:8px">Certificates, reports, waste notes, invoices or photos<input id="yl_files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx,.xls,.xlsx"></label>
           <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri2" id="yl_save">Save record</button><span class="small muted" id="yl_next"></span><span id="yl_msg" class="small"></span></div></div>` : ''}
       <div class="card"><h3 style="margin-top:0">Job details</h3><div class="yd-grid">
         <label style="grid-column:span 2">Job<input id="yj_name" value="${esc(t.name || '')}"></label><label>Category<select id="yj_cat">${CATS.map((c) => `<option ${c === t.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-        <label>How often<select id="yj_freq">${FREQ.map(([v, l]) => `<option value="${v}" ${+v === +t.freq_months ? 'selected' : ''}>${l}</option>`).join('')}${FREQ.some(([v]) => +v === +t.freq_months) ? '' : `<option value="${t.freq_months}" selected>Every ${t.freq_months} months</option>`}</select></label>
+        <label>How often${t.schedule === 'last-thu' ? ' <span class="small muted">(last Thursday of every month)</span>' : ''}<select id="yj_freq">${FREQ.map(([v, l]) => `<option value="${v}" ${+v === +t.freq_months ? 'selected' : ''}>${l}</option>`).join('')}${FREQ.some(([v]) => +v === +t.freq_months) ? '' : `<option value="${t.freq_months}" selected>Every ${t.freq_months} months</option>`}</select></label>
         <label>Last done<input id="yj_last" type="date" value="${t.last_done || ''}"></label><label>Next due<input id="yj_next" type="date" value="${t.next_due || ''}"></label>
         <label>Remind me (days before)<input id="yj_rem" type="number" min="0" value="${t.remind_days ?? 30}"></label><label>Contractor<input id="yj_con" value="${esc(t.contractor || '')}"></label><label>Contractor phone / email<input id="yj_contact" value="${esc(t.contact || '')}"></label>
         <label>Usual cost £<input id="yj_cost" type="number" step="0.01" value="${t.est_cost ?? ''}"></label><label style="grid-column:span 2">Notes<input id="yj_notes" value="${esc(t.notes || '')}"></label>
@@ -154,10 +160,10 @@
     document.body.appendChild(md);
     const $ = (s) => md.querySelector(s), close = () => md.remove(), redraw = async () => { await load(); draw(el); close(); openJob(el, T.find((x) => x.id === (t.id || 0))); };
     md.onclick = (e) => { if (e.target === md) close(); }; $('#yj_x').onclick = close;
-    const nextHint = () => { if (!$('#yl_date')) return; const f = +$('#yj_freq').value, n = addFreq($('#yl_date').value, f); $('#yl_next').textContent = n ? 'Next due will be ' + fd(n) : ''; };
+    const nextHint = () => { if (!$('#yl_date')) return; const n = nextDue(Object.assign({}, t, { freq_months: +$('#yj_freq').value }), $('#yl_date').value); $('#yl_next').textContent = n ? 'Next due will be ' + fd(n) : ''; };
     if ($('#yl_date')) { $('#yl_date').onchange = nextHint; nextHint(); }
-    $('#yj_last').onchange = () => { const n = addFreq($('#yj_last').value, +$('#yj_freq').value); if (n) $('#yj_next').value = n; };
-    $('#yj_freq').onchange = () => { const n = addFreq($('#yj_last').value, +$('#yj_freq').value); if (n) $('#yj_next').value = n; nextHint(); };
+    $('#yj_last').onchange = () => { const n = nextDue(Object.assign({}, t, { freq_months: +$('#yj_freq').value }), $('#yj_last').value); if (n) $('#yj_next').value = n; };
+    $('#yj_freq').onchange = () => { const n = nextDue(Object.assign({}, t, { freq_months: +$('#yj_freq').value }), $('#yj_last').value); if (n) $('#yj_next').value = n; nextHint(); };
     $('#yj_save').onclick = async () => {
       const g = (k) => $('#yj_' + k).value.trim(), b = { site_id: t.site_id ?? SITE, name: g('name'), category: g('cat'), freq_months: +g('freq') || null, last_done: g('last') || null, next_due: g('next') || null, remind_days: +g('rem') || 0, contractor: g('con') || null, contact: g('contact') || null,
         est_cost: g('cost') === '' ? null : +g('cost'), notes: g('notes') || null, guidance: g('guid') || null, active: $('#yj_act').checked, legal: $('#yj_legal').checked, updated_at: new Date().toISOString() };
@@ -174,7 +180,7 @@
         const files = [...$('#yl_files').files], docs = []; for (const f of files) { btn.textContent = 'Uploading ' + (docs.length + 1) + ' of ' + files.length + '…'; docs.push(await upload(t.id, f)); }
         const ss = await X.session(), by = (ss && ss.user && (ss.user.user_metadata?.name || ss.user.email)) || null, out = $('#yl_out').value;
         await api('yard_logs', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ task_id: t.id, done_on: date, contractor: $('#yl_con').value.trim() || null, cost: $('#yl_cost').value === '' ? null : +$('#yl_cost').value, outcome: out, notes: $('#yl_notes').value.trim() || null, docs, created_by: by }) });
-        if (out !== 'Not done' && (!t.last_done || date >= t.last_done)) { const nx = addFreq(date, +$('#yj_freq').value || t.freq_months); await api('yard_tasks?id=eq.' + t.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ last_done: date, next_due: nx || t.next_due, contractor: $('#yl_con').value.trim() || t.contractor, updated_at: new Date().toISOString() }) }); }
+        if (out !== 'Not done' && (!t.last_done || date >= t.last_done)) { const nx = nextDue(Object.assign({}, t, { freq_months: +$('#yj_freq').value || t.freq_months }), date); await api('yard_tasks?id=eq.' + t.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ last_done: date, next_due: nx || t.next_due, contractor: $('#yl_con').value.trim() || t.contractor, updated_at: new Date().toISOString() }) }); }
         await redraw();
       } catch (e) { msg('Could not save: ' + e.message); btn.disabled = false; btn.textContent = 'Save record'; }
     };
@@ -183,7 +189,54 @@
     md.querySelectorAll('[data-ldel]').forEach((a) => (a.onclick = async (e) => { e.preventDefault(); const l = L.find((x) => x.id === +a.dataset.ldel); if (!confirm('Delete the record from ' + fd(l.done_on) + (l.docs && l.docs.length ? ' and its ' + l.docs.length + ' document(s)' : '') + '?')) return;
       try { if ((l.docs || []).length) { const ss = await X.session(); await fetch(cfg().url + '/storage/v1/object/yard-docs', { method: 'DELETE', headers: { apikey: cfg().anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: l.docs.map((d) => d.path) }) }).catch(() => {}); }
         await api('yard_logs?id=eq.' + l.id, { method: 'DELETE' }); await redraw(); } catch (err) { alert('Could not delete: ' + err.message); } }));
-    wireDocs(md);
+    wireDocs(md); wireChecks(el, md, t);
+  }
+
+  // ------------------------------------------------------------ check links (fire extinguishers): sent to staff like an inspection link
+  const checkLink = (c) => base() + 'check/#t=' + c.id;
+  const base = () => location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+  const exList = (t) => { const s = SITES.find((x) => x.id === (t.site_id || SITE)) || {}; return ((s.plan && s.plan.safety) || []).filter((o) => o.kind === 'fire'); };
+  function checkCard(t) {
+    const cs = CH.filter((c) => c.task_id === t.id), ex = exList(t), open = cs.filter((c) => c.status === 'open');
+    const placed = ex.filter((o) => o.label).length;
+    return `<div class="card" style="border:2px solid #F15C16"><h3 style="margin-top:0">Check link</h3>
+      <div class="hint">Send a link to a member of staff. On their phone it takes them to each extinguisher in turn – with a map and where it is – to photograph it and answer the checks. When they submit, it’s recorded here with the photos and the next check is set for the last Thursday of next month.</div>
+      <div class="small" style="margin:6px 0">${ex.length} extinguishers on the yard map${ex.length && placed < ex.length ? ` · <span style="color:#B45309">${ex.length - placed} have no “where” note yet</span>` : ''} · <a href="#/p-parkmap">Yard map → Edit layout</a> to move them or add notes.</div>
+      <div class="yd-grid" style="align-items:end"><label>Send to (name)<input id="yc_to" placeholder="e.g. Dave in the yard"></label><label style="grid-column:span 2">Note for them (optional)<input id="yc_note" placeholder="e.g. Please do this before 4pm Thursday"></label></div>
+      <div style="margin-top:8px"><button class="pri2" id="yc_new" ${ex.length ? '' : 'disabled title="Put the extinguishers on the yard map first"'}>Create check link</button></div><div id="yc_out"></div>
+      ${cs.length ? `<table style="margin-top:10px"><thead><tr><th>Created</th><th>Sent to</th><th>Status</th><th>Result</th><th></th></tr></thead><tbody>${cs.map((c) => { const it = (c.data && c.data.items) || [], fails = it.filter((x) => x.found === 'no' || Object.values(x.answers || {}).includes('no')).length, doneN = it.filter((x) => x.found === 'no' || x.photo).length;
+        return `<tr><td>${fd(c.created_at.slice(0, 10))}</td><td>${esc(c.sent_to || '')}</td><td>${c.status === 'submitted' ? '<span class="yd-p yd-g">Submitted ' + fd((c.submitted_at || '').slice(0, 10)) + '</span><div class="small muted">by ' + esc(c.submitted_by || '') + '</div>' : c.status === 'open' ? `<span class="yd-p yd-o">${c.started_at ? 'In progress – ' + doneN + ' of ' + ex.length : 'Not started'}</span>` : '<span class="yd-p yd-m">' + esc(c.status) + '</span>'}</td>
+          <td>${c.status === 'submitted' ? (fails ? `<span class="yd-p yd-r">${fails} need action</span>` : '<span class="yd-p yd-g">All OK</span>') : ''}</td>
+          <td style="white-space:nowrap">${c.status === 'open' ? `<button class="mini" data-cshow="${c.id}">Link</button> <a href="#" class="small" data-ccancel="${c.id}">cancel</a>` : ''}${c.status === 'submitted' ? `<button class="mini" data-cview="${c.id}">View results</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}</div>`;
+  }
+  function showLink(md, c) {
+    const link = checkLink(c), m = `Hi${c.sent_to ? ' ' + c.sent_to.split(' ')[0] : ''}, please do the monthly fire extinguisher check today – it takes you to each one on your phone, photo and a few checks: ${link}${c.notes ? ' (' + c.notes + ')' : ''}`;
+    md.querySelector('#yc_out').innerHTML = `<div class="box2" style="padding:10px;margin-top:8px"><b>Link for ${esc(c.sent_to || 'the check')}</b><input readonly value="${esc(link)}" onclick="this.select()" style="margin-top:6px">
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="mini" id="yc_cp">Copy message</button><a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(m)}">WhatsApp</a><a class="mini" style="text-decoration:none" href="sms:?&body=${encodeURIComponent(m)}">Text message</a><a class="mini" style="text-decoration:none" target="_blank" href="${esc(link)}">Open it</a></div></div>`;
+    md.querySelector('#yc_cp').onclick = async () => { try { await navigator.clipboard.writeText(m); md.querySelector('#yc_cp').textContent = 'Copied ✓'; } catch (e) { prompt('Copy this message', m); } };
+  }
+  function wireChecks(el, md, t) {
+    if (!t.check_kind || !md.querySelector('#yc_new')) return;
+    md.querySelector('#yc_new').onclick = async () => {
+      try { const ss = await X.session(), by = (ss && ss.user && (ss.user.user_metadata?.name || ss.user.email)) || null;
+        const [c] = await api('yard_checks', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ task_id: t.id, site_id: t.site_id || SITE, kind: t.check_kind, sent_to: md.querySelector('#yc_to').value.trim() || null, notes: md.querySelector('#yc_note').value.trim() || null, due_date: t.next_due, created_by: by }) });
+        CH.unshift(c); md.remove(); openJob(el, t); const m2 = document.querySelector('.yd-modal'); if (m2) showLink(m2, c); }
+      catch (e) { md.querySelector('#yc_out').innerHTML = `<div class="small" style="color:#B3261E">Could not create the link: ${esc(e.message)}</div>`; } };
+    md.querySelectorAll('[data-cshow]').forEach((b) => (b.onclick = () => showLink(md, CH.find((c) => c.id === b.dataset.cshow))));
+    md.querySelectorAll('[data-ccancel]').forEach((a) => (a.onclick = async (e) => { e.preventDefault(); if (!confirm('Cancel this check link? It will stop working.')) return; await api('yard_checks?id=eq.' + a.dataset.ccancel, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) }); await load(); md.remove(); openJob(el, T.find((x) => x.id === t.id)); }));
+    md.querySelectorAll('[data-cview]').forEach((b) => (b.onclick = () => viewCheck(CH.find((c) => c.id === b.dataset.cview), t)));
+  }
+  async function viewCheck(c, t) {
+    const it = (c.data && c.data.items) || [], ex = exList(t), v = document.createElement('div'); v.className = 'yd-modal';
+    v.innerHTML = `<div><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Extinguisher check – ${fd((c.submitted_at || '').slice(0, 10))}</h2><button id="cv_x">Close</button></div>
+      <div class="small muted" style="margin:4px 0 10px">Checked by ${esc(c.submitted_by || '')}${c.sent_to ? ' · sent to ' + esc(c.sent_to) : ''}</div>
+      ${it.map((x, k) => { const e = ex.find((o) => o.code === x.code) || {}, bad = x.found === 'no' || Object.values(x.answers || {}).includes('no');
+        return `<div class="card" style="display:flex;gap:14px;flex-wrap:wrap;${bad ? 'border-left:4px solid #DC2626' : ''}"><div style="width:220px;max-width:100%">${x.photo ? `<img data-ph="${esc(x.photo)}" alt="${esc(x.code)}" style="width:100%;border-radius:8px;background:#EEF0F3;min-height:140px;object-fit:cover">` : '<div class="empty">No photo</div>'}</div>
+          <div style="flex:1;min-width:220px"><h3 style="margin:0">${esc(x.code)} ${bad ? '<span class="yd-p yd-r">Needs action</span>' : '<span class="yd-p yd-g">OK</span>'}</h3><div class="small muted">${esc(e.label || '')}${x.type ? ' · ' + esc(x.type) : ''}</div>
+          ${x.found === 'no' ? '<p><b style="color:#B3261E">Not found.</b></p>' : `<div style="margin-top:6px">${Object.entries(x.answers || {}).map(([q, a]) => `<div class="small">${a === 'yes' ? '✅' : a === 'no' ? '❌' : '➖'} ${esc(q)}</div>`).join('')}</div>`}
+          ${x.note ? `<div class="note" style="margin-top:6px">${esc(x.note)}</div>` : ''}</div></div>`; }).join('')}</div>`;
+    document.body.appendChild(v); v.onclick = (e) => { if (e.target === v) v.remove(); }; v.querySelector('#cv_x').onclick = () => v.remove();
+    for (const img of v.querySelectorAll('[data-ph]')) { try { img.src = await signed(img.dataset.ph); img.style.cursor = 'zoom-in'; img.onclick = () => window.open(img.src, '_blank'); } catch (e) { img.alt = 'Photo could not be loaded'; } }
   }
 
   // ------------------------------------------------------------ Outlook / phone calendar with reminders
@@ -191,7 +244,7 @@
     const site = (SITES.find((s) => s.id === SITE) || {}).name || 'Yard', esc2 = (s) => String(s || '').replace(/[\\;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
     const d8 = (s) => s.replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
     const ev = mine().filter((t) => t.active && t.next_due).map((t) => {
-      const due = state(t) === 'over' ? today() : t.next_due, f = +t.freq_months, rr = !f ? '' : f < 1 ? `RRULE:FREQ=WEEKLY;INTERVAL=${Math.max(1, Math.round(f * 4))}` : `RRULE:FREQ=MONTHLY;INTERVAL=${Math.round(f)}`;
+      const due = state(t) === 'over' ? today() : t.next_due, f = +t.freq_months, rr = t.schedule === 'last-thu' ? 'RRULE:FREQ=MONTHLY;BYDAY=-1TH' : !f ? '' : f < 1 ? `RRULE:FREQ=WEEKLY;INTERVAL=${Math.max(1, Math.round(f * 4))}` : `RRULE:FREQ=MONTHLY;INTERVAL=${Math.round(f)}`;
       return ['BEGIN:VEVENT', `UID:yard-${t.id}@comptontankers`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d8(due)}`, `DTEND;VALUE=DATE:${d8(addDays(due, 1))}`, rr, `SUMMARY:${esc2('Yard: ' + t.name + (state(t) === 'over' ? ' (OVERDUE)' : ''))}`,
         `DESCRIPTION:${esc2([site, t.guidance, t.contractor ? 'Contractor: ' + t.contractor + (t.contact ? ' ' + t.contact : '') : '', 'Record it as done in the portal: Parking → Yard maintenance'].filter(Boolean).join('\n'))}`,
         'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc2('Due: ' + t.name)}`, `TRIGGER:-P${Math.max(0, t.remind_days ?? 30)}D`, 'END:VALARM', 'END:VEVENT'].filter(Boolean).join('\r\n');

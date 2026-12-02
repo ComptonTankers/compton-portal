@@ -66,12 +66,13 @@
   };
   W.CT.parkSafeIcon = (k, px) => `<svg width="${px}" height="${px}" viewBox="-1.2 -1.2 2.4 2.4" style="vertical-align:-3px">${W.CT.parkSafeSvg({ kind: k, x: 0, y: 0 }, 1)}</svg>`;
   // the whole site map for the induction: photo, boundary, buildings and areas, gate, safety points numbered with a key
-  W.CT.parkSiteSvg = function (plan, base) {
-    const P = plan || {}, w = +P.width_m || 140, h = +P.height_m || 90, bg = P.bg, F = P.features || [], SP = P.safety || [];
+  W.CT.parkSiteSvg = function (plan, base, opt) {
+    opt = opt || {}; const P = plan || {}, w = +P.width_m || 140, h = +P.height_m || 90, bg = P.bg, F = P.features || [], SP = (P.safety || []).filter((o) => !opt.only || o.kind === opt.only);
     const B = P.boundary || [], pad = 2, all = B.length > 2 ? B : [[0, 0], [w, h]];
     let x0 = Math.min(...all.map((p) => p[0])) - pad, y0 = Math.min(...all.map((p) => p[1])) - pad, x1 = Math.max(...all.map((p) => p[0])) + pad, y1 = Math.max(...all.map((p) => p[1])) + pad;
     SP.forEach((o) => { x0 = Math.min(x0, o.x - 4); y0 = Math.min(y0, o.y - 4); x1 = Math.max(x1, o.x + 4); y1 = Math.max(y1, o.y + 4); });
-    const vw = x1 - x0, vh = y1 - y0, r = Math.max(2.2, vw / 30), fs = Math.max(1.8, vw / 45);
+    if (opt.focus) { const f = SP.find((o) => o.code === opt.focus); if (f) { const half = opt.zoom || 28; x0 = f.x - half; x1 = f.x + half; y0 = f.y - half * 0.7; y1 = f.y + half * 0.7; } }
+    const vw = x1 - x0, vh = y1 - y0, r = Math.max(opt.focus ? 1.4 : 2.2, vw / 30), fs = Math.max(opt.focus ? 1.2 : 1.8, vw / 45);
     const FC = { building: ['#164698', '#fff'], nogo: ['rgba(248,113,113,.35)', '#F87171'], road: ['rgba(255,255,255,.12)', '#93B4F0'], area: ['rgba(250,204,21,.18)', '#FACC15'] };
     let s = `<svg viewBox="${x0} ${y0} ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;background:#1F2937;border-radius:10px" role="img" aria-label="Site map">`;
     if (bg && bg.url) s += `<image href="${esc(/^https?:|^data:/.test(bg.url) ? bg.url : (base || '') + bg.url)}" x="${bg.x}" y="${bg.y}" width="${bg.w}" height="${bg.h}" opacity="${bg.opacity ?? 0.8}" preserveAspectRatio="none"/>`;
@@ -80,9 +81,11 @@
       if (f.type === 'gate') { s += `<polyline points="${pts}" stroke="#22C55E" stroke-width="${vw / 120}" fill="none" stroke-linecap="round"/><text x="${cx}" y="${cy - fs}" font-size="${fs * 1.1}" fill="#86EFAC" text-anchor="middle" font-weight="700" font-family="Poppins,Arial">${esc(f.label || 'Gate')}</text>`; return; }
       const c = FC[f.type] || FC.area; s += `<polygon points="${pts}" fill="${c[0]}" stroke="${c[1]}" stroke-width="${vw / 400}"/>`;
       if (f.label && f.label !== '?' && f.label !== 'Wall' && f.type !== 'nogo') s += `<text x="${cx}" y="${cy}" font-size="${fs * 0.75}" fill="#fff" text-anchor="middle" dominant-baseline="central" font-family="Poppins,Arial" paint-order="stroke" stroke="rgba(0,0,0,.6)" stroke-width="${fs / 6}">${esc(f.label)}</text>`; });
-    SP.forEach((o, i) => { s += W.CT.parkSafeSvg(o, r) + `<text x="${o.x + r * 1.25}" y="${o.y - r * 0.9}" font-size="${fs}" font-weight="700" fill="#fff" font-family="Poppins,Arial" paint-order="stroke" stroke="#000" stroke-width="${fs / 5}">${i + 1}</text>`; });
+    SP.forEach((o, i) => { const hi = opt.hi && o.code === opt.hi, rr = hi ? r * 1.5 : r;
+      if (hi) s += `<circle cx="${o.x}" cy="${o.y}" r="${rr * 2.2}" fill="none" stroke="#F15C16" stroke-width="${rr / 3}"><animate attributeName="r" values="${rr * 1.6};${rr * 2.6};${rr * 1.6}" dur="1.6s" repeatCount="indefinite"/></circle>`;
+      s += `<g opacity="${opt.hi && !hi ? 0.45 : 1}">` + W.CT.parkSafeSvg(o, rr, hi) + `<text x="${o.x + rr * 1.25}" y="${o.y - rr * 0.9}" font-size="${hi ? fs * 1.4 : fs}" font-weight="700" fill="#fff" font-family="Poppins,Arial" paint-order="stroke" stroke="#000" stroke-width="${fs / 5}">${esc(o.code || String(i + 1))}</text></g>`; });
     s += '</svg>';
-    const key = SP.length ? `<ol style="margin:10px 0 0;padding-left:22px;line-height:1.8">${SP.map((o) => `<li>${W.CT.parkSafeIcon(o.kind, 18)} <b>${esc((W.CT.PARK_SAFE[o.kind] || ['Safety point'])[0])}</b>${o.label ? ' – ' + esc(o.label) : ''}</li>`).join('')}</ol>` : '';
+    const key = opt.nokey || !SP.length ? '' : `<ol style="margin:10px 0 0;padding-left:22px;line-height:1.8">${SP.map((o) => `<li>${W.CT.parkSafeIcon(o.kind, 18)} <b>${o.code ? esc(o.code) + ' ' : ''}${esc((W.CT.PARK_SAFE[o.kind] || ['Safety point'])[0])}</b>${o.label ? ' – ' + esc(o.label) : ''}</li>`).join('')}</ol>`;
     return s + key;
   };
 

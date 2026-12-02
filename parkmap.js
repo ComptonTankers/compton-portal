@@ -311,7 +311,8 @@
   function selPanel(sel) {
     if (PEND && PEND.sp) { const o = PEND.sp;
       return `<h4>${esc((SAFE()[o.kind] || ['Safety point'])[0])}</h4><label>Type</label><select id="sp_k">${Object.entries(SAFE()).map(([k, v]) => `<option value="${k}" ${k === o.kind ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
-        <label>Where / note (shown to drivers)</label><input id="sp_l" value="${esc(o.label || '')}" placeholder="e.g. by the workshop door">
+        <label>Number / name</label><input id="sp_c" value="${esc(o.code || '')}" placeholder="e.g. FE1">
+        <label>Where it is (shown to drivers and on the check link)</label><input id="sp_l" value="${esc(o.label || '')}" placeholder="e.g. workshop door, left of the roller shutter">
         <div class="small muted" style="margin-top:6px">Drag the marker to move it.</div><div style="margin-top:8px;display:flex;gap:6px"><button id="sp_del">Delete</button><button id="sp_ok">Done</button></div>`; }
     const f = PEND && PEND.feat;
     if (f) { const P = f.pts, gate = f.type === 'gate';
@@ -337,7 +338,7 @@
       <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button id="ps_ok" class="pri2">Apply</button><button id="ps_dup">Copy</button><button id="ps_del">Delete</button></div>`;
   }
   function wireSelPanel(sel) {
-    if ($('sp_k')) { const o = PEND.sp; $('sp_k').onchange = (e) => { o.kind = e.target.value; dirty(); }; $('sp_l').oninput = (e) => { o.label = e.target.value; DIRTY = true; render(); };
+    if ($('sp_k')) { const o = PEND.sp; $('sp_k').onchange = (e) => { o.kind = e.target.value; dirty(); }; $('sp_l').oninput = (e) => { o.label = e.target.value; DIRTY = true; render(); }; $('sp_c').oninput = (e) => { o.code = e.target.value.trim() || undefined; DIRTY = true; render(); };
       $('sp_del').onclick = () => { PLAN.safety = PLAN.safety.filter((x) => x !== o); PEND = null; dirty(); }; $('sp_ok').onclick = () => { PEND = null; side(); render(); }; return; }
     if ($('pf_lb')) { const f = PEND.feat; $('pf_lb').oninput = (e) => { f.label = e.target.value; DIRTY = true; render(); };
       if ($('pf_park')) $('pf_park').onclick = () => { PLAN.parked = (PLAN.parked || []).concat([f]); PLAN.features = PLAN.features.filter((x) => x !== f); PEND = null; dirty(); };
@@ -446,7 +447,7 @@
     if (PEND && PEND.row) s += rowPreview();
     if (PEND && PEND.shape) { const S = PEND.shape, P = shapePts(S); if (P.length) { s += (S.kind === 'gate' || P.length < 3 ? `<polyline points="${P.map((p) => p.join(',')).join(' ')}" fill="none" stroke="#E4611D" stroke-width="0.6"/>` : `<polygon points="${P.map((p) => p.join(',')).join(' ')}" fill="rgba(228,97,29,.15)" stroke="#E4611D" stroke-width="0.4"/>`) + edgeLabels(P, S.kind !== 'gate' && P.length > 2 && !S.free, fsE) + P.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="0.5" fill="#E4611D"/>`).join(''); } }
     if (PEND && PEND.rect) { const r = PEND.rect; s += `<rect x="${Math.min(r.x0, r.x1)}" y="${Math.min(r.y0, r.y1)}" width="${Math.abs(r.x1 - r.x0)}" height="${Math.abs(r.y1 - r.y0)}" fill="rgba(228,97,29,.12)" stroke="#E4611D" stroke-width="0.3" stroke-dasharray="1 0.6" pointer-events="none"/>`; }
-    if (X.parkSafeSvg) (PLAN.safety || []).forEach((o, i) => { s += `<g data-sp="${i}" style="cursor:${MODE === 'edit' ? 'move' : 'default'}">${X.parkSafeSvg(o, Math.max(1.2, VB.w / 75), PEND && PEND.sp === o)}</g>`; });
+    if (X.parkSafeSvg) (PLAN.safety || []).forEach((o, i) => { const rr = Math.max(1.2, VB.w / 75); s += `<g data-sp="${i}" style="cursor:${MODE === 'edit' ? 'move' : 'default'}">${X.parkSafeSvg(o, rr, PEND && PEND.sp === o)}${o.code ? `<text x="${o.x + rr * 1.2}" y="${o.y - rr * 0.8}" font-size="${rr * 1.1}" font-weight="700" fill="#fff" paint-order="stroke" stroke="#000" stroke-width="${rr / 6}" pointer-events="none">${esc(o.code)}</text>` : ''}</g>`; });
     if (PEND && PEND.poly) s += `<polyline points="${PEND.poly.concat(PEND.hover ? [PEND.hover] : []).map((p) => p.join(',')).join(' ')}" fill="none" stroke="#E4611D" stroke-width="0.4" pointer-events="none"/>`;
     if (MODE === 'edit' && PLAN.boundary.length > 1) { const hs = Math.max(0.8, VB.w / 110);
       s += PLAN.boundary.map((p, i) => `<g data-bv="${i}" style="cursor:move"><circle cx="${p[0]}" cy="${p[1]}" r="${hs}" fill="#E4611D" stroke="#fff" stroke-width="${hs / 5}"/><text x="${p[0]}" y="${p[1]}" font-size="${hs * 1.1}" fill="#fff" text-anchor="middle" dominant-baseline="central" font-weight="700" pointer-events="none">${i + 1}</text></g>`).join(''); }
@@ -511,7 +512,7 @@
         const nb = Object.assign(g.b, { id: null, site_id: SITE, code: nextCode(small), state: 'open', agreement_id: null, _d: 1 }); BAYS.push(nb); if (!ONE.auto) ONE.rot = nb.rot;
         dirty(); msg((small ? 'Small' : 'Full') + ' bay ' + nb.code + ' added. Click again to add the next one.'); return; }
       const spg = e.target.closest('[data-sp]');
-      if (MODE === 'edit' && TOOL === 'safety') { PLAN.safety.push({ kind: SAFEK, x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10, label: '' }); dirty(); msg((SAFE()[SAFEK] || [''])[0] + ' added. Click again to add another, or use Select to move it.'); return; }
+      if (MODE === 'edit' && TOOL === 'safety') { const nfe = SAFEK === 'fire' ? 'FE' + (Math.max(0, ...PLAN.safety.map((o) => +String(o.code || '').replace(/^FE/, '') || 0)) + 1) : undefined; PLAN.safety.push({ kind: SAFEK, code: nfe, x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10, label: '' }); dirty(); msg((SAFE()[SAFEK] || [''])[0] + ' added. Click again to add another, or use Select to move it.'); return; }
       if (MODE === 'edit' && spg) { const o = PLAN.safety[+spg.dataset.sp]; SEL.clear(); PEND = { sp: o }; side(); render(); drag = { kind: 'sp', o, p, x0: o.x, y0: o.y }; svg.setPointerCapture(e.pointerId); return; }
       if (MODE === 'edit' && TOOL === 'row') { if (!PEND || !PEND.row) PEND = { row: { p0: [r1(p[0]), r1(p[1])] } }; else { addRow(PEND.row.p0, [r1(p[0]), r1(p[1])]); PEND = null; } render(); return; }
       if (MODE === 'edit' && (FEAT[TOOL] || TOOL === 'gate')) { const q = [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
