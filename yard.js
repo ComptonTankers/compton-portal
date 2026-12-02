@@ -245,60 +245,49 @@
   async function certificate(c, t) {
     const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal to open the certificate.'); return; }
     w.document.write('<p style="font-family:Arial;padding:30px">Preparing the certificate…</p>');
-    const it = (c.data && c.data.items) || [], ex = exList(t), site = SITES.find((x) => x.id === (c.site_id || t.site_id || SITE)) || {}, B = base();
+    const S = X.docStd, it = (c.data && c.data.items) || [], ex = exList(t), site = SITES.find((x) => x.id === (c.site_id || t.site_id || SITE)) || {}, B = base();
     const bad = it.filter((x) => x.found === 'no' || Object.values(x.answers || {}).includes('no')), ok = !bad.length;
     const when = c.submitted_at ? new Date(c.submitted_at) : new Date(), dl = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     const no = 'FEC-' + when.getFullYear() + String(when.getMonth() + 1).padStart(2, '0') + '-' + String(c.id).slice(0, 4).toUpperCase();
-    const log = L.find((l) => l.id === c.log_id), task = T.find((x) => x.id === c.task_id) || t;
-    const next = task.next_due && task.next_due > iso(when) ? task.next_due : nextDue(task, iso(when));
+    const task = T.find((x) => x.id === c.task_id) || t, next = task.next_due && task.next_due > iso(when) ? task.next_due : nextDue(task, iso(when));
     const ph = {}; await Promise.all(it.filter((x) => x.photo).map(async (x) => { try { const b = await (await fetch(await signed(x.photo))).blob(); ph[x.code] = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); }); } catch (e) {} }));
     const QS = ['In place', 'Sign in place', 'Mounted securely', 'Pin & seal intact', 'Gauge in green', 'No damage or leaks', 'Hose & nozzle OK', 'Label readable', 'Serviced in last 12 months'];
-    const mark = (a) => (a === 'yes' ? '<span class="tk">✓</span>' : a === 'no' ? '<span class="xx">✗</span>' : a === 'na' ? '<span class="na">N/A</span>' : '–');
-    const card = (x) => { const e = ex.find((o) => o.code === x.code) || {}, fail = x.found === 'no' || Object.values(x.answers || {}).includes('no');
-      return `<div class="ex ${fail ? 'f' : ''}"><div class="pic">${ph[x.code] ? `<img src="${ph[x.code]}" alt="${esc(x.code)}">` : '<div class="nop">No photo</div>'}</div>
-        <div class="det"><div class="eh"><b>${esc(x.code)}</b><span class="res ${fail ? 'r' : 'g'}">${x.found === 'no' ? 'NOT FOUND' : fail ? 'ACTION NEEDED' : 'PASS'}</span></div>
-        <div class="loc">${esc(e.label || '')}${x.type ? ' · ' + esc(x.type) : ''}</div>
-        ${x.found === 'no' ? '' : `<table class="ck">${QS.map((q) => `<tr><td>${esc(q)}</td><td>${mark((x.answers || {})[q])}</td></tr>`).join('')}</table>`}
+    const mark = (a) => (a === 'yes' ? '<span class="tk">✓</span>' : a === 'no' ? '<span class="xx">✗</span>' : a === 'na' ? '<span class="m">N/A</span>' : '–');
+    const failOf = (x) => x.found === 'no' || Object.values(x.answers || {}).includes('no');
+    const res = (x) => `<span class="rs ${failOf(x) ? 'r' : 'g'}">${x.found === 'no' ? 'Not found' : failOf(x) ? 'Action needed' : 'Pass'}</span>`;
+    const card = (x) => { const e = ex.find((o) => o.code === x.code) || {};
+      return `<div class="box ex"><div class="pic">${ph[x.code] ? `<img src="${ph[x.code]}" alt="${esc(x.code)}">` : '<div class="nop">No photo</div>'}</div>
+        <div style="flex:1"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(x.code)}</h4>${res(x)}</div>
+        <div class="m" style="margin:2px 0 4px">${esc(e.label || '')}${x.type ? ' · ' + esc(x.type) : ''}</div>
+        ${x.found === 'no' ? '<b style="color:#B3261E">Not found at its location.</b>' : `<table class="ck">${QS.map((q) => `<tr><td>${esc(q)}</td><td>${mark((x.answers || {})[q])}</td></tr>`).join('')}</table>`}
         ${x.note ? `<div class="nt">${esc(x.note)}</div>` : ''}</div></div>`; };
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${no} – Fire extinguisher inspection certificate</title>
-      <style>@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');@page{size:A4;margin:0}
-      *{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:#0B2A66;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-      .pg{width:210mm;height:297mm;overflow:hidden;padding:0;page-break-after:always;position:relative}.pg:last-child{page-break-after:auto}
-      .frame{height:297mm;padding:0 14mm 30mm;position:relative;overflow:hidden}.frame>*{position:relative;z-index:1}.frame>.wm{position:absolute;z-index:0;right:-45mm;bottom:22mm;height:180mm;opacity:.5}.band{margin:0 -14mm;background:#0B2A66;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:7mm 14mm;border-bottom:2.5mm solid #E4611D}.band img{height:15mm}.band .bt{text-align:right;font-size:8pt;letter-spacing:3px;text-transform:uppercase;color:#FFB08A;font-weight:700}.band .bt b{display:block;color:#fff;letter-spacing:0;font-size:11pt;text-transform:none;margin-top:1mm}.frame>.fband{position:absolute;left:0;right:0;bottom:0;background:#0B2A66;color:#fff;padding:4mm 14mm;display:flex;justify-content:space-between;align-items:center;gap:6mm;font-size:7pt;border-top:1.5mm solid #E4611D}.fband .ct{display:flex;gap:5mm;font-weight:600;font-size:8.5pt;white-space:nowrap}.fband .lg2{display:flex;align-items:center;gap:3mm;color:#CBD5E1;text-align:right}.fband .lg2 img{height:9mm;background:#fff;border-radius:2mm;padding:1mm 2mm}
-      
-      .ttl{text-align:center;margin:5mm 0 1mm}.ttl .k{letter-spacing:4px;font-size:10pt;color:#E4611D;font-weight:700;text-transform:uppercase}.ttl h1{font-size:25pt;margin:4px 0 2px;letter-spacing:.5px}.ttl .s{color:#64748B;font-size:10pt}
-      .rule{height:2px;background:linear-gradient(90deg,transparent,#E4611D,transparent);margin:4mm 20mm}
-      .cert{font-size:11pt;line-height:1.7;text-align:center;margin:0 8mm}.cert b{font-size:12pt}
-      .seal{width:32mm;height:32mm;border-radius:50%;margin:4mm auto 3mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;font-weight:700;border:4px double #fff;box-shadow:0 0 0 2.5mm ${ok ? '#E4611D' : '#F5B5B5'}}
-      .seal.g{background:#0B2A66}.seal.r{background:#C8102E}.seal .big{font-size:16pt;line-height:1}.seal .sm{font-size:8pt;letter-spacing:1.5px;margin-top:4px}
-      .facts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2.5mm 6mm;margin:3mm 2mm;font-size:9pt}.facts div{border-bottom:1px solid #E6E9EE;padding-bottom:2mm}.facts span{display:block;color:#64748B;font-size:8pt;text-transform:uppercase;letter-spacing:1px}
-      table.sum{width:100%;border-collapse:collapse;font-size:8.5pt;margin-top:3mm}table.sum th{background:#0B2A66;color:#fff;padding:4px 6px;text-align:left;font-weight:600}table.sum td{border-bottom:1px solid #E6E9EE;padding:3px 6px}
-      .res{border-radius:10px;padding:1px 8px;font-size:8pt;font-weight:700}.res.g{background:#E7F6EC;color:#166534}.res.r{background:#FDECEC;color:#B3261E}
-      .act{background:#FDECEC;border:1px solid #F5B5B5;border-radius:8px;padding:2mm 4mm;margin-top:3mm;font-size:8.5pt;line-height:1.45}
-      .sig{margin:6mm 4mm 0;display:grid;grid-template-columns:1fr 1fr;gap:10mm;font-size:8.5pt}.sig div{border-top:1px solid #0B2A66;padding-top:2mm;color:#64748B}.sig b{display:block;color:#0B2A66;font-size:11pt;margin-bottom:1mm}
-      .foot{text-align:center;font-size:7pt;color:#94A3B8;margin-top:4mm}
-      .h2{font-size:14pt;margin:0 0 4mm;display:flex;justify-content:space-between;align-items:baseline}.h2 small{font-size:9pt;color:#64748B;font-weight:400}
-      .ex{display:flex;gap:6mm;border:1px solid #E6E9EE;border-radius:8px;padding:3mm;margin-bottom:3mm;break-inside:avoid}.ex.f{border-left:4px solid #DC2626}
-      .pic{width:46mm;flex:none}.pic img{width:46mm;height:52mm;object-fit:cover;border-radius:6px;display:block}.nop{width:46mm;height:52mm;border-radius:6px;background:#EEF0F3;display:flex;align-items:center;justify-content:center;color:#94A3B8}
-      .det{flex:1}.eh{display:flex;justify-content:space-between;align-items:center;font-size:12.5pt}.loc{color:#64748B;font-size:8.5pt;margin:0.5mm 0 1.5mm}
-      table.ck{width:100%;border-collapse:collapse;font-size:8pt}table.ck td{padding:0.45mm 0;border-bottom:1px dotted #E2E8F0}table.ck td:last-child{text-align:right;width:14mm}
-      .tk{color:#16A34A;font-weight:700}.xx{color:#DC2626;font-weight:700}.na{color:#64748B;font-size:8pt}.nt{background:#FFF7F2;border-radius:6px;padding:1.5mm 3mm;margin-top:2mm;font-size:8.5pt}
-      @media screen{body{background:#E5E9F0}.pg{margin:10px auto;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.15)}}</style></head><body>
-      <div class="pg"><div class="frame"><img class="wm" src="${B}pack/brand-kit/bg_swoosh_t.png" alt="">
-        <div class="band"><img src="${B}assets/compton-logo-white.png" alt="Compton Tankers"><div class="bt">Fire safety<b>${esc(site.name || '')}</b></div></div>
-        <div class="ttl"><div class="k">Certificate of inspection</div><h1>Fire Extinguisher Monthly Check</h1><div class="s">Certificate No. ${no}</div></div><div class="rule"></div>
-        <div class="cert">This is to certify that the fire extinguishers at<br><b>${esc(site.name || '')}${site.location ? ', ' + esc(site.location) : ''}</b><br>were visually inspected on <b>${dl(when)}</b> by <b>${esc(c.submitted_by || '')}</b>.</div>
-        <div class="seal ${ok ? 'g' : 'r'}"><div class="big">${ok ? 'PASS' : 'ACTION'}</div><div class="sm">${ok ? 'ALL ' + it.length + ' OK' : bad.length + ' OF ' + it.length + ' NEED ACTION'}</div></div>
-        <div class="facts"><div><span>Site</span>${esc(site.name || '')}</div><div><span>Date and time</span>${dl(when)}, ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
-          <div><span>Inspected by</span>${esc(c.submitted_by || '')}</div><div><span>Extinguishers checked</span>${it.length} (${it.filter((x) => x.photo).length} photographed)</div>
-          <div><span>Type of check</span>Monthly visual check</div><div><span>Next check due</span>${next ? dl(new Date(next + 'T12:00:00')) : '–'}</div></div>
-        ${(() => { const rowH = (x) => { const e = ex.find((o) => o.code === x.code) || {}, f = x.found === 'no' || Object.values(x.answers || {}).includes('no'); return `<tr><td><b>${esc(x.code)}</b></td><td>${esc(e.label || '')}${x.type ? '<div style="color:#64748B;font-size:7.5pt">' + esc(x.type) + '</div>' : ''}</td><td><span class="res ${f ? 'r' : 'g'}">${x.found === 'no' ? 'Not found' : f ? 'Action' : 'Pass'}</span></td></tr>`; };
-          const th = '<tr><th>No.</th><th>Location / type</th><th>Result</th></tr>', half = Math.ceil(it.length / 2);
-          return it.length > 4 ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4mm"><table class="sum">${th}${it.slice(0, half).map(rowH).join('')}</table><table class="sum">${th}${it.slice(half).map(rowH).join('')}</table></div>` : `<table class="sum">${th}${it.map(rowH).join('')}</table>`; })()}
-        ${bad.length ? `<div class="act"><b>Action needed</b><br>${bad.slice(0, 4).map((x) => esc(x.code) + ': ' + (x.found === 'no' ? 'not found' : Object.entries(x.answers || {}).filter(([, a]) => a === 'no').map(([q]) => q).join(', ')) + (x.note ? ' – ' + esc(x.note) : '')).join('<br>')}${bad.length > 4 ? '<br>…and ' + (bad.length - 4) + ' more – see the records that follow.' : ''}</div>` : ''}
-        <div class="sig"><div><b>${esc(c.submitted_by || '')}</b>Inspected by (submitted electronically ${dl(when)})</div><div><b>&nbsp;</b>Reviewed for Tanker Rent UK Ltd – name, signature, date</div></div>
-        <div class="foot">A record of the site’s monthly visual check of its fire extinguishers. It does not replace the annual service by a competent fire extinguisher engineer.</div><div class="fband"><div class="ct"><span>01525 371 707</span><span>info@comptontankers.com</span><span>www.comptontankers.com</span></div><div class="lg2"><span>Tanker Rent UK Ltd, trading as Compton Tankers<br>Reg. No. 04432719 · Leighton Buzzard LU7 4TS</span><img src="${B}assets/tanker-rent-logo.png" alt="Tanker Rent UK"></div></div></div></div>
-      ${(() => { const pages = []; for (let k = 0; k < it.length; k += 3) pages.push(it.slice(k, k + 3)); return pages.map((p, n) => `<div class="pg"><div class="frame"><div class="band"><img src="${B}assets/compton-logo-white.png" alt="Compton Tankers"><div class="bt">Extinguisher records<b>${no} · page ${n + 2} of ${pages.length + 1}</b></div></div><div style="height:5mm"></div>${p.map(card).join('')}<div class="fband"><div class="ct"><span>01525 371 707</span><span>info@comptontankers.com</span><span>www.comptontankers.com</span></div><div class="lg2"><span>Tanker Rent UK Ltd, trading as Compton Tankers<br>Reg. No. 04432719 · Leighton Buzzard LU7 4TS</span><img src="${B}assets/tanker-rent-logo.png" alt="Tanker Rent UK"></div></div></div></div>`).join(''); })()}
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${no} – Fire extinguisher inspection certificate</title><style>${S.CSS}${S.SCREEN}
+      body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .rs{border-radius:10px;padding:1px 9px;font-size:7.5pt;font-weight:700;white-space:nowrap}.rs.g{background:#E7F6EC;color:#166534}.rs.r{background:#FDECEC;color:#B3261E}
+      .verdict{display:flex;align-items:center;gap:14px;border-radius:8px;padding:10px 14px;margin-bottom:10px;color:#fff}.verdict.g{background:#082956}.verdict.r{background:#B3261E}
+      .verdict .big{font-size:20pt;font-weight:700;line-height:1;border:2px solid #fff;border-radius:8px;padding:6px 12px}.verdict .t{font-size:10pt;line-height:1.5}.verdict.g .big{border-color:#F15C16}
+      .ex{display:flex;gap:14px}.pic{width:44mm;flex:none}.pic img{width:44mm;height:52mm;object-fit:cover;border-radius:6px;display:block}.nop{width:44mm;height:52mm;border-radius:6px;background:#EEF0F3;display:flex;align-items:center;justify-content:center;color:#94A3B8}
+      table.ck{width:100%;border-collapse:collapse;font-size:8pt}table.ck td{padding:1px 0;border-bottom:1px dotted #E2E8F0}table.ck td:last-child{text-align:right;width:12mm}
+      .tk{color:#16A34A;font-weight:700}.xx{color:#DC2626;font-weight:700}.nt{background:#FFF7F2;border-radius:6px;padding:4px 8px;margin-top:6px;font-size:8pt}
+      .act{background:#FDECEC;border:1px solid #F5B5B5;border-radius:8px;padding:8px 12px;margin-top:8px;font-size:8.5pt;line-height:1.5}
+      .tb td{padding:3px 6px}.tb th{padding:6px}.tb td:nth-child(2){text-align:left}.ft{margin-top:6px}.cta{margin:8px 0 4px}.pt{margin:2px 0 8px}.box{padding:8px 12px;margin-bottom:8px}.kv{font-size:8.5pt}
+      .pb{break-before:page;page-break-before:always}</style></head><body>
+      ${S.head(B)}
+      <div class="pt"><div><div class="eyb">Fire extinguisher inspection certificate · ${no}</div><h1>${esc(site.name || '')}</h1><div class="m" style="font-size:9pt">${esc(site.location || '')}</div></div>
+        <dl class="facts"><dt>Date checked</dt><dd>${dl(when)}</dd><dt>Checked by</dt><dd>${esc(c.submitted_by || '')}</dd><dt>Next check due</dt><dd>${next ? dl(new Date(next + 'T12:00:00')) : '–'}</dd></dl></div>
+      <div class="verdict ${ok ? 'g' : 'r'}"><div class="big">${ok ? 'PASS' : 'ACTION'}</div><div class="t">This certifies that the ${it.length} fire extinguishers at <b>${esc(site.name || '')}</b> were visually inspected on <b>${dl(when)}</b> at ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} by <b>${esc(c.submitted_by || '')}</b>.<br>${ok ? 'All extinguishers passed the monthly check.' : bad.length + ' of ' + it.length + ' need action – see below.'}</div></div>
+      <div class="box"><h4>1. Summary</h4><div class="tw"><table class="tb"><tr><th>No.</th><th>Location</th><th>Type</th><th>Photo</th><th>Result</th></tr>
+        ${it.map((x) => { const e = ex.find((o) => o.code === x.code) || {}; return `<tr><td><b>${esc(x.code)}</b></td><td>${esc(e.label || '')}</td><td>${esc(x.type || '')}</td><td>${x.photo ? '✓' : '–'}</td><td>${res(x)}</td></tr>`; }).join('')}</table></div>
+        ${bad.length ? `<div class="act"><b>Action needed</b><br>${bad.map((x) => esc(x.code) + ': ' + (x.found === 'no' ? 'not found' : Object.entries(x.answers || {}).filter(([, a]) => a === 'no').map(([q]) => q).join(', ')) + (x.note ? ' – ' + esc(x.note) : '')).join('<br>')}</div>` : ''}</div>
+      <div class="box"><h4>2. The check</h4><dl class="kv"><dt>Type of check</dt><dd>Monthly visual check by the site, between annual services. It does not replace the annual service by a competent fire extinguisher engineer.</dd>
+        <dt>Each extinguisher</dt><dd>${QS.map(esc).join(' · ')}</dd><dt>Record</dt><dd>Photographed and submitted on site using the Compton Tankers check link. Photos and answers for each extinguisher follow.</dd></dl></div>
+      <div class="box"><h4>3. Signatures</h4><div class="sig"><div class="s"><b>Checked by</b><div class="ln">${esc(c.submitted_by || '')}</div><div class="lb">Name – submitted electronically ${dl(when)}</div></div>
+        <div class="s"><b>Reviewed for Tanker Rent UK Ltd</b><div class="ln"></div><div class="lb">Name, signature and date</div></div></div></div>
+      <div class="cta">Questions about this certificate? <span>Call 01525 371 707 · info@comptontankers.com</span></div>
+      ${S.FOOT}
+      <div class="pb"></div>${S.head(B)}<div class="pt"><div><div class="eyb">${no} · extinguisher records</div><h1>Photos and checks</h1></div></div>
+      ${it.map(card).join('')}
+      ${S.FOOT}
       <script>window.onload=function(){var im=[].slice.call(document.images),n=im.length,go=function(){setTimeout(function(){window.print()},400)};if(!n)return go();var d=0;im.forEach(function(i){if(i.complete){if(++d===n)go();}else{i.onload=i.onerror=function(){if(++d===n)go();};}});}<\/script></body></html>`;
     w.document.open(); w.document.write(html); w.document.close();
   }

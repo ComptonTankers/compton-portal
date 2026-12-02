@@ -50,6 +50,8 @@
   const head = (base) => `<div class="ph"><span style="display:flex;align-items:center;gap:14px"><img src="${base}assets/compton-logo.png" alt="Compton Tankers"><img src="${base}assets/tanker-rent-logo.png" alt="Tanker Rent UK" style="height:36px;width:auto;padding-left:14px;border-left:1px solid #D5DBE5"></span><span class="r"><b style="color:#082956">Tanker Rent UK Ltd</b>, trading as Compton Tankers<br>01525 371 707 · info@comptontankers.com</span></div>`;
   const FROM = (who) => `<div class="box"><h4>Licensor</h4><dl class="kv"><dt>Company</dt><dd><b>Tanker Rent UK Ltd</b> (No. 04432719), trading as Compton Tankers</dd><dt>Address</dt><dd>Compton’s Yard, Grovebury Road<br>Leighton Buzzard<br>Bedfordshire LU7 4TS</dd><dt>Contact</dt><dd>${esc(who || 'Compton Tankers')} · 01525 371 707<br>info@comptontankers.com</dd></dl></div>`;
   const FOOT = '<div class="ft">Tanker Rent UK Ltd · trading as Compton Tankers · Registered in England No. 04432719 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS</div>';
+  // the company standard document template (same as the quotes, hire and parking agreements and invoices)
+  W.CT.docStd = { CSS, SCREEN, head, FOOT };
   const printJs = (o) => (o.print ? '<script>window.onload=function(){setTimeout(function(){window.print()},600)}<\/script>' : '');
   const weekly = (a) => (+a.spaces || 0) * (+a.weekly_rate || 0);
 
