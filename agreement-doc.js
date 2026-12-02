@@ -84,8 +84,7 @@
       <div class="box"><h4>6. Special terms</h4><table class="nt li"><tr><td>The equipment may only be used in</td><td class="c">${esc(a.countries || 'United Kingdom')}</td></tr>${(a.special_terms || []).filter((r) => r.item).map((r) => `<tr><td>${esc(r.item)}</td><td class="c">${esc(r.charge || '')}</td></tr>`).join('')}</table>
       </div>
       <div class="box"><h4>7. Signatures</h4>${signBlock(a, 'sgs')}</div>
-      <div class="cta">Questions about this agreement? Call 01525 371 707 or email info@comptontankers.com</div>
-      <div class="ftr">Compton Tankers is a trading name of Tanker Rent UK Limited · Registered in England and Wales No. 04432719 · Comptons Yard, Grovebury Road, Leighton Buzzard LU7 4TS · ${esc(a.ref || '')}</div>
+      ${W.CT.docFoot ? W.CT.docFoot('hire', { what: 'agreement', ref: esc(a.ref || '') }) : `<div class="ftr">Compton Tankers is a trading name of Tanker Rent UK Limited · Registered in England and Wales No. 04432719 · ${esc(a.ref || '')}</div>`}
       ${U.filter((u) => u.photo_url).map(unitPage).join('')}`;
   }
 
@@ -106,7 +105,7 @@
       <h2>5. Options and add-ons</h2><table class="kv li">${rows(a.options)}</table>
       <h2>6. Special terms</h2><table class="kv li"><tr><td>The equipment may only be used in</td><td class="c">${esc(a.countries || 'United Kingdom')}</td></tr>${(a.special_terms || []).filter((r) => r.item).map((r) => `<tr><td>${esc(r.item)}</td><td class="c">${esc(r.charge || '')}</td></tr>`).join('')}</table>
       <h2>7. Signatures</h2>${signBlock(a, 'sgs')}
-      <div class="ft">Compton Tankers is a trading name of Tanker Rent UK Limited. Registered in England and Wales, company number 04432719. Registered office: Comptons Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS · ${esc(a.ref || '')}</div>`;
+      ${W.CT.docFoot ? W.CT.docFoot('hire', { what: 'agreement', ref: esc(a.ref || '') }) : `<div class="ft">Compton Tankers is a trading name of Tanker Rent UK Limited. Registered in England and Wales, company number 04432719 · ${esc(a.ref || '')}</div>`}`;
   }
 
   const CSS = {

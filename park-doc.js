@@ -45,11 +45,12 @@
     .sig{display:grid;grid-template-columns:1fr 1fr;gap:12px}.sig .s{border:1px solid #E6E9EE;border-radius:8px;padding:10px 12px}.sig .ln{border-bottom:1px solid #94A3B8;min-height:30px;margin:4px 0 8px;font-size:9pt;display:flex;align-items:flex-end}.sig .lb{font-size:7.5pt;color:#82868C}
     .esig{background:#EEF6EE;border:1px solid #BBDDBB;border-radius:8px;padding:8px 12px;font-size:8pt;margin-top:8px}
     .cta{background:#F15C16;color:#fff;border-radius:8px;padding:9px 14px;display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px;font-weight:600}.cta span{font-weight:400;font-size:8.5pt}
-    .ft{margin-top:14px;border-top:1px solid #E6E9EE;padding-top:6px;color:#82868C;font-size:7.5pt;text-align:center}`;
+    
+    .ft{margin-top:6px;border-top:1px solid #E6E9EE;padding-top:6px;color:#82868C;font-size:7.5pt;text-align:center}`;
   const SCREEN = '@media screen{body{max-width:820px;margin:20px auto;padding:20px;background:#fff}}';
   const head = (base) => `<div class="ph"><span style="display:flex;align-items:center;gap:14px"><img src="${base}assets/compton-logo.png" alt="Compton Tankers"></span><span class="r"><b style="color:#082956">Compton Tankers</b><br>01525 371 707 · info@comptontankers.com</span></div>`;
   const FROM = (who) => `<div class="box"><h4>Licensor</h4><dl class="kv"><dt>Company</dt><dd><b>Compton Tankers</b></dd><dt>Address</dt><dd>Compton’s Yard, Grovebury Road<br>Leighton Buzzard<br>Bedfordshire LU7 4TS</dd><dt>Contact</dt><dd>${esc(who || 'Compton Tankers')} · 01525 371 707<br>info@comptontankers.com</dd></dl></div>`;
-  const FOOT = '<div class="ft">Compton Tankers · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS</div>';
+  const FOOT = (what) => W.CT.docFoot ? W.CT.docFoot('parking', { what }) : '<div class="ft">Compton Tankers · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707 · www.comptontankers.com</div>';
   // the company standard document template (same as the quotes, hire and parking agreements and invoices)
   W.CT.docStd = { CSS, SCREEN, head, FOOT };
   const printJs = (o) => (o.print ? '<script>window.onload=function(){setTimeout(function(){window.print()},600)}<\/script>' : '');
@@ -114,8 +115,7 @@
           <div class="ln">${esc(a.signed_name || '')}${a.signed_position ? ', ' + esc(a.signed_position) : ''}</div><div class="lb">Name and position</div><div class="ln">${a.signed_at ? new Date(a.signed_at).toLocaleDateString('en-GB') : ''}</div><div class="lb">Date</div></div>
           <div class="s"><b>For Compton Tankers</b><div class="ln"></div><div class="lb">Signature</div><div class="ln">${esc(o.who || '')}</div><div class="lb">Name and position</div><div class="ln"></div><div class="lb">Date</div></div></div>
         ${a.signed_at ? `<div class="esig">Signed electronically by <b>${esc(a.signed_name)}</b>${a.signed_position ? ' (' + esc(a.signed_position) + ')' : ''} on ${fdt(a.signed_at)} using the Compton Tankers e-signature link for agreement ${esc(a.ref || '')}. By signing, the Licensee agreed to this agreement and its terms.</div>` : ''}</div>
-      <div class="cta">Questions about this agreement? <span>Call 01525 371 707 · info@comptontankers.com</span></div>
-      ${FOOT}${printJs(o)}</body></html>`;
+      ${FOOT('agreement')}${printJs(o)}</body></html>`;
   };
 
   W.CT.parkQuoteDoc = function (q, o) {
@@ -136,7 +136,6 @@
         <div class="tots"><div class="t"><span>A month (×52÷12)</span><b>${gbp(wk * 52 / 12)}</b></div>${one ? `<div class="t"><span>Extras (one-off)</span><b>${gbp(one)}</b></div>` : ''}<div class="t main"><span>Parking per week · ex VAT</span><b>${gbp(wk)}</b><i>plus VAT</i></div></div></div>
       ${terms.length ? `<div class="box"><h4>2. Terms</h4><ul>${terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
       <div class="box"><h4>${terms.length ? 3 : 2}. Next steps</h4><div>To go ahead, reply to this quote by email. We will send you the parking agreement to sign online and a short site induction for each of your drivers.</div></div>
-      <div class="cta">Questions about this quote? <span>Call ${esc(o.who || 'us')} on 01525 371 707 · info@comptontankers.com</span></div>
-      ${FOOT}${printJs(o)}</body></html>`;
+      ${FOOT('quote')}${printJs(o)}</body></html>`;
   };
 })();

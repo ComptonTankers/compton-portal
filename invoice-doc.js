@@ -45,7 +45,7 @@
       <div class="box"><h4>How to pay</h4><div class="pay"><dl class="kv bk">${BANK.slice(0, 4).map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl><dl class="kv bk">${BANK.slice(4).map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}<dt>Reference</dt><dd><b>${esc(v.number || 'the invoice number')}</b></dd></dl>
         <div>${v.online_url ? `Pay online by card or bank transfer:<br><a class="btn" href="${esc(v.online_url)}">View and pay online</a>` : 'Please quote the invoice number as the payment reference.'}<p class="m">Questions about this invoice: ${CO.phone} · accounts via ${CO.email}</p></div></div></div>
       ${v.kind === 'hire' ? '' : `<div class="box terms"><h4>Terms of sale</h4><dl>${TERMS.map(([k, x]) => `<div><dt>${k}.</dt> <dd>${x}</dd></div>`).join('')}</dl></div>`}
-      <div class="ft">${CO.name} · trading as ${CO.trading} · Registered in England No. ${CO.crn} · VAT No. GB ${CO.vat} · ${CO.web}</div>`;
+      ${W.CT.docFoot ? W.CT.docFoot(v.park_agreement_id ? 'parking' : v.kind === 'hire' ? 'hire' : 'sales', { what: 'invoice' }) : `<div class="ft">${CO.name} · trading as ${CO.trading} · Registered in England No. ${CO.crn} · VAT No. GB ${CO.vat} · ${CO.web}</div>`}`;
   }
   W.CT.invoiceDoc = function (v, o) {
     o = Object.assign({ base: '', print: true }, o || {});
