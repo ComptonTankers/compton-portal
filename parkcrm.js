@@ -20,6 +20,7 @@
   const KINDS = ['HGV', 'Small bay', 'Artic / trailer', 'Rigid', 'Van', 'Car', 'Container / storage', 'Other'];
   const Q_INTRO = 'Thank you for your enquiry about parking at our yard. We are pleased to quote as follows.';
   const Q_TERMS = 'All prices exclude VAT.\nCharged per space per week, invoiced monthly in advance.\nSpaces are allocated by Compton Tankers on a licence basis – no tenancy is created.\nVehicles are parked at the owner’s risk; you must hold your own motor and public liability insurance.\nEvery driver completes our short online site induction before parking.\nThis quote is valid until the date shown and is subject to space being available.';
+  const DEFAULT_IND = {"induction_intro": "Welcome to the Compton Tankers yard. Before you park here please read the site rules below and look at the site map – it shows where the fire extinguishers, the fire assembly point and the first aid kit are. Then answer the questions. You need to get them all right to pass; you can try again if you don't.", "induction_rules": ["The yard is open 24 hours a day, 7 days a week, to authorised people only.", "The gate is open from 9am to 5pm. Outside those hours the gate is closed: call the gate entry number from the mobile number you registered in this induction. Only registered mobile numbers will open the gate, so keep your number up to date.", "The speed limit in the yard is 5 mph.", "High-visibility clothing must be worn at all times in the yard.", "Three-strike rule: if you are found without hi-vis three times you will be removed from the site and refused entry in future.", "No refuelling on site, including AdBlue, except from the onsite fuel provided.", "The wash bay can be used at an additional charge – pay at the card machine at the wash bay.", "Reverse park into bays only.", "If your vehicle is left for more than 24 hours, the keys must be made available through the parking company that pays for your space.", "Know where the fire extinguishers, the fire assembly point and the first aid kit are – they are shown on the site map. In a fire, go to the fire assembly point."], "induction_questions": [{"q": "What is the speed limit in the yard?", "options": ["10 mph", "5 mph", "15 mph", "20 mph"], "answer": 1}, {"q": "When must you wear hi-vis in the yard?", "options": ["Only when it is dark", "Only when walking near the workshop", "At all times in the yard", "Only when loading or unloading"], "answer": 2}, {"q": "What happens if you are found without hi-vis three times?", "options": ["You get a written warning", "You are removed from the site and refused entry in future", "You pay a fine", "Nothing, as long as you are in your cab"], "answer": 1}, {"q": "The gate is closed outside 9am–5pm. How do you get in?", "options": ["Call the gate entry number from the mobile number you registered", "Wait for someone to arrive", "Ask another driver to open it", "Use the pedestrian gate and walk in"], "answer": 0}, {"q": "Can you refuel your vehicle on site?", "options": ["Yes, from your own fuel bowser", "Only AdBlue from your own supply", "Only from the onsite fuel provided – this includes AdBlue", "Yes, as long as you clean up any spills"], "answer": 2}, {"q": "How do you park in a bay?", "options": ["Drive in forwards", "Reverse in", "Either way", "Across two bays if there is space"], "answer": 1}, {"q": "How do you pay to use the wash bay?", "options": ["It is free", "At the card machine at the wash bay", "Wash in your parking bay instead", "Pay cash in the office"], "answer": 1}, {"q": "Your vehicle will be left for more than 24 hours. What happens to the keys?", "options": ["Leave them in the cab", "Take them home with you", "They must be made available through the parking company that pays for your space", "Hide them on the vehicle"], "answer": 2}, {"q": "Where do you go if there is a fire?", "options": ["Stay in your cab", "The fire assembly point shown on the site map", "Drive out of the yard", "The site office"], "answer": 1}]};
   let D = { SITES: [], CAP: [], AG: [], PEO: [], DEALS: [], QUO: [], INV: [], SET: null };
 
   // ------------------------------------------------------------ data
@@ -135,6 +136,7 @@
       <div class="pv-grid pv-g2"><div class="card"><h3>Parking income by month</h3><div class="hint">From the agreements, pro rata by day. Future months assume today’s agreements carry on to their end dates.</div><div id="po2"></div></div>
         <div class="card"><h3>Income by customer</h3><div class="hint">Monthly run rate of active agreements.</div><div id="po3"></div></div></div>
       ${due.length ? `<div class="card"><h3>Invoices due</h3><div class="hint">Agreements invoiced through Xero whose next period starts within a week.</div><table><thead><tr><th>Customer</th><th>Agreement</th><th>Period</th><th class="n">Amount ex VAT</th><th></th></tr></thead><tbody>${due.map((a) => { const p = nextPeriod(a); return `<tr><td>${esc(a.customer)}</td><td>${esc(a.ref || '')}</td><td>${fd(p.from)} – ${fd(p.to)}</td><td class="n">${gbp(p.amount)}</td><td><button class="mini pri2" data-inv="${a.id}">Raise invoice</button></td></tr>`; }).join('')}</tbody></table></div>` : ''}
+      ${gateCard()}
       <div class="card"><h3>Pipeline by stage</h3><table><thead><tr><th>Stage</th><th class="n">Deals</th><th class="n">Spaces</th><th class="n">£ a month</th><th class="n">Weighted</th></tr></thead><tbody>${OPEN.map((s) => { const r = deals.filter((p) => p.stage === s); return `<tr><td>${s}</td><td class="n">${r.length}</td><td class="n">${r.reduce((x, p) => x + (+p.qty || 0), 0)}</td><td class="n">${gbp(r.reduce((x, p) => x + dealMonthly(p), 0))}</td><td class="n">${gbp(r.reduce((x, p) => x + dealMonthly(p) * (p.probability ?? PROB[s]) / 100, 0))}</td></tr>`; }).join('')}</tbody></table>
         <div style="margin-top:8px"><a href="#/p-parkpipe">Open the parking pipeline →</a></div></div>`;
     if (PV) {
@@ -144,7 +146,25 @@
       if (top.length) PV.hbar(el.querySelector('#po3'), top.slice(0, 12).map(([k, v]) => ({ l: k, v, c: K.blue })), { fmt: PV.kf, left: 160 });
     }
     el.querySelectorAll('[data-inv]').forEach((b) => (b.onclick = () => invoice(D.AG.find((a) => a.id === +b.dataset.inv), () => X.routes['p-parkov'](el))));
+    wireGate(el);
   };
+
+
+  // gate access: every driver's mobile, so the out-of-hours gate can be set to let registered numbers in
+  const gateRows = () => D.PEO.filter((p) => p.phone && (D.AG.find((a) => a.id === p.agreement_id) || {}).status !== 'Ended').map((p) => ({ p, a: D.AG.find((a) => a.id === p.agreement_id) || {} }));
+  function gateCard() {
+    const R = gateRows();
+    return `<div class="card"><h3>Gate access list</h3><div class="hint">Drivers' mobile numbers for the out-of-hours gate (9am–5pm the gate is open; after that only registered numbers open it). Only add numbers for drivers who have passed the induction.</div>
+      <div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap"><button class="mini" id="gt_copy">Copy inducted mobiles</button><button class="mini" id="gt_csv">Download list (CSV)</button><span id="gt_msg" class="small"></span></div>
+      <table><thead><tr><th>Driver</th><th>Company</th><th>Mobile</th><th>Work vehicles</th><th>Induction</th></tr></thead><tbody>${R.map(({ p, a }) => `<tr><td>${esc(p.name || '')}</td><td><a href="#/p-parkag?id=${a.id}">${esc(a.customer || '')}</a></td><td><b>${esc(p.phone)}</b></td><td>${(p.work_vehicles || []).map((v) => esc(v.reg)).join(', ')}</td><td>${peoPill(p)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No drivers registered yet.</td></tr>'}</tbody></table></div>`;
+  }
+  function wireGate(el) {
+    const R = gateRows(), q = (s) => el.querySelector(s); if (!q('#gt_copy')) return;
+    q('#gt_copy').onclick = async () => { const t = R.filter(({ p }) => p.induction_passed_at).map(({ p }) => p.phone).join('\n'); try { await navigator.clipboard.writeText(t); q('#gt_msg').textContent = 'Copied ' + t.split('\n').filter(Boolean).length + ' numbers ✓'; } catch (e) { q('#gt_msg').textContent = t; } };
+    q('#gt_csv').onclick = () => { const cell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const rows = [['Driver', 'Company', 'Mobile', 'Work vehicles', 'Inducted']].concat(R.map(({ p, a }) => [p.name, a.customer, p.phone, (p.work_vehicles || []).map((v) => v.reg).join(' '), p.induction_passed_at ? p.induction_passed_at.slice(0, 10) : 'No']));
+      const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = 'gate-access-list.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000); };
+  }
 
   // ------------------------------------------------------------ PIPELINE
   let PF = 'open';
@@ -405,7 +425,7 @@
   X.routes['p-parkset'] = async function (el) {
     style(); el.innerHTML = X.head('Parking agreement & induction setup', '') + '<div class="empty">Loading…</div>';
     try { await load(); } catch (e) { return fail(el, 'Parking setup', e); }
-    const S = JSON.parse(JSON.stringify(settings()));
+    const S = JSON.parse(JSON.stringify(settings().induction_questions ? settings() : Object.assign({}, DEFAULT_IND, settings())));
     S.induction_rules = S.induction_rules || []; S.induction_questions = S.induction_questions || [];
     const draw = () => {
       const ready = inductionReady.call(null);

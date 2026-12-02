@@ -33,7 +33,7 @@
 <header><span class="lg"><img src="../assets/compton-logo.png" alt="Compton Tankers"><img src="../assets/tanker-rent-logo.png" alt="Tanker Rent UK"></span><span id="hs">Secure link</span></header>
 <main id="app"><div class="card c muted">Loading…</div></main>
 <footer>Tanker Rent UK Ltd, trading as Compton Tankers · Registered in England No. 04432719 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
-<script src="../park-doc.js?v=1"></script>
+<script src="../park-doc.js?v=2"></script>
 <script>
 (function(){
   const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
@@ -123,16 +123,20 @@
         catch(e){er.textContent=e.message;$('go').disabled=false;$('go').textContent='Save and continue';}};
     }
 
+    const hasMap=()=>P.site_plan&&((P.site_plan.safety||[]).length||(P.site_plan.boundary||[]).length>2);
+    function mapCard(open){ if(!hasMap())return ''; return `<details ${open===false?'':'open'} style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;font-size:17px">Site map – fire extinguishers, assembly point and first aid</summary><div style="margin-top:8px">${window.CT.parkSiteSvg(P.site_plan,base)}</div></details>`; }
     function rules(){
       const R=(P.rules||[]).filter(Boolean);
       app.innerHTML=top(2)+`<div class="card"><h2>Site rules – please read carefully</h2>${P.intro?`<p>${esc(P.intro).replace(/\n/g,'<br>')}</p>`:''}<ul class="rules">${R.map((r)=>`<li>${esc(r)}</li>`).join('')}</ul>
-        <div class="muted">The questions on the next page are about these rules. You can come back to this page.</div><div class="row" style="margin-top:14px"><button id="bk">Back</button><button class="go" id="go">I have read the rules – start the questions</button></div></div>`;
+        ${mapCard()}
+        <div class="muted" style="margin-top:12px">The questions on the next page are about these rules and the site map. You can come back to this page.</div><div class="row" style="margin-top:14px"><button id="bk">Back</button><button class="go" id="go">I have read the rules – start the questions</button></div></div>`;
       $('bk').onclick=()=>details(); $('go').onclick=()=>{window.scrollTo(0,0);quiz();};
     }
     function quiz(prev){
       const Q=P.questions||[]; if(!Q.length){app.innerHTML=top(3)+'<div class="card"><h2>Nearly there</h2><p class="muted">The induction questions are not ready yet. Compton Tankers will be in touch.</p></div>';return;}
       const ans=prev?prev.ans:Q.map(()=>null), wrong=prev?prev.wrong:[];
       app.innerHTML=top(3)+`<div class="card"><h2>Induction questions</h2><div class="muted">Answer every question. You need ${P.pass_mark||100}% to pass – you can try again if you don't.</div>
+        ${mapCard(false)}
         ${prev?`<div class="err" style="font-size:15px">You scored ${prev.score}%. Have another look at the questions marked in orange – <a href="#" id="rr">read the site rules again</a>.</div>`:''}
         ${Q.map((q,i)=>`<div class="q ${wrong.includes(i)?'bad':''}"><div class="t">${i+1}. ${esc(q.q)}</div>${(q.options||[]).map((o,j)=>`<label class="o"><input type="radio" name="q${i}" value="${j}" ${ans[i]===j&&!wrong.includes(i)?'checked':''}>${esc(o)}</label>`).join('')}</div>`).join('')}
         <div class="row" style="margin-top:16px"><button class="go" id="go">Submit answers</button></div><div class="err" id="er"></div></div>`;

@@ -7,6 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const KINDS = { 'HGV': [4, 18], 'Small bay': [4, 7], 'Artic / trailer': [3.8, 15], 'Rigid': [3.5, 12], 'Van': [3, 7], 'Car': [2.5, 5], 'Container / storage': [3, 12.5], 'Other': [3.5, 10] };
   const ST = { free: ['rgba(74,222,128,.16)', '#FFFFFF', 'Free'], let: ['#2F6BD8', '#FFFFFF', 'Let'], notice: ['#E4611D', '#FFD3BC', 'On notice / ending'], held: ['#D97706', '#FDE68A', 'Held for enquiry'], reserved: ['#6D4BC2', '#C4B5FD', 'Reserved'], out: ['#334155', '#64748B', 'Out of use'] };
+  const SAFE = () => X.PARK_SAFE || {}; let SAFEK = 'fire';
   const FEAT = { building: ['#164698', '#FFFFFF', 'Building'], nogo: ['rgba(248,113,113,.25)', '#F87171', 'No parking'], road: ['rgba(255,255,255,.07)', '#5B7FC4', 'Roadway'], area: ['rgba(250,204,21,.10)', '#FACC15', 'Area'] };
   const BG = '#0B2A66', DIM = '#FFB27A', HI = '#FACC15';   // drawing colours: navy sheet, orange dimensions, yellow selection
   let SAT = false;
@@ -24,7 +25,7 @@
     BAYS = SITE ? await api('park_bays?select=*&site_id=eq.' + SITE + '&order=code.asc') : [];
     BAYS.forEach((b) => ['x', 'y', 'w', 'l', 'rot'].forEach((k) => (b[k] = +b[k])));
     BAYSIG = sig(BAYS); const s = SITES.find((x) => x.id === SITE); PLANRAW = JSON.stringify((s && s.plan) || {}); PLAN = JSON.parse(JSON.stringify((s && s.plan) || {}));
-    PLAN.width_m = PLAN.width_m || 140; PLAN.height_m = PLAN.height_m || 90; PLAN.features = PLAN.features || []; PLAN.boundary = PLAN.boundary || [];
+    PLAN.width_m = PLAN.width_m || 140; PLAN.height_m = PLAN.height_m || 90; PLAN.features = PLAN.features || []; PLAN.boundary = PLAN.boundary || []; PLAN.safety = PLAN.safety || [];
     PLAN.features = PLAN.features.map((f) => (f.pts ? f : f.type === 'gate' ? { type: 'gate', label: f.label, pts: [[f.x - 3, f.y], [f.x + 3, f.y]] } : { type: f.type, label: f.label, pts: [[f.x, f.y], [f.x + f.w, f.y], [f.x + f.w, f.y + f.h], [f.x, f.y + f.h]] }));
     DEL = []; DIRTY = false; SEL.clear();
     if (TEST) {
@@ -192,7 +193,7 @@
       return;
     }
     // edit mode
-    p.innerHTML = `<h4>Tools</h4><div class="pm-tools">${[['select', 'Select / move'], ['one', 'Add one bay'], ['row', 'Draw a row of bays'], ['building', 'Building'], ['nogo', 'No-parking area'], ['road', 'Roadway'], ['area', 'Labelled area'], ['gate', 'Gate'], ['boundary', 'Redraw boundary'], ['scale', 'Measure / set scale']].map(([k, t]) => `<button data-tool="${k}" class="${TOOL === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    p.innerHTML = `<h4>Tools</h4><div class="pm-tools">${[['select', 'Select / move'], ['one', 'Add one bay'], ['row', 'Draw a row of bays'], ['building', 'Building'], ['nogo', 'No-parking area'], ['road', 'Roadway'], ['area', 'Labelled area'], ['gate', 'Gate'], ['safety', 'Safety point'], ['boundary', 'Redraw boundary'], ['scale', 'Measure / set scale']].map(([k, t]) => `<button data-tool="${k}" class="${TOOL === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${TOOL === 'one' ? `<div class="pm-tip">Move over the map – a ghost bay follows you (green = fits, red = it would overlap or leave the yard). Click to add it. It snaps next to the nearest bay with the gap set below. Keep clicking to add more. <b>R</b> turns it 90°, <b>[</b> and <b>]</b> 5°. Esc to stop.</div>
         <label>Bay</label><div class="pm-seg" style="display:flex">${[['HGV', 'Full 4 × 18 m'], ['Small bay', 'Small 4 × 7 m']].map(([k, t]) => `<button data-one="${k}" class="${ONE.kind === k ? 'on' : ''}" style="flex:1">${t}</button>`).join('')}</div>
         <label><input type="checkbox" id="po_auto" ${ONE.auto ? 'checked' : ''} style="width:auto"> Match the angle of the nearest bay or fence</label>
@@ -207,6 +208,7 @@
       ${['building', 'nogo', 'road', 'area'].includes(TOOL) ? `<div class="pm-tip"><b>Rectangle at any angle:</b> click one corner, click the next corner along a wall (this sets the angle), then move out to the depth and click again.<br><b>Any shape:</b> tick below, click each corner, double-click to finish.<br>Wall lengths show as you draw. Afterwards use Select to move, turn or reshape it.</div>
         <label><input type="checkbox" id="pe_free" ${ROWOPT.free ? 'checked' : ''} style="width:auto"> Any shape (click corners)</label>` : ''}
       ${TOOL === 'gate' ? '<div class="pm-tip">Click one gate post, then the other. The gate width shows as you draw.</div>' : ''}
+      ${TOOL === 'safety' ? `<div class="pm-tip">Pick what it is, then click the map where it is. These show on the site map in the driver induction. Use Select to drag one or change it.</div><div class="pm-tools">${Object.entries(SAFE()).map(([k, v]) => `<button data-safek="${k}" class="${SAFEK === k ? 'on' : ''}">${X.parkSafeIcon ? X.parkSafeIcon(k, 14) : ''} ${v[0]}</button>`).join('')}</div>` : ''}
       ${TOOL === 'boundary' ? '<div class="pm-tip">Click each corner of the site in turn. Double-click to finish. This replaces the old boundary. (To adjust the existing one, use Select and drag the numbered corners instead.)</div>' : ''}
       ${TOOL === 'scale' ? '<div class="pm-tip">Click one end of something you know the length of, then the other end. You\'ll see what the map measures it as, and can type the real distance to rescale the whole plan (image, boundary and everything on it).</div>' : ''}
       ${TOOL === 'select' && PLAN.boundary.length ? '<div class="small muted" style="margin-top:8px">Boundary: drag the numbered orange corners to move them. Double-click a corner to remove it; double-click the boundary line to add a corner there.</div>' : ''}
@@ -218,6 +220,7 @@
       <div class="small muted" style="margin-top:12px">Keys: Delete removes · R turns 90° · [ and ] turn 5° · arrow keys nudge 0.25 m (Shift = 1 m). Drag empty map to pan, scroll to zoom.</div>`;
     p.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => { TOOL = b.dataset.tool; PEND = null; if (TOOL !== 'select') SEL.clear(); side(); render(); }));
     p.querySelectorAll('[data-one]').forEach((b) => (b.onclick = () => { ONE.kind = b.dataset.one; side(); }));
+    p.querySelectorAll('[data-safek]').forEach((b) => (b.onclick = () => { SAFEK = b.dataset.safek; side(); }));
     if ($('po_auto')) { $('po_auto').onchange = (e) => { ONE.auto = e.target.checked; if (!ONE.auto && PEND && PEND.one) ONE.rot = PEND.one.b.rot; side(); };
       if ($('po_rot')) $('po_rot').onchange = (e) => { ONE.rot = +e.target.value || 0; };
       p.querySelectorAll('[data-orot]').forEach((b) => (b.onclick = () => { ONE.rot = ((ONE.rot + +b.dataset.orot) % 360 + 360) % 360; side(); }));
@@ -306,6 +309,10 @@
       patchBays(let_, { agreement_id: null }); };
   }
   function selPanel(sel) {
+    if (PEND && PEND.sp) { const o = PEND.sp;
+      return `<h4>${esc((SAFE()[o.kind] || ['Safety point'])[0])}</h4><label>Type</label><select id="sp_k">${Object.entries(SAFE()).map(([k, v]) => `<option value="${k}" ${k === o.kind ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+        <label>Where / note (shown to drivers)</label><input id="sp_l" value="${esc(o.label || '')}" placeholder="e.g. by the workshop door">
+        <div class="small muted" style="margin-top:6px">Drag the marker to move it.</div><div style="margin-top:8px;display:flex;gap:6px"><button id="sp_del">Delete</button><button id="sp_ok">Done</button></div>`; }
     const f = PEND && PEND.feat;
     if (f) { const P = f.pts, gate = f.type === 'gate';
       if ((PEND.more || []).length) return `<h4>${PEND.more.length + 1} shapes selected</h4><div class="small muted">${[f].concat(PEND.more).map((x) => esc(x.label || x.type)).join(', ')}</div><div class="small muted" style="margin-top:6px">Drag any of them to move them together, or turn them together below.</div>
@@ -330,6 +337,8 @@
       <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button id="ps_ok" class="pri2">Apply</button><button id="ps_dup">Copy</button><button id="ps_del">Delete</button></div>`;
   }
   function wireSelPanel(sel) {
+    if ($('sp_k')) { const o = PEND.sp; $('sp_k').onchange = (e) => { o.kind = e.target.value; dirty(); }; $('sp_l').oninput = (e) => { o.label = e.target.value; DIRTY = true; render(); };
+      $('sp_del').onclick = () => { PLAN.safety = PLAN.safety.filter((x) => x !== o); PEND = null; dirty(); }; $('sp_ok').onclick = () => { PEND = null; side(); render(); }; return; }
     if ($('pf_lb')) { const f = PEND.feat; $('pf_lb').oninput = (e) => { f.label = e.target.value; DIRTY = true; render(); };
       if ($('pf_park')) $('pf_park').onclick = () => { PLAN.parked = (PLAN.parked || []).concat([f]); PLAN.features = PLAN.features.filter((x) => x !== f); PEND = null; dirty(); };
       $('pf_ty').onchange = (e) => { if (e.target.value) { f.type = e.target.value; dirty(); } };
@@ -437,6 +446,7 @@
     if (PEND && PEND.row) s += rowPreview();
     if (PEND && PEND.shape) { const S = PEND.shape, P = shapePts(S); if (P.length) { s += (S.kind === 'gate' || P.length < 3 ? `<polyline points="${P.map((p) => p.join(',')).join(' ')}" fill="none" stroke="#E4611D" stroke-width="0.6"/>` : `<polygon points="${P.map((p) => p.join(',')).join(' ')}" fill="rgba(228,97,29,.15)" stroke="#E4611D" stroke-width="0.4"/>`) + edgeLabels(P, S.kind !== 'gate' && P.length > 2 && !S.free, fsE) + P.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="0.5" fill="#E4611D"/>`).join(''); } }
     if (PEND && PEND.rect) { const r = PEND.rect; s += `<rect x="${Math.min(r.x0, r.x1)}" y="${Math.min(r.y0, r.y1)}" width="${Math.abs(r.x1 - r.x0)}" height="${Math.abs(r.y1 - r.y0)}" fill="rgba(228,97,29,.12)" stroke="#E4611D" stroke-width="0.3" stroke-dasharray="1 0.6" pointer-events="none"/>`; }
+    if (X.parkSafeSvg) (PLAN.safety || []).forEach((o, i) => { s += `<g data-sp="${i}" style="cursor:${MODE === 'edit' ? 'move' : 'default'}">${X.parkSafeSvg(o, Math.max(1.2, VB.w / 75), PEND && PEND.sp === o)}</g>`; });
     if (PEND && PEND.poly) s += `<polyline points="${PEND.poly.concat(PEND.hover ? [PEND.hover] : []).map((p) => p.join(',')).join(' ')}" fill="none" stroke="#E4611D" stroke-width="0.4" pointer-events="none"/>`;
     if (MODE === 'edit' && PLAN.boundary.length > 1) { const hs = Math.max(0.8, VB.w / 110);
       s += PLAN.boundary.map((p, i) => `<g data-bv="${i}" style="cursor:move"><circle cx="${p[0]}" cy="${p[1]}" r="${hs}" fill="#E4611D" stroke="#fff" stroke-width="${hs / 5}"/><text x="${p[0]}" y="${p[1]}" font-size="${hs * 1.1}" fill="#fff" text-anchor="middle" dominant-baseline="central" font-weight="700" pointer-events="none">${i + 1}</text></g>`).join(''); }
@@ -500,6 +510,9 @@
         const small = g.b.kind === 'Small bay';
         const nb = Object.assign(g.b, { id: null, site_id: SITE, code: nextCode(small), state: 'open', agreement_id: null, _d: 1 }); BAYS.push(nb); if (!ONE.auto) ONE.rot = nb.rot;
         dirty(); msg((small ? 'Small' : 'Full') + ' bay ' + nb.code + ' added. Click again to add the next one.'); return; }
+      const spg = e.target.closest('[data-sp]');
+      if (MODE === 'edit' && TOOL === 'safety') { PLAN.safety.push({ kind: SAFEK, x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10, label: '' }); dirty(); msg((SAFE()[SAFEK] || [''])[0] + ' added. Click again to add another, or use Select to move it.'); return; }
+      if (MODE === 'edit' && spg) { const o = PLAN.safety[+spg.dataset.sp]; SEL.clear(); PEND = { sp: o }; side(); render(); drag = { kind: 'sp', o, p, x0: o.x, y0: o.y }; svg.setPointerCapture(e.pointerId); return; }
       if (MODE === 'edit' && TOOL === 'row') { if (!PEND || !PEND.row) PEND = { row: { p0: [r1(p[0]), r1(p[1])] } }; else { addRow(PEND.row.p0, [r1(p[0]), r1(p[1])]); PEND = null; } render(); return; }
       if (MODE === 'edit' && (FEAT[TOOL] || TOOL === 'gate')) { const q = [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
         if (!PEND || !PEND.shape) { PEND = { shape: { kind: TOOL, free: TOOL !== 'gate' && !!ROWOPT.free, pts: [q] } }; render(); return; }
@@ -534,6 +547,7 @@
       if (PEND && PEND.poly) { PEND.hover = [r1(p[0]), r1(p[1])]; render(); return; }
       if (PEND && PEND.rect) { PEND.rect.x1 = PEND.box ? p[0] : r1(p[0]); PEND.rect.y1 = PEND.box ? p[1] : r1(p[1]); render(); return; }
       if (!drag) return;
+      if (drag.kind === 'sp') { drag.o.x = Math.round((drag.x0 + p[0] - drag.p[0]) * 10) / 10; drag.o.y = Math.round((drag.y0 + p[1] - drag.p[1]) * 10) / 10; drag.moved = 1; render(); return; }
       if (drag.kind === 'fv') { drag.f.pts[drag.k] = [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]; drag.moved = 1; render(); return; }
       if (drag.kind === 'bv') { PLAN.boundary[drag.i] = [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]; drag.moved = 1; render(); return; }
       if (drag.kind === 'pan') { const r = svg.getBoundingClientRect(), k = VB.w / r.width; VB.x = drag.vb.x - (e.clientX - drag.cx) * k; VB.y = drag.vb.y - (e.clientY - drag.cy) * k; render(); return; }

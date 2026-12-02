@@ -53,6 +53,39 @@
   const printJs = (o) => (o.print ? '<script>window.onload=function(){setTimeout(function(){window.print()},600)}<\/script>' : '');
   const weekly = (a) => (+a.spaces || 0) * (+a.weekly_rate || 0);
 
+  // ---------- site safety points (yard map + induction) ----------
+  W.CT.PARK_SAFE = { fire: ['Fire extinguisher', '#DC2626'], assembly: ['Fire assembly point', '#16A34A'], firstaid: ['First aid kit', '#16A34A'], alarm: ['Fire alarm call point', '#DC2626'], spill: ['Spill kit', '#CA8A04'], aed: ['Defibrillator', '#16A34A'], office: ['Site office / reception', '#164698'] };
+  const glyph = (k) => ({ fire: 'M-0.18 -0.5 h0.36 v0.12 h-0.36z M-0.26 -0.36 q0.26 -0.08 0.52 0 v0.82 q-0.26 0.08 -0.52 0z', firstaid: 'M-0.14 -0.5 h0.28 v0.36 h0.36 v0.28 h-0.36 v0.36 h-0.28 v-0.36 h-0.36 v-0.28 h0.36z', aed: 'M0 0.45 L-0.45 0 A0.24 0.24 0 0 1 0 -0.3 A0.24 0.24 0 0 1 0.45 0z', alarm: 'M-0.08 -0.5 h0.16 v0.62 h-0.16z M-0.08 0.26 h0.16 v0.16 h-0.16z', spill: 'M0 -0.5 Q0.42 0.05 0.3 0.25 A0.32 0.32 0 0 1 -0.3 0.25 Q-0.42 0.05 0 -0.5z', office: 'M-0.4 -0.1 L0 -0.48 L0.4 -0.1 V0.42 H-0.4z' }[k]);
+  // a marker centred at (o.x, o.y) in map metres, r = radius in metres
+  W.CT.parkSafeSvg = function (o, r, on) {
+    const S = W.CT.PARK_SAFE[o.kind] || ['Safety point', '#DC2626'], c = S[1], x = +o.x || 0, y = +o.y || 0, g = glyph(o.kind);
+    const inner = o.kind === 'assembly'
+      ? `<g transform="translate(${x} ${y}) scale(${r})"><circle r="0.13" cy="-0.28" fill="#fff"/><path d="M-0.12 -0.12 h0.24 v0.3 h-0.24z" fill="#fff"/><path d="M-0.55 0.42 h1.1" stroke="#fff" stroke-width="0.09"/><path d="M-0.5 -0.05 l-0.12 0.12 l0.12 0.12 M0.5 -0.05 l0.12 0.12 l-0.12 0.12" stroke="#fff" stroke-width="0.08" fill="none"/></g>`
+      : `<g transform="translate(${x} ${y}) scale(${r})"><path d="${g || ''}" fill="#fff"/></g>`;
+    return `<circle cx="${x}" cy="${y}" r="${r * 1.12}" fill="#fff" opacity=".95"/><circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${on ? '#F15C16' : '#fff'}" stroke-width="${r * (on ? 0.28 : 0.14)}"/>${inner}`;
+  };
+  W.CT.parkSafeIcon = (k, px) => `<svg width="${px}" height="${px}" viewBox="-1.2 -1.2 2.4 2.4" style="vertical-align:-3px">${W.CT.parkSafeSvg({ kind: k, x: 0, y: 0 }, 1)}</svg>`;
+  // the whole site map for the induction: photo, boundary, buildings and areas, gate, safety points numbered with a key
+  W.CT.parkSiteSvg = function (plan, base) {
+    const P = plan || {}, w = +P.width_m || 140, h = +P.height_m || 90, bg = P.bg, F = P.features || [], SP = P.safety || [];
+    const B = P.boundary || [], pad = 2, all = B.length > 2 ? B : [[0, 0], [w, h]];
+    let x0 = Math.min(...all.map((p) => p[0])) - pad, y0 = Math.min(...all.map((p) => p[1])) - pad, x1 = Math.max(...all.map((p) => p[0])) + pad, y1 = Math.max(...all.map((p) => p[1])) + pad;
+    SP.forEach((o) => { x0 = Math.min(x0, o.x - 4); y0 = Math.min(y0, o.y - 4); x1 = Math.max(x1, o.x + 4); y1 = Math.max(y1, o.y + 4); });
+    const vw = x1 - x0, vh = y1 - y0, r = Math.max(2.2, vw / 30), fs = Math.max(1.8, vw / 45);
+    const FC = { building: ['#164698', '#fff'], nogo: ['rgba(248,113,113,.35)', '#F87171'], road: ['rgba(255,255,255,.12)', '#93B4F0'], area: ['rgba(250,204,21,.18)', '#FACC15'] };
+    let s = `<svg viewBox="${x0} ${y0} ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;background:#1F2937;border-radius:10px" role="img" aria-label="Site map">`;
+    if (bg && bg.url) s += `<image href="${esc(/^https?:|^data:/.test(bg.url) ? bg.url : (base || '') + bg.url)}" x="${bg.x}" y="${bg.y}" width="${bg.w}" height="${bg.h}" opacity="${bg.opacity ?? 0.8}" preserveAspectRatio="none"/>`;
+    if (B.length > 2) s += `<polygon points="${B.map((p) => p.join(',')).join(' ')}" fill="rgba(255,255,255,.05)" stroke="#F15C16" stroke-width="${vw / 250}"/>`;
+    F.forEach((f) => { if (!f.pts || f.pts.length < 2) return; const pts = f.pts.map((p) => p.join(',')).join(' '), cx = f.pts.reduce((t, p) => t + p[0], 0) / f.pts.length, cy = f.pts.reduce((t, p) => t + p[1], 0) / f.pts.length;
+      if (f.type === 'gate') { s += `<polyline points="${pts}" stroke="#22C55E" stroke-width="${vw / 120}" fill="none" stroke-linecap="round"/><text x="${cx}" y="${cy - fs}" font-size="${fs * 1.1}" fill="#86EFAC" text-anchor="middle" font-weight="700" font-family="Poppins,Arial">${esc(f.label || 'Gate')}</text>`; return; }
+      const c = FC[f.type] || FC.area; s += `<polygon points="${pts}" fill="${c[0]}" stroke="${c[1]}" stroke-width="${vw / 400}"/>`;
+      if (f.label && f.label !== '?' && f.label !== 'Wall' && f.type !== 'nogo') s += `<text x="${cx}" y="${cy}" font-size="${fs * 0.75}" fill="#fff" text-anchor="middle" dominant-baseline="central" font-family="Poppins,Arial" paint-order="stroke" stroke="rgba(0,0,0,.6)" stroke-width="${fs / 6}">${esc(f.label)}</text>`; });
+    SP.forEach((o, i) => { s += W.CT.parkSafeSvg(o, r) + `<text x="${o.x + r * 1.25}" y="${o.y - r * 0.9}" font-size="${fs}" font-weight="700" fill="#fff" font-family="Poppins,Arial" paint-order="stroke" stroke="#000" stroke-width="${fs / 5}">${i + 1}</text>`; });
+    s += '</svg>';
+    const key = SP.length ? `<ol style="margin:10px 0 0;padding-left:22px;line-height:1.8">${SP.map((o) => `<li>${W.CT.parkSafeIcon(o.kind, 18)} <b>${esc((W.CT.PARK_SAFE[o.kind] || ['Safety point'])[0])}</b>${o.label ? ' – ' + esc(o.label) : ''}</li>`).join('')}</ol>` : '';
+    return s + key;
+  };
+
   W.CT.parkDoc = function (a, o) {
     o = Object.assign({ base: '', print: true }, o || {});
     const terms = String(a.terms || W.CT.PARK_TERMS).split('\n').map((x) => x.trim()).filter(Boolean);
