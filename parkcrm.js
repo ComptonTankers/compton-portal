@@ -339,6 +339,9 @@
     if (!a) a = { site_id: (D.SITES.find((s) => s.status === 'Open') || {}).id, kind: 'HGV', spaces: 1, status: 'Draft', notice_weeks: 4, billing: 'Monthly in advance', invoiced_in: 'Xero', start_date: today() };
     agEd(el, a);
   };
+  const compMsg = (a, long) => { const link = base() + 'park/#c=' + a.induct_token, sn = site(a.site_id).name || 'our yard';
+    return long ? `Hello${a.contact_name ? ' ' + a.contact_name.split(' ')[0] : ''},\n\nBefore any of your drivers or staff park at Compton Tankers (${sn}), each person needs to complete our short online site induction. Please forward this link to everyone who will use the yard – each person opens it on their phone, fills in their details and vehicle registrations, and answers a few safety questions. It takes about 5 minutes.\n\n${link}\n\nTheir mobile number is used to open the gate out of hours, so it must be their own.\n\nKind regards,\nCompton Tankers · 01525 371 707`
+      : `Compton Tankers site induction for ${a.customer} drivers (${sn}): everyone must complete this before coming on site – about 5 minutes on your phone: ${link}`; };
   function agEd(el, a) {
     const people = a.id ? D.PEO.filter((p) => p.agreement_id === a.id) : [], invs = a.id ? D.INV.filter((i) => i.park_agreement_id === a.id) : [], addr = splitAddr(a.customer_address);
     const signed = !!a.signed_at, f = (k) => esc(a[k] ?? ''), s = site(a.site_id), np = a.id && xeroBilled(a) ? nextPeriod(a) : null;
@@ -362,6 +365,10 @@
       <div class="card" style="position:sticky;bottom:0;z-index:5"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pri2" id="ae_save">Save</button><button id="ae_pdf">${signed ? 'Signed copy (PDF)' : 'Preview / PDF'}</button>
         ${a.id && !signed ? '<button class="pri2" id="ae_send">Send for e-signature</button>' : ''}${a.id && xeroBilled(a) && live(a) ? '<button id="ae_inv">Raise invoice</button>' : ''}<span id="ae_msg" class="small"></span></div><div id="ae_box"></div></div>
       ${a.id ? `<div class="card"><h3>Drivers and vehicles</h3><div class="hint">Everyone from ${esc(a.customer)} who parks here. Send each one their own link: they fill in their contact details, emergency contacts and vehicle registrations, read the site rules and pass the induction questions. It's all stored here.</div>
+        ${a.induct_token ? `<div class="box2" style="padding:10px;margin:8px 0"><b>Induction link for ${esc(a.customer)}</b> – send this one link to the company (like an inspection link). Each driver or member of their staff opens it on their phone, fills in their details and passes the induction, and appears in the list below. They must do it before they come on site.
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><input id="cl_link" readonly value="${esc(base() + 'park/#c=' + a.induct_token)}" style="flex:1;min-width:280px" onclick="this.select()"><button class="mini" id="cl_copy">Copy message</button>
+          <a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(compMsg(a))}">WhatsApp</a><a class="mini" style="text-decoration:none" href="sms:?&body=${encodeURIComponent(compMsg(a))}">Text message</a>
+          <a class="mini" style="text-decoration:none" href="mailto:${encodeURIComponent(a.contact_email || '')}?subject=${encodeURIComponent('Compton Tankers site induction – ' + a.customer)}&body=${encodeURIComponent(compMsg(a, 1))}">Email it</a><a class="mini" style="text-decoration:none" target="_blank" href="${esc(base() + 'park/#c=' + a.induct_token)}">Preview</a></div></div>` : ''}
         ${inductionReady() ? '' : '<div class="note" style="margin:8px 0">The induction questions and answers are not set up yet – <a href="#/p-parkset">set them up</a> before sending links. Details can still be collected.</div>'}
         <table><thead><tr><th>Name</th><th>Phone</th><th>Work vehicles</th><th>Own cars</th><th>Emergency contact</th><th>Induction</th><th></th></tr></thead><tbody>
         ${people.map((p) => `<tr><td><b>${esc(p.name || '(not filled in yet)')}</b>${p.role ? `<div class="small muted">${esc(p.role)}</div>` : ''}${p.email ? `<div class="small muted">${esc(p.email)}</div>` : ''}</td><td>${esc(p.phone || '')}</td>
@@ -402,6 +409,7 @@
     };
     if ($('#ae_inv')) $('#ae_inv').onclick = async () => { const r = await save(); if (r) invoice(D.AG.find((x) => x.id === r.id), async () => { await load(); agEd(el, D.AG.find((x) => x.id === r.id)); }); };
     if (!a.id) return;
+    if ($('#cl_copy')) $('#cl_copy').onclick = async () => { try { await navigator.clipboard.writeText(compMsg(a)); $('#cl_copy').textContent = 'Copied ✓'; } catch (e) { prompt('Copy this message', compMsg(a)); } };
     // drivers
     $('#pp_add').onclick = async () => { const n = $('#pp_n').value.trim(); if (!n) { $('#pp_n').focus(); return; }
       try { await api('park_people', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ agreement_id: a.id, name: n, phone: $('#pp_p').value.trim() || null, email: $('#pp_e').value.trim() || null, role: $('#pp_r').value.trim() || null }) }); await load(); agEd(el, D.AG.find((x) => x.id === a.id)); }

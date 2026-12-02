@@ -43,7 +43,12 @@
   const rpc=(fn,body)=>fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async(r)=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.hint))||'Something went wrong');return j;});
   const fail=(t)=>{app.innerHTML=`<div class="card c"><h1>${esc(t)}</h1><p class="muted">If you think this is a mistake, call Compton Tankers on 01525 371 707.</p></div>`};
   const ok=(t)=>/^[0-9a-f-]{36}$/i.test(t||'');
-  if(ok(h.get('s'))) sign(h.get('s')); else if(ok(h.get('i'))) induct(h.get('i')); else fail('This link is not complete');
+  if(ok(h.get('s'))) sign(h.get('s')); else if(ok(h.get('i'))) induct(h.get('i')); else if(ok(h.get('c'))) join(h.get('c')); else fail('This link is not complete');
+  function join(c){ // company link: make this person their own record, then carry on with their personal link
+    let mine=null; try{mine=localStorage.getItem('ct_park_'+c);}catch(e){}
+    if(ok(mine)){history.replaceState(null,'','#i='+mine);induct(mine);return;}
+    rpc('park_join',{c}).then((r)=>{ if(!r||!r.ok){fail((r&&r.error)||'This induction link is not valid any more');return;}
+      try{localStorage.setItem('ct_park_'+c,r.token);}catch(e){} history.replaceState(null,'','#i='+r.token); induct(r.token); }).catch((e)=>fail('Could not open the induction: '+e.message)); }
 
   // ================= PARKING AGREEMENT: read, sign =================
   function sign(token){
