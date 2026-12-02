@@ -449,9 +449,13 @@ async function route(){
  document.querySelectorAll('aside a').forEach(a=>{const h=a.getAttribute('href')||'',qq=h.split('?')[1];a.classList.toggle('on',a.dataset.r===(routes[r]?r:'home')&&(!qq||location.hash.indexOf(qq)>=0))});
  $('side').classList.remove('open');
  try{await fn($('main'))}catch(e){if(e.auth){store.clear();gate('Session expired – please sign in again.')}else $('main').innerHTML='<div class="empty">Something went wrong: '+esc(e.message)+'</div>'}}
+function viewAsBar(va){let b=document.getElementById('viewas');if(!b){b=document.createElement('div');b.id='viewas';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#F15C16;color:#fff;font:600 14px Poppins,Arial,sans-serif;padding:10px 16px;display:flex;justify-content:center;gap:14px;align-items:center;box-shadow:0 -2px 10px rgba(0,0,0,.2)';document.body.appendChild(b)}
+ b.innerHTML='Previewing the portal as '+esc(va.name||'this user')+' – '+(va.areas&&va.areas.length?'only '+va.areas.join(', '):'everything')+' <button id="viewas_x" style="background:#fff;color:#082956;border:0;border-radius:8px;padding:6px 14px;font-weight:700;cursor:pointer">Back to my view</button>';
+ document.getElementById('viewas_x').onclick=()=>{sessionStorage.removeItem('ct_viewas');location.hash='#/p-users';location.reload()}}
+window.CTviewAs=(u)=>{sessionStorage.setItem('ct_viewas',JSON.stringify(u));location.hash='#/';location.reload()};
 function gate(msg){$('app').style.display='none';$('gate').style.display='flex';$('err').textContent=msg||''}
 async function start(){const s=await session();if(!s){gate();return}
- try{const st=await api('staff?select=user_id,role,areas,name&user_id=eq.'+encodeURIComponent((s.user&&s.user.id)||JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub));if(!st.length){store.clear();gate('This login is not set up as staff. Ask Paul to add you.');return}window.CT.me=st[0];applyAreas()}catch(e){gate();return}
+ try{const st=await api('staff?select=user_id,role,areas,name&user_id=eq.'+encodeURIComponent((s.user&&s.user.id)||JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub));if(!st.length){store.clear();gate('This login is not set up as staff. Ask Paul to add you.');return}window.CT.me=st[0];try{const va=JSON.parse(sessionStorage.getItem('ct_viewas')||'null');if(va&&st[0].role==='admin'){window.CT.realMe=st[0];window.CT.me=Object.assign({},va,{preview:1});viewAsBar(va)}}catch(e){}applyAreas()}catch(e){gate();return}
  $('gate').style.display='none';$('app').style.display='block';route()}
 $('go').onclick=async()=>{$('err').textContent='';try{await authCall('password',{email:$('em').value.trim(),password:$('pw').value});$('pw').value='';start()}catch(e){$('err').textContent=e.message}};
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
@@ -505,7 +509,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="forecast.js?v=1"></script>
 <script src="monthend.js?v=1"></script>
 <script src="boardpack.js?v=3"></script>
-<script src="ma.js?v=15"></script><script src="assets.js?v=7"></script><script src="hpextra.js?v=3"></script><script src="preview.js?v=8"></script><script src="preview2.js?v=18"></script><script src="preview3.js?v=6"></script><script src="pages.js?v=11"></script><script src="users.js?v=12"></script><script>(function(){ // collapsible menu: remember open groups, open the current page's group, quick find
+<script src="ma.js?v=15"></script><script src="assets.js?v=7"></script><script src="hpextra.js?v=3"></script><script src="preview.js?v=8"></script><script src="preview2.js?v=18"></script><script src="preview3.js?v=6"></script><script src="pages.js?v=11"></script><script src="users.js?v=13"></script><script>(function(){ // collapsible menu: remember open groups, open the current page's group, quick find
 var KEY='ct.nav.open',side=document.getElementById('side'),open;try{open=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){open=null}if(!Array.isArray(open))open=['hire','sales'];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(open))}catch(e){}}
 function paint(){side.querySelectorAll('.ng').forEach(function(g){g.classList.toggle('open',open.indexOf(g.dataset.g)>=0)})}

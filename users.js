@@ -26,7 +26,7 @@
       <td>${u.has_access ? `<select class="u-role" ${u.id === data.me ? 'disabled' : ''}>${opts(u.role)}</select>` : '<span style="color:#b3261e">No access</span> <button class="u-grant">Give access</button>'}</td>
       <td>${!u.has_access ? '' : u.role === 'admin' ? '<span class="muted">Everything</span>' : `<span class="u-areas" style="display:flex;gap:10px;flex-wrap:wrap">${AREAS.map(([k, l]) => `<label style="white-space:nowrap;font-size:13px"><input type="checkbox" value="${k}" ${!AR[u.id] || AR[u.id].includes(k) ? 'checked' : ''} ${u.id === data.me ? 'disabled' : ''} style="width:auto"> ${l}</label>`).join('')}</span><div class="small muted">${!AR[u.id] ? 'Everything, including finance and admin' : 'Only ' + AR[u.id].map((a) => (AREAS.find((x) => x[0] === a) || [, a])[1]).join(', ')}</div>`}</td>
       <td>${u.last_sign_in_at ? d(u.last_sign_in_at) : '<span class="muted">not yet signed in</span>'}</td>
-      <td style="white-space:nowrap">${u.id === data.me ? '(you)' : '<button class="u-link">Sign-in link</button> <button class="u-reset">New password</button> <button class="u-rm">Remove</button>'}</td></tr>`).join('');
+      <td style="white-space:nowrap">${u.id === data.me ? '(you)' : (u.has_access ? '<button class="u-view" title="See the portal exactly as this person does">View as</button> ' : '') + '<button class="u-link">Sign-in link</button> <button class="u-reset">New password</button> <button class="u-rm">Remove</button>'}</td></tr>`).join('');
     el.innerHTML = X.head('Users', 'Who can sign in to this portal') + (msg ? `<div class="card" style="border-left:4px solid #1b7f4b">${msg}</div>` : '') +
       `<div class="card"><h3 style="margin-top:0">Add a user</h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
@@ -52,6 +52,7 @@
         if (!areas.length) { alert('Leave at least one area ticked – to stop someone signing in, press Remove.'); cb.checked = true; cb.disabled = false; return; }
         const r = await X.api('rpc/set_staff_areas', { method: 'POST', body: JSON.stringify({ p_user: id, p_areas: areas }) }); if (r && r.ok === false) throw new Error(r.error);
         refresh('Areas updated. They see the change next time they open or refresh the portal.'); })));
+      if (q('.u-view')) q('.u-view').onclick = () => { const x = data.users.find((y) => y.id === id); window.CTviewAs({ name: x.name || x.email, role: x.role, areas: x.role === 'admin' ? null : AR[id] || null }); };
       if (q('.u-grant')) q('.u-grant').onclick = (ev) => guard(ev.target, async () => { await call({ action: 'grant', id, role: 'staff' }); refresh('Access granted.'); });
       if (q('.u-link')) q('.u-link').onclick = (ev) => guard(ev.target, async () => { const r = await call({ action: 'link', id, redirectTo: location.origin + location.pathname }); refresh(linkMsg(r.email, r.link)); });
       if (q('.u-reset')) q('.u-reset').onclick = (ev) => { if (!confirm('Set a new temporary password for this user?')) return; guard(ev.target, async () => { const r = await call({ action: 'resetPassword', id }); refresh(`New temporary password (shown once): <code style="font-size:15px;user-select:all">${esc(r.password)}</code>`); }); };
