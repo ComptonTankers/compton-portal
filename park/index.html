@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Compton Tankers – parking</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#082956;--orange:#F15C16;--grey:#6B7280;--line:#E6E9EE}
+  *{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:var(--navy);background:#F3F5F8}
+  header{background:#fff;border-bottom:3px solid var(--orange);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  header .lg{display:flex;align-items:center;gap:12px}header img{height:38px}header img+img{height:30px;padding-left:12px;border-left:1px solid #D5DBE5}header span{color:var(--grey);font-size:13px}
+  main{max-width:860px;margin:0 auto;padding:16px}
+  .card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(8,41,86,.08);padding:18px;margin-bottom:14px}
+  h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}.muted{color:var(--grey);font-size:14px}
+  .steps{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.steps div{background:#EEF3FB;border-radius:20px;padding:5px 12px;font-size:13px}.steps b{color:var(--orange)}.steps .on{background:var(--navy);color:#fff}.steps .on b{color:#FDBA8C}.steps .dn{background:#E7F6EC}
+  iframe{width:100%;height:70vh;border:1px solid var(--line);border-radius:10px;background:#fff}
+  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  input[type=text],input[type=tel],input[type=email]{width:100%;padding:11px 12px;border:1px solid #CBD2DC;border-radius:8px;font:16px Poppins,Arial,sans-serif;color:var(--navy)}
+  input:focus{outline:2px solid #F15C1655;border-color:var(--orange)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.g3{display:grid;grid-template-columns:2fr 1.3fr 1.5fr auto;gap:8px;align-items:end;margin-top:6px}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}.g3{grid-template-columns:1fr 1fr}iframe{height:60vh}}
+  .rowbox{border:1px solid var(--line);border-radius:10px;padding:4px 12px 12px;margin-top:8px}
+  .pad{border:2px dashed #9AA7BA;border-radius:10px;background:#fff;position:relative;touch-action:none}.pad canvas{width:100%;height:180px;display:block;cursor:crosshair}
+  .pad .hint{position:absolute;left:12px;top:10px;color:#AEB6C2;font-size:13px;pointer-events:none}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .agree{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:14px;font-weight:400}.agree input{width:22px;height:22px;margin-top:2px;flex:none}
+  button{font:600 15px Poppins,Arial,sans-serif;border-radius:9px;border:2px solid var(--navy);background:#fff;color:var(--navy);padding:10px 16px;cursor:pointer}
+  button.go{background:var(--orange);border-color:var(--orange);color:#fff;font-size:17px;padding:13px 26px}button:disabled{opacity:.5;cursor:not-allowed}button.sm{font-size:13px;padding:6px 10px;border-width:1px}
+  .err{color:#B91C1C;font-size:14px;margin-top:10px}.ok{font-size:44px}.c{text-align:center}
+  ul.rules{padding-left:20px;line-height:1.7;margin:6px 0}
+  .q{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px}.q.bad{border-color:#F59E0B;background:#FFFBEB}.q .t{font-weight:600;margin-bottom:6px}
+  .q label.o{display:flex;gap:10px;align-items:center;font-weight:400;font-size:15px;margin:6px 0;padding:8px 10px;border-radius:8px;border:1px solid #E6E9EE;cursor:pointer}.q label.o input{width:20px;height:20px;flex:none}
+  footer{color:var(--grey);font-size:11px;text-align:center;padding:16px}
+</style></head>
+<body>
+<header><span class="lg"><img src="../assets/compton-logo.png" alt="Compton Tankers"><img src="../assets/tanker-rent-logo.png" alt="Tanker Rent UK"></span><span id="hs">Secure link</span></header>
+<main id="app"><div class="card c muted">Loading…</div></main>
+<footer>Tanker Rent UK Ltd, trading as Compton Tankers · Registered in England No. 04432719 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
+<script src="../park-doc.js?v=1"></script>
+<script>
+(function(){
+  const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
+  const h=new URLSearchParams((location.hash||'').replace(/^#/,'')), app=document.getElementById('app'), base=location.href.replace(/[#?].*$/,'').replace(/park\/[^/]*$/,'');
+  const esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const $=(id)=>document.getElementById(id);
+  const rpc=(fn,body)=>fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async(r)=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.hint))||'Something went wrong');return j;});
+  const fail=(t)=>{app.innerHTML=`<div class="card c"><h1>${esc(t)}</h1><p class="muted">If you think this is a mistake, call Compton Tankers on 01525 371 707.</p></div>`};
+  const ok=(t)=>/^[0-9a-f-]{36}$/i.test(t||'');
+  if(ok(h.get('s'))) sign(h.get('s')); else if(ok(h.get('i'))) induct(h.get('i')); else fail('This link is not complete');
+
+  // ================= PARKING AGREEMENT: read, sign =================
+  function sign(token){
+    $('hs').textContent='Secure e-signature';
+    const showDoc=(a)=>{const f=$('doc');f.onload=()=>{try{const w=f.clientWidth,z=Math.min(1,(w-8)/820);if(z<1)f.contentDocument.body.style.zoom=z;}catch(e){}};f.srcdoc=window.CT.parkDoc(a,{base,print:false});};
+    const done=(a)=>{app.innerHTML=`<div class="card c"><div class="ok">✅</div><h1>Signed – thank you</h1><p class="muted">Parking agreement ${esc(a.ref)} was signed by ${esc(a.signed_name)} on ${new Date(a.signed_at).toLocaleString('en-GB')}. Compton Tankers has a copy. You can save or print yours below.</p><div class="row" style="justify-content:center"><button id="pr">Save or print a copy</button></div></div><div class="card"><iframe id="doc" title="Signed parking agreement"></iframe></div>`;
+      showDoc(a);$('pr').onclick=()=>{const f=$('doc');f.contentWindow.focus();f.contentWindow.print();};};
+    rpc('park_agreement_to_sign',{t:token}).then((a)=>{ if(!a){fail('This signing link is not valid any more');return;} a.signed_at?done(a):render(a); }).catch((e)=>fail('Could not open the agreement: '+e.message));
+    function render(a){
+      app.innerHTML=`<div class="card"><h1>Parking agreement ${esc(a.ref)}</h1><div class="muted">${esc(a.customer)} · ${esc(a.spaces)} × ${esc(a.kind)} at ${esc(a.site_name||'')}</div>
+          <div class="steps"><div><b>1</b> Read the agreement</div><div><b>2</b> Add your details</div><div><b>3</b> Sign and submit</div></div></div>
+        <div class="card"><iframe id="doc" title="Parking agreement"></iframe><div class="row"><button id="pr">Print or save a copy</button></div></div>
+        <div class="card"><h2>Sign for ${esc(a.customer)}</h2>
+          <div class="grid"><div><label for="nm">Your full name</label><input type="text" id="nm" autocomplete="name"></div><div><label for="ps">Position</label><input type="text" id="ps" placeholder="e.g. Director, Transport Manager"></div></div>
+          <label>Signature</label><div class="pad"><span class="hint" id="ph">Sign here with your finger or mouse</span><canvas id="cv"></canvas></div><div class="row"><button type="button" class="sm" id="clr">Clear signature</button></div>
+          <label class="agree"><input type="checkbox" id="ag"><span>I am authorised to sign for ${esc(a.customer)}, and I agree to this parking agreement and its terms.</span></label>
+          <div class="row" style="margin-top:16px"><button class="go" id="go" disabled>Sign agreement</button></div><div class="err" id="er"></div></div>`;
+      showDoc(a); $('pr').onclick=()=>{const f=$('doc');f.contentWindow.focus();f.contentWindow.print();};
+      const pad=sigPad(()=>check()), v=(id)=>$(id).value.trim(), go=$('go');
+      const check=()=>{go.disabled=!(pad.inked()&&v('nm').length>1&&$('ag').checked);};
+      $('nm').addEventListener('input',check);$('ag').addEventListener('change',check);
+      go.onclick=async()=>{go.disabled=true;go.textContent='Signing…';$('er').textContent='';
+        try{const r=await rpc('park_sign_agreement',{t:token,p_name:v('nm'),p_position:v('ps'),p_signature:pad.png(),p_ua:navigator.userAgent});
+          if(!r||!r.ok)throw new Error((r&&r.error)||'Could not sign');const a2=await rpc('park_agreement_to_sign',{t:token});done(a2||a);window.scrollTo(0,0);}
+        catch(e){$('er').textContent=e.message;go.disabled=false;go.textContent='Sign agreement';}};
+    }
+  }
+  function sigPad(onInk){
+    const cv=$('cv'),ctx=cv.getContext('2d');let drawing=false,inked=false,last=null;
+    const size=()=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,img=inked?cv.toDataURL():null;cv.width=r.width*d;cv.height=r.height*d;ctx.scale(d,d);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#0B1F44';if(img){const i=new Image();i.onload=()=>ctx.drawImage(i,0,0,r.width,r.height);i.src=img;}};
+    size();window.addEventListener('resize',size);
+    const pt=(e)=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
+    cv.addEventListener('pointerdown',(e)=>{drawing=true;last=pt(e);cv.setPointerCapture(e.pointerId);});
+    cv.addEventListener('pointermove',(e)=>{if(!drawing)return;const p=pt(e);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.stroke();last=p;if(!inked){inked=true;$('ph').style.display='none';}onInk();});
+    ['pointerup','pointercancel','pointerleave'].forEach((ev)=>cv.addEventListener(ev,()=>{drawing=false;}));
+    $('clr').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);inked=false;$('ph').style.display='';onInk();};
+    return{inked:()=>inked,png:()=>{const t=document.createElement('canvas'),w=cv.width,hh=cv.height,d=ctx.getImageData(0,0,w,hh).data;let x0=w,y0=hh,x1=0,y1=0;
+      for(let y=0;y<hh;y+=2)for(let x=0;x<w;x+=2)if(d[(y*w+x)*4+3]>0){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}
+      x0=Math.max(0,x0-8);y0=Math.max(0,y0-8);x1=Math.min(w,x1+8);y1=Math.min(hh,y1+8);t.width=Math.max(10,x1-x0);t.height=Math.max(10,y1-y0);t.getContext('2d').drawImage(cv,x0,y0,t.width,t.height,0,0,t.width,t.height);return t.toDataURL('image/png');}};
+  }
+
+  // ================= DRIVER DETAILS + SITE INDUCTION =================
+  function induct(token){
+    $('hs').textContent='Site induction';
+    let P=null;
+    const load=()=>rpc('park_person_get',{t:token}).then((p)=>{if(!p){fail('This induction link is not valid any more');return;}P=p;route();}).catch((e)=>fail('Could not open the induction: '+e.message));
+    load();
+    const steps=(n)=>`<div class="steps">${['Your details','Site rules','Induction questions'].map((t,i)=>`<div class="${i+1===n?'on':i+1<n?'dn':''}"><b>${i+1}</b> ${t}</div>`).join('')}</div>`;
+    const top=(n)=>`<div class="card"><h1>Welcome to ${esc(P.site_name||'Compton Tankers')}</h1><div class="muted">Parking for ${esc(P.company||'')}. This takes about 5 minutes.</div>${steps(n)}</div>`;
+    function route(){ if(P.induction_passed_at) return passed(); if(!P.details_at) return details(); rules(); }
+    function passed(){app.innerHTML=`<div class="card c"><div class="ok">✅</div><h1>Induction complete</h1><p class="muted">Thank you${P.name?', '+esc(P.name.split(' ')[0]):''}. You passed the ${esc(P.site_name||'')} site induction on ${new Date(P.induction_passed_at).toLocaleDateString('en-GB')}. Compton Tankers has your details. Drive safely and follow the site rules.</p><div class="row" style="justify-content:center"><button id="ed">Update my details</button></div></div>`;
+      $('ed').onclick=()=>details(true);}
+
+    function details(again){
+      const em=(P.emergency&&P.emergency.length?P.emergency:[{}]), pv=(P.personal_vehicles&&P.personal_vehicles.length?P.personal_vehicles:[{}]), wv=(P.work_vehicles&&P.work_vehicles.length?P.work_vehicles:[{}]);
+      app.innerHTML=top(1)+`<div class="card"><h2>Your details</h2><div class="muted">So we can contact you, or someone for you, if we need to.</div>
+        <div class="grid"><div><label for="nm">Full name</label><input type="text" id="nm" autocomplete="name" value="${esc(P.name||'')}"></div><div><label for="ph">Mobile number</label><input type="tel" id="ph" autocomplete="tel" value="${esc(P.phone||'')}"></div></div>
+        <label for="em">Email (optional)</label><input type="email" id="em" autocomplete="email" value="${esc(P.email||'')}">
+        <h2 style="margin-top:18px">Emergency contacts</h2><div class="muted">At least one person we can call in an emergency.</div><div id="ec"></div><button class="sm" id="ec_add" style="margin-top:8px">+ Add another contact</button>
+        <h2 style="margin-top:18px">Work vehicles you will park here</h2><div class="muted">The registration of each lorry, trailer or van you park in the yard.</div><div id="wv"></div><button class="sm" id="wv_add" style="margin-top:8px">+ Add another vehicle</button>
+        <h2 style="margin-top:18px">Your own cars</h2><div class="muted">Any personal car you leave in the yard while you are out in the work vehicle. Leave blank if none.</div><div id="pv"></div><button class="sm" id="pv_add" style="margin-top:8px">+ Add another car</button>
+        <div class="row" style="margin-top:18px"><button class="go" id="go">${again?'Save my details':'Save and continue'}</button></div><div class="err" id="er"></div></div>`;
+      const lists={ec:em.map((x)=>Object.assign({},x)),wv:wv.map((x)=>Object.assign({},x)),pv:pv.map((x)=>Object.assign({},x))};
+      const F={ec:[['name','Name','text'],['relation','Relationship','text'],['phone','Phone','tel']],wv:[['reg','Registration','text'],['type','Type (e.g. tanker, artic)','text'],['make','Make','text']],pv:[['reg','Registration','text'],['make','Make and model','text'],['colour','Colour','text']]};
+      const draw=(k)=>{$(k).innerHTML=lists[k].map((r,i)=>`<div class="g3">${F[k].map(([f,l,t])=>`<div><label>${l}</label><input type="${t}" data-k="${k}" data-i="${i}" data-f="${f}" value="${esc(r[f]||'')}" ${f==='reg'?'style="text-transform:uppercase"':''}></div>`).join('')}<div>${lists[k].length>1?`<button class="sm" data-rm="${k}" data-i="${i}">Remove</button>`:''}</div></div>`).join('');
+        $(k).querySelectorAll('input').forEach((inp)=>inp.oninput=()=>{lists[inp.dataset.k][+inp.dataset.i][inp.dataset.f]=inp.value;});
+        $(k).querySelectorAll('[data-rm]').forEach((b)=>b.onclick=()=>{lists[k].splice(+b.dataset.i,1);draw(k);});};
+      ['ec','wv','pv'].forEach((k)=>{draw(k);$(k+'_add').onclick=()=>{lists[k].push({});draw(k);};});
+      $('go').onclick=async()=>{const er=$('er');er.textContent='';
+        const clean=(k,need)=>lists[k].map((r)=>{const o={};F[k].forEach(([f])=>{const v=String(r[f]||'').trim();if(v)o[f]=f==='reg'?v.toUpperCase().replace(/\s+/g,' '):v;});return o;}).filter((o)=>o[need]);
+        const d={name:$('nm').value.trim(),phone:$('ph').value.trim(),email:$('em').value.trim(),emergency:clean('ec','phone'),work_vehicles:clean('wv','reg'),personal_vehicles:clean('pv','reg')};
+        if(d.name.length<2){er.textContent='Please enter your full name.';return;} if(d.phone.length<6){er.textContent='Please enter your mobile number.';return;}
+        if(!d.emergency.length||d.emergency.some((x)=>!x.name)){er.textContent='Please give at least one emergency contact with a name and phone number.';return;}
+        if(!d.work_vehicles.length){er.textContent='Please enter the registration of the work vehicle you will park here.';return;}
+        $('go').disabled=true;$('go').textContent='Saving…';
+        try{const r=await rpc('park_person_save',{t:token,d});if(!r||!r.ok)throw new Error((r&&r.error)||'Could not save');Object.assign(P,d,{details_at:new Date().toISOString()});window.scrollTo(0,0);P.induction_passed_at?passed():rules();}
+        catch(e){er.textContent=e.message;$('go').disabled=false;$('go').textContent='Save and continue';}};
+    }
+
+    function rules(){
+      const R=(P.rules||[]).filter(Boolean);
+      app.innerHTML=top(2)+`<div class="card"><h2>Site rules – please read carefully</h2>${P.intro?`<p>${esc(P.intro).replace(/\n/g,'<br>')}</p>`:''}<ul class="rules">${R.map((r)=>`<li>${esc(r)}</li>`).join('')}</ul>
+        <div class="muted">The questions on the next page are about these rules. You can come back to this page.</div><div class="row" style="margin-top:14px"><button id="bk">Back</button><button class="go" id="go">I have read the rules – start the questions</button></div></div>`;
+      $('bk').onclick=()=>details(); $('go').onclick=()=>{window.scrollTo(0,0);quiz();};
+    }
+    function quiz(prev){
+      const Q=P.questions||[]; if(!Q.length){app.innerHTML=top(3)+'<div class="card"><h2>Nearly there</h2><p class="muted">The induction questions are not ready yet. Compton Tankers will be in touch.</p></div>';return;}
+      const ans=prev?prev.ans:Q.map(()=>null), wrong=prev?prev.wrong:[];
+      app.innerHTML=top(3)+`<div class="card"><h2>Induction questions</h2><div class="muted">Answer every question. You need ${P.pass_mark||100}% to pass – you can try again if you don't.</div>
+        ${prev?`<div class="err" style="font-size:15px">You scored ${prev.score}%. Have another look at the questions marked in orange – <a href="#" id="rr">read the site rules again</a>.</div>`:''}
+        ${Q.map((q,i)=>`<div class="q ${wrong.includes(i)?'bad':''}"><div class="t">${i+1}. ${esc(q.q)}</div>${(q.options||[]).map((o,j)=>`<label class="o"><input type="radio" name="q${i}" value="${j}" ${ans[i]===j&&!wrong.includes(i)?'checked':''}>${esc(o)}</label>`).join('')}</div>`).join('')}
+        <div class="row" style="margin-top:16px"><button class="go" id="go">Submit answers</button></div><div class="err" id="er"></div></div>`;
+      if($('rr'))$('rr').onclick=(e)=>{e.preventDefault();rules();};
+      $('go').onclick=async()=>{const a=Q.map((q,i)=>{const r=document.querySelector(`input[name=q${i}]:checked`);return r?+r.value:null;});
+        if(a.some((x)=>x==null)){$('er').textContent='Please answer every question.';return;}
+        $('go').disabled=true;$('go').textContent='Checking…';
+        try{const r=await rpc('park_induction_submit',{t:token,answers:a});if(!r||!r.ok)throw new Error((r&&r.error)||'Could not submit');
+          window.scrollTo(0,0); if(r.passed){P.induction_passed_at=new Date().toISOString();passed();} else quiz({ans:a,wrong:r.wrong||[],score:r.score});}
+        catch(e){$('er').textContent=e.message;$('go').disabled=false;$('go').textContent='Submit answers';}};
+    }
+  }
+})();
+</script>
+</body></html>

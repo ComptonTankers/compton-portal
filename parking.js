@@ -5,7 +5,7 @@
   const { api, all, gbp, esc } = X;
   const $ = (id) => document.getElementById(id);
   const KINDS = ['HGV', 'Small bay', 'Artic / trailer', 'Rigid', 'Van', 'Car', 'Container / storage', 'Other'];
-  const STATUS = ['Enquiry', 'Active', 'On notice', 'Waiting list', 'Ended'];
+  const STATUS = ['Draft', 'Awaiting signature', 'Active', 'On notice', 'Waiting list', 'Enquiry', 'Ended'];
   const INV = ['MCS', 'Xero', 'Not invoiced yet'];
   const today = () => new Date().toISOString().slice(0, 10);
   const addDays = (s, n) => { const d = new Date(s); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -51,7 +51,7 @@
     const ym = t.slice(0, 7), months = Array.from({ length: 12 }, (_, i) => ymAdd(ym, i - 2));
     const siteName = (id) => (SITES.find((s) => s.id === id) || {}).name || '';
 
-    el.innerHTML = X.head('Parking customers', 'Charged per space per week. Monthly figures are weekly × 52 ÷ 12, or pro rata by day for part months. <a href="#/p-parkmap">Open the parking map →</a>') +
+    el.innerHTML = X.head('Parking customers & sites', 'Click a customer to open their agreement, drivers, inductions and invoices. Charged per space per week. Monthly figures are weekly × 52 ÷ 12, or pro rata by day for part months. <a href="#/p-parkmap">Open the parking map →</a>') +
       `<div class="form" style="margin-bottom:12px"><label>Site <select id="pk_site"><option value="all">All sites</option>${SITES.map((s) => `<option value="${s.id}" ${String(s.id) === SITE ? 'selected' : ''}>${esc(s.name)}${s.status !== 'Open' ? ' (' + esc(s.status.toLowerCase()) + ')' : ''}</option>`).join('')}</select></label></div>` +
       X.tiles([
         { l: 'Occupancy', v: o.pct == null ? '–' : o.pct.toFixed(0) + '%', s: o.used + ' of ' + o.cap + ' spaces let (open sites)', c: o.pct != null && o.pct < 70 ? 'o' : '' },
@@ -64,7 +64,7 @@
       `<div class="card"><h3>Agreements</h3><div class="hint">One line per customer agreement. Rate is per space per week. Waiting-list entries don't count towards revenue.</div>
        <div style="margin:8px 0"><button class="pri2" id="pk_new">+ New agreement</button></div><div id="pk_form"></div>
        <table><thead><tr><th>Customer</th><th>Site</th><th>Type</th><th class="n">Spaces</th><th class="n">£/space/wk</th><th class="n">£/week</th><th>Start</th><th>End</th><th>Notice</th><th>Status</th><th>Invoiced in</th><th></th></tr></thead><tbody>
-       ${ags.length ? ags.sort((a, b) => STATUS.indexOf(a.status) - STATUS.indexOf(b.status) || String(a.customer).localeCompare(b.customer)).map((a) => `<tr${a.status === 'Ended' ? ' class="muted"' : ''}><td>${esc(a.customer)}${a.contact_name ? `<div class="small muted">${esc(a.contact_name)}${a.contact_phone ? ' · ' + esc(a.contact_phone) : ''}</div>` : ''}</td><td>${esc(siteName(a.site_id))}</td><td>${esc(a.kind)}</td><td class="n">${a.spaces}</td><td class="n">${gbp(a.weekly_rate)}</td><td class="n">${gbp(weekly(a))}</td><td>${fd(a.start_date)}</td><td>${fd(a.end_date)}</td><td>${a.notice_weeks != null ? a.notice_weeks + ' wk' : ''}</td><td>${esc(a.status)}</td><td>${esc(a.invoiced_in || '')}</td><td><a href="#" data-ed="${a.id}">Edit</a></td></tr>`).join('') : '<tr><td colspan="12" class="muted">No agreements yet – add the first one above.</td></tr>'}
+       ${ags.length ? ags.sort((a, b) => STATUS.indexOf(a.status) - STATUS.indexOf(b.status) || String(a.customer).localeCompare(b.customer)).map((a) => `<tr${a.status === 'Ended' ? ' class="muted"' : ''}><td><a href="#" data-ed="${a.id}"><b>${esc(a.customer)}</b></a>${a.ref ? ' <span class="small muted">' + esc(a.ref) + '</span>' : ''}${a.contact_name ? `<div class="small muted">${esc(a.contact_name)}${a.contact_phone ? ' · ' + esc(a.contact_phone) : ''}</div>` : ''}</td><td>${esc(siteName(a.site_id))}</td><td>${esc(a.kind)}</td><td class="n">${a.spaces}</td><td class="n">${gbp(a.weekly_rate)}</td><td class="n">${gbp(weekly(a))}</td><td>${fd(a.start_date)}</td><td>${fd(a.end_date)}</td><td>${a.notice_weeks != null ? a.notice_weeks + ' wk' : ''}</td><td>${esc(a.status)}${a.signed_at ? '<div class="small" style="color:#15803D">signed ' + fd(a.signed_at) + '</div>' : a.status !== 'Ended' ? '<div class="small" style="color:#B45309">not signed</div>' : ''}</td><td>${esc(a.invoiced_in || '')}</td><td><a href="#" data-ed="${a.id}">Open</a></td></tr>`).join('') : '<tr><td colspan="12" class="muted">No agreements yet – add the first one above.</td></tr>'}
        </tbody></table></div>` +
 
       `<div class="grid2"><div class="card"><h3>Sites and spaces</h3><div class="hint">Set how many spaces of each type each site has and the list rate. Planned sites don't count towards occupancy until set to Open.</div>
@@ -84,8 +84,8 @@
        </tbody></table></div></div>`;
 
     $('pk_site').onchange = (e) => { SITE = e.target.value; draw(el); };
-    $('pk_new').onclick = () => form(el, null);
-    el.querySelectorAll('[data-ed]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); form(el, AG.find((x) => x.id === +a.dataset.ed)); }));
+    $('pk_new').onclick = () => { location.hash = '#/p-parkag?new=1'; };
+    el.querySelectorAll('[data-ed]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); location.hash = '#/p-parkag?id=' + a.dataset.ed; }));
     const save = async (path, body) => { try { await api(path, { method: 'PATCH', body: JSON.stringify(body) }); await load(); draw(el); } catch (e) { alertBox(e); } };
     el.querySelectorAll('[data-sst]').forEach((s) => (s.onchange = () => save('park_sites?id=eq.' + s.dataset.sst, { status: s.value })));
     el.querySelectorAll('[data-cs]').forEach((i) => (i.onchange = () => save('park_capacity?id=eq.' + i.dataset.cs, { spaces: +i.value || 0 })));

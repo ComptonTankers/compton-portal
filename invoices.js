@@ -36,6 +36,7 @@
     const st = await status(); if (!st.connected) { alert('Connect Xero first – Invoices page.'); location.hash = '#/p-invoices'; return; }
     await accounts();
     const L = o.lines.map((l) => Object.assign({ qty: 1, account: SET.sales_account || '' }, l));
+    if (o.account_key) L.forEach((l) => { if (!l.account) l.account = SET[o.account_key] || SET.sales_account || ''; });
     const bg = modal(esc(o.title || 'New invoice'), `${o.note ? `<div class="note">${o.note}</div>` : ''}
       <div class="form" style="display:grid;grid-template-columns:2fr 2fr 1fr 1fr;gap:8px">
         <label>Customer (as in Xero)<input id="iv_cu" list="iv_cl" value="${esc(o.customer || '')}" autocomplete="off"><datalist id="iv_cl"></datalist></label>
@@ -77,7 +78,7 @@
         const net = r2(lines.reduce((t, l) => t + (+l.qty || 0) * (+l.rate || 0), 0));
         const ss = await X.session();
         const [row] = await api('invoices', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ kind: o.kind || 'other', quote_id: o.quote_id || null, stock_id: o.stock_id || null, customer: cust, customer_address: q('#iv_ad').value.trim() || null, contact_email: email || null, xero_contact_id: hit ? hit.id : null,
-          reference: q('#iv_ref').value.trim() || null, issue_date: q('#iv_dt').value, due_date: q('#iv_due').value, lines, net, vat: r2(net * 0.2), total: r2(net * 1.2), deposit_invoice_ids: o.deposit_ids || null, created_by: (ss.user && ss.user.email) || null }) });
+          reference: q('#iv_ref').value.trim() || null, issue_date: q('#iv_dt').value, due_date: q('#iv_due').value, lines, net, vat: r2(net * 0.2), total: r2(net * 1.2), deposit_invoice_ids: o.deposit_ids || null, created_by: (ss.user && ss.user.email) || null, ...(o.extra || {}) }) });
         let inv;
         try { inv = (await call('create', { id: row.id, draft: mode === 'draft', update_email: q('#iv_upd').checked })).invoice; }
         catch (e) { await api('invoices?id=eq.' + row.id, { method: 'DELETE' }).catch(() => {}); throw e; }
@@ -116,7 +117,7 @@
       note: deps.length ? `Takes off ${deps.length > 1 ? 'the deposits' : 'the deposit'} already invoiced (${deps.map((d) => esc(d.number) + ' ' + gbp(d.total) + (d.status === 'PAID' ? ' paid' : ' <b style="color:#b3261e">not paid yet</b>')).join(', ')}).` : 'No deposit invoice on this quote.',
       lines, after: async (inv, mode) => { if (mode !== 'draft' && X.quoteInvoiced) await X.quoteInvoiced(q, inv.number, inv.issue_date || today(), full); done && done(); } });
   }
-  X.invoices = { call, status, builder, deposit, final, forQuote };
+  X.invoices = { call, status, builder, deposit, final, forQuote, settings: () => SET };
 
   // ---------- page ----------
   const SCOL = { PAID: '#15803D', AUTHORISED: '#164698', DRAFT: '#B45309', SUBMITTED: '#B45309', VOIDED: '#94A3B8', DELETED: '#94A3B8' };
@@ -155,6 +156,7 @@
         <label>Vehicle / equipment sales<select data-set="sales_account"><option value="">–</option>${accOpts(SET.sales_account)}</select></label>
         <label>Deposits<select data-set="deposit_account"><option value="">same as sales</option>${accOpts(SET.deposit_account)}</select></label>
         <label>Delivery and other charges<select data-set="charges_account"><option value="">same as sales</option>${accOpts(SET.charges_account)}</select></label>
+        <label>Parking<select data-set="parking_account"><option value="">same as sales</option>${accOpts(SET.parking_account)}</select></label>
         <label>Payment due after (days)<input data-set="due_days" type="number" value="${SET.due_days ?? 7}"></label><label>Deposit due after (days)<input data-set="deposit_due_days" type="number" value="${SET.deposit_due_days ?? 7}"></label>
         <label>VAT<select data-set="tax_type">${[['OUTPUT2', '20% (VAT on income)'], ['ZERORATEDOUTPUT', 'Zero rated (e.g. export)'], ['NONE', 'No VAT']].map(([k, t]) => `<option value="${k}" ${k === (SET.tax_type || 'OUTPUT2') ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
       ${(ACC || []).length ? '' : '<div class="small" style="color:#b3261e">Could not read the account list from Xero.</div>'}<div style="margin-top:8px"><button class="mini" id="xr_off">Disconnect Xero</button> <span id="xr_msg" class="small"></span></div></div>`;
