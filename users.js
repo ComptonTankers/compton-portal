@@ -2,7 +2,8 @@
 (function () {
   const X = window.CT; if (!X || !X.routes) return;
   const { esc } = X;
-  const ROLES = { admin: 'Admin (full access, can manage users)', staff: 'Staff (all pages)', accountant: 'Accountant (all pages for now)' };
+  const ROLES = { admin: 'Admin (everything, can manage users)', staff: 'Staff', accountant: 'Accountant' };
+  const AREAS = [['hire', 'Hire'], ['sales', 'Sales'], ['parking', 'Parking']];
   async function call(body) {
     const s = await X.session(); if (!s) throw new Error('Please sign in again');
     const r = await fetch(X.base + '/functions/v1/admin-users', { method: 'POST', headers: { apikey: X.cfg.anonKey, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -17,11 +18,13 @@
   X.routes['p-users'] = async function (el) {
     el.innerHTML = X.head('Users', 'Who can sign in to this portal') + '<div class="empty">Loading…</div>';
     let data;
-    try { data = await call({ action: 'list' }); }
+    let AR = {};
+    try { data = await call({ action: 'list' }); (await X.api('staff?select=user_id,areas')).forEach((r) => (AR[r.user_id] = r.areas)); }
     catch (e) { el.innerHTML = X.head('Users', 'Who can sign in to this portal') + `<div class="card"><div class="hint">${esc(e.message)}${/Admins only/.test(e.message) ? ' – ask Paul to add or change users.' : ''}</div></div>`; return; }
     const msg = el._msg || ''; el._msg = '';
     const rows = data.users.map((u) => `<tr data-id="${u.id}"><td>${esc(u.name || '–')}</td><td>${esc(u.email)}</td>
       <td>${u.has_access ? `<select class="u-role" ${u.id === data.me ? 'disabled' : ''}>${opts(u.role)}</select>` : '<span style="color:#b3261e">No access</span> <button class="u-grant">Give access</button>'}</td>
+      <td>${!u.has_access ? '' : u.role === 'admin' ? '<span class="muted">Everything</span>' : `<span class="u-areas" style="display:flex;gap:10px;flex-wrap:wrap">${AREAS.map(([k, l]) => `<label style="white-space:nowrap;font-size:13px"><input type="checkbox" value="${k}" ${!AR[u.id] || AR[u.id].includes(k) ? 'checked' : ''} ${u.id === data.me ? 'disabled' : ''} style="width:auto"> ${l}</label>`).join('')}</span><div class="small muted">${!AR[u.id] ? 'Everything, including finance and admin' : 'Only ' + AR[u.id].map((a) => (AREAS.find((x) => x[0] === a) || [, a])[1]).join(', ')}</div>`}</td>
       <td>${u.last_sign_in_at ? d(u.last_sign_in_at) : '<span class="muted">not yet signed in</span>'}</td>
       <td style="white-space:nowrap">${u.id === data.me ? '(you)' : '<button class="u-link">Sign-in link</button> <button class="u-reset">New password</button> <button class="u-rm">Remove</button>'}</td></tr>`).join('');
     el.innerHTML = X.head('Users', 'Who can sign in to this portal') + (msg ? `<div class="card" style="border-left:4px solid #1b7f4b">${msg}</div>` : '') +
@@ -33,8 +36,8 @@
         <label>How<br><select id="u-mode" style="padding:6px"><option value="link">Create a sign-in link to copy and send</option><option value="password">Create now with a temporary password</option><option value="invite">Email them an invite link (email not set up yet)</option></select></label>
         <button id="u-add" class="btn">Add user</button></div>
       <div class="hint" style="margin-top:6px">A sign-in link is shown once for you to copy into an email, Teams or WhatsApp. They open it and choose their own password. Each link works once and expires (about an hour), so send it straight away – if it runs out, press “Sign-in link” next to their name for a fresh one. Invite emails won’t arrive until the portal’s email sending is set up.</div></div>
-      <div class="card"><table class="pv-tbl"><thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Last sign-in</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="hint" style="margin-top:6px">Roles are recorded now. Restricting the accountant to selected pages is not switched on yet – everyone with access sees every page.</div></div>`;
+      <div class="card"><table class="pv-tbl"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Areas they can use</th><th>Last sign-in</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="hint" style="margin-top:6px"><b>Areas:</b> tick Hire, Sales and/or Parking. Someone with all three ticked sees everything, including Overview, Finance, Reporting and Admin. Untick any to limit them: they then only see the menus and pages for the areas left ticked. Admins always see everything.</div></div>`;
     const refresh = (m) => { el._msg = m || ''; X.routes['p-users'](el); };
     const guard = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { alert(e.message); btn.disabled = false; } };
     el.querySelector('#u-add').onclick = (ev) => guard(ev.target, async () => {
@@ -44,6 +47,11 @@
     el.querySelectorAll('tr[data-id]').forEach((tr) => {
       const id = tr.dataset.id, q = (s) => tr.querySelector(s);
       if (q('.u-role')) q('.u-role').onchange = (ev) => guard(ev.target, async () => { await call({ action: 'setRole', id, role: ev.target.value }); refresh('Access updated.'); });
+      tr.querySelectorAll('.u-areas input').forEach((cb) => (cb.onchange = () => guard(cb, async () => {
+        const areas = [...tr.querySelectorAll('.u-areas input:checked')].map((x) => x.value);
+        if (!areas.length) { alert('Leave at least one area ticked – to stop someone signing in, press Remove.'); cb.checked = true; cb.disabled = false; return; }
+        const r = await X.api('rpc/set_staff_areas', { method: 'POST', body: JSON.stringify({ p_user: id, p_areas: areas }) }); if (r && r.ok === false) throw new Error(r.error);
+        refresh('Areas updated. They see the change next time they open or refresh the portal.'); })));
       if (q('.u-grant')) q('.u-grant').onclick = (ev) => guard(ev.target, async () => { await call({ action: 'grant', id, role: 'staff' }); refresh('Access granted.'); });
       if (q('.u-link')) q('.u-link').onclick = (ev) => guard(ev.target, async () => { const r = await call({ action: 'link', id, redirectTo: location.origin + location.pathname }); refresh(linkMsg(r.email, r.link)); });
       if (q('.u-reset')) q('.u-reset').onclick = (ev) => { if (!confirm('Set a new temporary password for this user?')) return; guard(ev.target, async () => { const r = await call({ action: 'resetPassword', id }); refresh(`New temporary password (shown once): <code style="font-size:15px;user-select:all">${esc(r.password)}</code>`); }); };

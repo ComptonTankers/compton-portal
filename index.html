@@ -434,14 +434,24 @@ function pageInspections(el){ embed(el,'inspect/#refs'); }
 window.CT={enhance,calcHPVC,mon,fmtD,NOW,api,all,gbp,esc,T,C,head,tiles,loadFinance,session,base,cfg,routes:null};
 const routes={fleet:el=>embed(el,'dashboard/'),analyser:pageAnalyser,hp:pageHP,hpvc:pageHPVC,inspections:pageInspections};
 window.CT.routes=routes;
+/* ---------- areas: some people only use Hire, Sales or Parking (Admin › Users) ---------- */
+const AREA_HOME={hire:'p-availability',sales:'p-salesov',parking:'p-parkov'};
+function areasFor(r,q){if(/^p-park|^p-yard$/.test(r))return['parking'];if(['p-salesov','p-sales','p-stock','inspections'].includes(r))return['sales'];if(r==='p-invoices')return['sales','parking'];
+ if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets'].includes(r))return['hire'];return null}
+function allowed(r,q){const me=window.CT.me;if(!me||!me.areas||!me.areas.length||me.role==='admin')return true;const a=areasFor(r,q);return !!a&&a.some(x=>me.areas.includes(x))}
+function applyAreas(){const me=window.CT.me,lim=me&&me.areas&&me.areas.length&&me.role!=='admin';
+ document.querySelectorAll('aside .ng').forEach(g=>{g.style.display=!lim||me.areas.includes(g.dataset.g)?'':'none'});
+ document.querySelectorAll('aside a[data-r]').forEach(a=>{const h=a.getAttribute('href')||'',p=h.replace(/^#\/?/,'').split('?');a.style.display=!lim||allowed(p[0],p[1]||'')?'':'none'})}
 async function route(){
- const r=(location.hash.replace(/^#\/?/,'')||'home').split('?')[0];const fn=routes[r]||routes.home;
+ const r=(location.hash.replace(/^#\/?/,'')||'home').split('?')[0];
+ if(!allowed(r,location.hash.split('?')[1]||'')){const me=window.CT.me;location.replace('#/'+(AREA_HOME[me.areas[0]]||'p-parkov'));return}
+ const fn=routes[r]||routes.home;
  document.querySelectorAll('aside a').forEach(a=>{const h=a.getAttribute('href')||'',qq=h.split('?')[1];a.classList.toggle('on',a.dataset.r===(routes[r]?r:'home')&&(!qq||location.hash.indexOf(qq)>=0))});
  $('side').classList.remove('open');
  try{await fn($('main'))}catch(e){if(e.auth){store.clear();gate('Session expired – please sign in again.')}else $('main').innerHTML='<div class="empty">Something went wrong: '+esc(e.message)+'</div>'}}
 function gate(msg){$('app').style.display='none';$('gate').style.display='flex';$('err').textContent=msg||''}
 async function start(){const s=await session();if(!s){gate();return}
- try{const st=await api('staff?select=user_id&limit=1');if(!st.length){store.clear();gate('This login is not set up as staff. Ask Paul to add you.');return}}catch(e){gate();return}
+ try{const st=await api('staff?select=user_id,role,areas,name&user_id=eq.'+encodeURIComponent((s.user&&s.user.id)||JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub));if(!st.length){store.clear();gate('This login is not set up as staff. Ask Paul to add you.');return}window.CT.me=st[0];applyAreas()}catch(e){gate();return}
  $('gate').style.display='none';$('app').style.display='block';route()}
 $('go').onclick=async()=>{$('err').textContent='';try{await authCall('password',{email:$('em').value.trim(),password:$('pw').value});$('pw').value='';start()}catch(e){$('err').textContent=e.message}};
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
@@ -495,7 +505,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="forecast.js?v=1"></script>
 <script src="monthend.js?v=1"></script>
 <script src="boardpack.js?v=3"></script>
-<script src="ma.js?v=15"></script><script src="assets.js?v=7"></script><script src="hpextra.js?v=3"></script><script src="preview.js?v=8"></script><script src="preview2.js?v=18"></script><script src="preview3.js?v=6"></script><script src="pages.js?v=11"></script><script src="users.js?v=2"></script><script>(function(){ // collapsible menu: remember open groups, open the current page's group, quick find
+<script src="ma.js?v=15"></script><script src="assets.js?v=7"></script><script src="hpextra.js?v=3"></script><script src="preview.js?v=8"></script><script src="preview2.js?v=18"></script><script src="preview3.js?v=6"></script><script src="pages.js?v=11"></script><script src="users.js?v=12"></script><script>(function(){ // collapsible menu: remember open groups, open the current page's group, quick find
 var KEY='ct.nav.open',side=document.getElementById('side'),open;try{open=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){open=null}if(!Array.isArray(open))open=['hire','sales'];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(open))}catch(e){}}
 function paint(){side.querySelectorAll('.ng').forEach(function(g){g.classList.toggle('open',open.indexOf(g.dataset.g)>=0)})}
