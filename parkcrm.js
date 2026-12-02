@@ -90,6 +90,7 @@
   X.routes['p-parkov'] = async function (el) {
     style(); el.innerHTML = X.head('Parking overview', '') + '<div class="empty">Loading…</div>';
     try { await load(); } catch (e) { return fail(el, 'Parking overview', e); }
+    let yd = []; try { if (X.yard) { await X.yard.load(); yd = X.yard.due(); } } catch (e) {}
     const t = today(), ym = t.slice(0, 7), PV = X.pv, open = D.SITES.filter((s) => s.status === 'Open').map((s) => s.id);
     const act = D.AG.filter((a) => live(a, t)), wk = act.reduce((x, a) => x + weekly(a), 0), occ = X.parking.occupancy(null, t);
     const cap = D.CAP.filter((c) => open.includes(c.site_id)), byKind = {};
@@ -130,6 +131,7 @@
           ${act1('#/p-parking', 'Still invoiced in MCS (switch to Xero on the agreement)', mcs.length, mcs.length ? 'b' : 'g')}
           ${act1('#/p-parkpipe', 'Pipeline follow-ups due', follow.length, follow.length ? 'o' : 'g')}
           ${act1('#/p-parking', 'Ending or on notice in 60 days', ending.length, ending.length ? 'r' : 'g')}
+          ${act1('#/p-yard', 'Yard maintenance overdue or due soon', yd.length, yd.some((t) => X.yard.state(t) === 'over') ? 'r' : yd.length ? 'o' : 'g')}
           ${inductionReady() ? '' : act1('#/p-parkset', '<b>Set up the induction questions and answers before sending links</b>', '!', 'r')}</div></div>
         <div class="card"><h3>Availability by space type</h3><div class="hint">Open sites. Blue = let, orange = free.</div><div id="po1"></div>
           <table style="margin-top:6px"><thead><tr><th>Type</th><th class="n">Spaces</th><th class="n">Let</th><th class="n">Free</th><th class="n">List £/wk</th></tr></thead><tbody>${Object.entries(byKind).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.cap}</td><td class="n">${v.let}</td><td class="n"><b>${Math.max(0, v.cap - v.let)}</b>${v.let > v.cap ? ' <span class="small" style="color:#b3261e">over by ' + (v.let - v.cap) + '</span>' : ''}</td><td class="n">${v.list ? gbp(v.list) : '–'}</td></tr>`).join('')}</tbody></table></div></div>
