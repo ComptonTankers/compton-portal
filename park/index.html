@@ -30,9 +30,9 @@
   footer{color:var(--grey);font-size:11px;text-align:center;padding:16px}
 </style></head>
 <body>
-<header><span class="lg"><img src="../assets/compton-logo.png" alt="Compton Tankers"><img src="../assets/tanker-rent-logo.png" alt="Tanker Rent UK"></span><span id="hs">Secure link</span></header>
+<header><span class="lg"><img src="../assets/compton-logo.png" alt="Compton Tankers"></span><span id="hs">Secure link</span></header>
 <main id="app"><div class="card c muted">Loading…</div></main>
-<footer>Tanker Rent UK Ltd, trading as Compton Tankers · Registered in England No. 04432719 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
+<footer>Compton Tankers · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
 <script src="../park-doc.js?v=4"></script>
 <script>
 (function(){
@@ -110,7 +110,7 @@
         <h2 style="margin-top:18px">Emergency contacts</h2><div class="muted">At least one person we can call in an emergency.</div><div id="ec"></div><button class="sm" id="ec_add" style="margin-top:8px">+ Add another contact</button>
         <h2 style="margin-top:18px">Work vehicles you will park here</h2><div class="muted">The registration of each lorry, trailer or van you park in the yard.</div><div id="wv"></div><button class="sm" id="wv_add" style="margin-top:8px">+ Add another vehicle</button>
         <h2 style="margin-top:18px">Your own cars</h2><div class="muted">Any personal car you leave in the yard while you are out in the work vehicle. Leave blank if none.</div><div id="pv"></div><button class="sm" id="pv_add" style="margin-top:8px">+ Add another car</button>
-        <p class="muted" style="font-size:12px;margin-top:16px">Tanker Rent UK Ltd (trading as Compton Tankers) keeps these details to manage access to the site, for safety and to contact you or your emergency contact if needed. We don't use them for marketing or share them, except with the emergency services if needed. We delete them when your company stops parking with us. Questions: info@comptontankers.com.</p>
+        <p class="muted" style="font-size:12px;margin-top:16px">Compton Tankers keeps these details to manage access to the site, for safety and to contact you or your emergency contact if needed. We don't use them for marketing or share them, except with the emergency services if needed. We delete them when your company stops parking with us. Questions: info@comptontankers.com.</p>
         <div class="row" style="margin-top:10px"><button class="go" id="go">${again?'Save my details':'Save and continue'}</button></div><div class="err" id="er"></div></div>`;
       const lists={ec:em.map((x)=>Object.assign({},x)),wv:wv.map((x)=>Object.assign({},x)),pv:pv.map((x)=>Object.assign({},x))};
       const F={ec:[['name','Name','text'],['relation','Relationship','text'],['phone','Phone','tel']],wv:[['reg','Registration','text'],['type','Type (e.g. tanker, artic)','text'],['make','Make','text']],pv:[['reg','Registration','text'],['make','Make and model','text'],['colour','Colour','text']]};
