@@ -63,7 +63,7 @@
     .tots{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}.tots div{border:1px solid var(--line);border-radius:6px;padding:6px 12px;text-align:right;white-space:nowrap}.tots span{display:block;font-size:8.5px;color:var(--grey);text-transform:uppercase;letter-spacing:.4px}.tots b{font-size:13px;color:var(--dk)}
     .tots .m{background:#0B2A66;border-color:#0B2A66}.tots .m span{color:#FDBA8C}.tots .m b{color:#fff;font-size:18px}.tots .m i{display:block;font-style:normal;font-size:8.5px;color:#CBD5E1}
     ul.tm{list-style:none}ul.tm li{font-size:10px;color:var(--dk);line-height:1.45;padding:2px 0 2px 14px;position:relative;break-inside:avoid}ul.tm li:before{content:'';position:absolute;left:2px;top:9px;width:5px;height:5px;border-radius:50%;background:var(--or)}
-    .sig{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 18px;margin-top:6px}.sig div{border-bottom:1px solid #94A3B8;height:24px;font-size:9px;color:var(--grey)}
+    .sig{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 18px;margin-top:6px}.sig div{border-bottom:1px solid #94A3B8;height:44px;font-size:9px;color:var(--grey)}
     .cols{column-count:2;column-gap:26px}.cols .grp{break-inside:avoid;margin-bottom:12px}.cols .gh{font-size:10px;font-weight:700;color:var(--or);letter-spacing:.3px;margin-bottom:2px;text-transform:uppercase}
     .ben{display:flex;gap:9px;align-items:flex-start}.ben .bt{color:var(--dk);font-weight:700;font-size:11px;line-height:1.2}.ben .bp{color:var(--grey);font-size:8.5px;line-height:1.35;margin-top:4px}
     .h1{font-size:26px;font-weight:700;color:var(--dk);letter-spacing:-.3px;line-height:1.15}.or{font-size:10.5px;font-weight:700;color:var(--or);letter-spacing:.3px}
@@ -132,7 +132,7 @@
       ? `<div style="display:flex;gap:16px;align-items:stretch"><div style="flex:0 0 41%;background:#FFF4EE;border:1px solid #FBD5C0;border-radius:6px;padding:8px 12px">
            <div style="font-size:10.5px;font-weight:700;color:var(--dk)">Accept online – it takes a minute</div><div class="body" style="font-size:9px;line-height:1.45;margin:2px 0 7px">See every photo in high resolution and sign with your finger or mouse.</div>
            <a href="${esc(LINK)}" style="display:inline-block;background:var(--or);color:#fff;font-weight:700;font-size:10.5px;padding:6px 13px;border-radius:6px;text-decoration:none">Accept &amp; sign online →</a></div>
-         <div style="flex:1"><div class="body" style="font-size:9px">Or sign and return this page by email.</div><div class="sig" style="gap:4px 14px;margin-top:2px">${SIG.map((x) => `<div style="height:22px">${x}</div>`).join('')}</div></div></div>`
+         <div style="flex:1"><div class="body" style="font-size:9px">Or sign and return this page by email.</div><div class="sig" style="gap:6px 14px;margin-top:2px">${SIG.map((x) => `<div style="height:42px">${x}</div>`).join('')}</div></div></div>`
       : `<div class="body" style="font-size:10px">Sign and return this page, or simply reply to this quote by email.</div><div class="sig">${SIG.map((x) => `<div>${x}</div>`).join('')}</div>`;
     const p2 = `<div class="sheet">${HDR}${head('Your quotation', `${esc((q.ref || '') + (q.version > 1 ? ' v' + q.version : ''))} · ${fd(q.quote_date).toUpperCase()} · VALID UNTIL ${fd(q.valid_until).toUpperCase()}`)}
       <div class="stack p2" style="top:142px;height:${FT - 156}px">
