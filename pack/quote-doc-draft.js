@@ -22,6 +22,7 @@
     .card{background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 6px rgba(22,70,152,.08);padding:11px 16px;overflow:hidden}
     .hd{display:flex;align-items:center;gap:10px;margin-bottom:4px}.hd h3{font-size:14.5px;color:var(--dk);font-weight:700}.ul{width:52px;height:4px;background:var(--or);margin:0 0 6px}
     .kv{display:flex;justify-content:space-between;gap:12px;font-size:10.5px;line-height:1.3;padding:4px 0;border-bottom:1px solid #EEF0F4;break-inside:avoid}.kv:last-child{border:0}.kv span{color:var(--grey);flex:none}.kv b{color:var(--dk);font-weight:600;text-align:right}
+    .p2 .kv{padding:3px 0}.p2 ul.tm li{font-size:9.5px;line-height:1.4;padding:1px 0 1px 14px}.p2 ul.tm li:before{top:7px}.p2 .card{padding:10px 16px}
     .body{color:var(--grey);line-height:1.65}.pic{object-fit:cover;border-radius:10px;box-shadow:0 4px 14px rgba(8,41,86,.2);display:block;width:100%}
     .stack{position:absolute;left:20px;right:20px;display:flex;flex-direction:column;gap:10px}.stack>*{flex:none}.row{display:flex;gap:12px}.row>*{flex:1;min-width:0}
     table.li{width:100%;border-collapse:collapse;font-size:10.5px}.li th{background:#0B2A66;color:#fff;font-weight:600;font-size:9.5px;padding:7px 8px;text-align:right}.li th:first-child{text-align:left;border-radius:5px 0 0 5px}.li th:last-child{border-radius:0 5px 5px 0}
@@ -87,15 +88,15 @@
       : `${hireWk ? `<div><span>Hire</span><b>${gbp(hireWk)} / wk</b></div>` : ''}${wkx ? `<div><span>Weekly extras</span><b>${gbp(wkx)} / wk</b></div>` : ''}${once ? `<div><span>One-off extras</span><b>${gbp(once)}</b></div>` : ''}${hireWk + wkx ? `<div class="m"><span>Per month, ex VAT</span><b>${gbp((hireWk + wkx) * 52 / 12)}</b><i>${gbp(hireWk + wkx)} a week × 52 ÷ 12</i></div>` : ''}`;
     const terms = String(q.terms || '').split('\n').map((x) => x.trim()).filter(Boolean);
     const addr = String(q.customer_address || '').split('\n').filter(Boolean).map(esc).join(', ');
+    const SIG = ['Name', 'Position', 'Signature', 'Date', 'Purchase order no.', SALE ? 'Collection / delivery date' : 'Required start date'];
     const accept = LINK
-      ? `<div style="display:flex;gap:18px;align-items:stretch;margin-top:2px"><div style="flex:0 0 44%;background:#FFF4EE;border:1px solid #FBD5C0;border-radius:6px;padding:10px 12px">
-           <div style="font-size:11px;font-weight:700;color:var(--dk)">Accept online – it takes a minute</div><div class="body" style="font-size:9.5px;line-height:1.5;margin:3px 0 8px">Review the quote, see every photo in high resolution, and sign with your finger or mouse.</div>
-           <a href="${esc(LINK)}" style="display:inline-block;background:var(--or);color:#fff;font-weight:700;font-size:11px;padding:7px 14px;border-radius:6px;text-decoration:none">Accept &amp; sign online →</a>
-           <div style="font-size:7.5px;color:var(--grey);margin-top:6px;word-break:break-all">${esc(LINK)}</div></div>
-         <div style="flex:1"><div class="body" style="font-size:9.5px">Or sign and return this page by email.</div><div class="sig" style="grid-template-columns:1fr 1fr">${['Name', 'Signature', 'Position', 'Date', 'Purchase order no.', SALE ? 'Collection / delivery date' : 'Required start date'].map((x) => `<div>${x}</div>`).join('')}</div></div></div>`
-      : `<div class="body" style="font-size:10px">Sign and return this page, or simply reply to this quote by email.</div><div class="sig"><div>Name</div><div>Signature</div><div>Date</div><div>Position</div><div>Purchase order no.</div><div>${SALE ? 'Collection / delivery date' : 'Required start date'}</div></div>`;
+      ? `<div style="display:flex;gap:16px;align-items:stretch"><div style="flex:0 0 41%;background:#FFF4EE;border:1px solid #FBD5C0;border-radius:6px;padding:8px 12px">
+           <div style="font-size:10.5px;font-weight:700;color:var(--dk)">Accept online – it takes a minute</div><div class="body" style="font-size:9px;line-height:1.45;margin:2px 0 7px">See every photo in high resolution and sign with your finger or mouse.</div>
+           <a href="${esc(LINK)}" style="display:inline-block;background:var(--or);color:#fff;font-weight:700;font-size:10.5px;padding:6px 13px;border-radius:6px;text-decoration:none">Accept &amp; sign online →</a></div>
+         <div style="flex:1"><div class="body" style="font-size:9px">Or sign and return this page by email.</div><div class="sig" style="gap:4px 14px;margin-top:2px">${SIG.map((x) => `<div style="height:22px">${x}</div>`).join('')}</div></div></div>`
+      : `<div class="body" style="font-size:10px">Sign and return this page, or simply reply to this quote by email.</div><div class="sig">${SIG.map((x) => `<div>${x}</div>`).join('')}</div>`;
     const p2 = `<div class="sheet">${HDR}${head('Your quotation', `${esc((q.ref || '') + (q.version > 1 ? ' v' + q.version : ''))} · ${fd(q.quote_date).toUpperCase()} · VALID UNTIL ${fd(q.valid_until).toUpperCase()}`)}
-      <div class="stack" style="top:150px;height:${FT - 166}px">
+      <div class="stack p2" style="top:142px;height:${FT - 156}px">
         ${q.intro ? `<div class="body" style="font-size:11px">${esc(q.intro)}</div>` : ''}
         <div class="row">${card('contact', 'PREPARED FOR', kv([['Company', '<span style="font-weight:700">' + esc(q.customer || '') + '</span>'], ['Address', addr], ['Contact', esc(q.contact_name || '')], ['Email', esc(q.contact_email || '')], ['Phone', esc(q.contact_phone || '')], ['Site / delivery', esc(q.site || '')]]))}
           ${card('answers', 'YOUR CONTACT', kv([['Name', esc(m.who)], ['Phone', C.phone + (SALE ? ', option 1' : ', option 2')], ['Email', C.mail], ['Company', 'Tanker Rent UK Ltd<br>trading as Compton Tankers']]))}</div>
@@ -110,13 +111,13 @@
     const pick = (re) => { const r = rowsOk.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
     if (SALE && (U.long || rowsOk.length)) {
       const groups = []; rowsOk.forEach(([g, l, v]) => { let G = groups.find((x) => x.g.toLowerCase() === String(g).toLowerCase()); if (!G) { G = { g, rows: [] }; groups.push(G); } G.rows.push([l, /^\d{4,}$/.test(String(v)) && /mileage|km|hours/i.test(l) ? (+v).toLocaleString('en-GB') : v]); });
-      const pages = []; let cur = [], n = 0, cap = 62; groups.forEach((G) => { const sz = G.rows.length + 2; if (n + sz > cap && cur.length) { pages.push(cur); cur = []; n = 0; cap = 84; } cur.push(G); n += sz; }); if (cur.length) pages.push(cur);
-      const spec = (pg) => `<div class="cols" style="column-fill:auto;height:100%">${pg.map((G) => `<div class="grp"><div class="gh">${esc(G.g)}</div>${G.rows.map(([l, v]) => `<div class="kv"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`).join('')}</div>`;
+      const pages = []; let cur = [], n = 0, cap = 52; groups.forEach((G) => { const sz = G.rows.length + 2; if (n + sz > cap && cur.length) { pages.push(cur); cur = []; n = 0; cap = 80; } cur.push(G); n += sz; }); if (cur.length) pages.push(cur);
+      const spec = (pg) => `<div class="cols">${pg.map((G) => `<div class="grp"><div class="gh">${esc(G.g)}</div>${G.rows.map(([l, v]) => `<div class="kv"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`).join('')}</div>`;
       const sub = ins ? 'INSPECTED ' + esc(ins.date).toUpperCase() + (ins.status === 'reviewed' ? ' · CHECKED BY COMPTON TANKERS' : '') : 'THE UNIT ON THIS QUOTATION';
       p3 = `<div class="sheet">${HDR}${head(esc(title), sub)}
         <div class="stack" style="top:156px;height:${FT - 172}px">
           ${card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(U.long || 'Full specification below.')}</div>`)}
-          ${pages.length ? card('condition', 'SPECIFICATION &amp; INSPECTION', spec(pages[0]), 'flex:1 1 auto!important') : ''}
+          ${pages.length ? card('condition', 'SPECIFICATION &amp; INSPECTION', spec(pages[0])) : ''}
         </div>${FOOT}</div>` +
         pages.slice(1).map((pg) => `<div class="sheet">${HDR}${head('Specification continued', esc(title).toUpperCase())}<div class="stack" style="top:156px;height:${FT - 172}px">${card('condition', 'SPECIFICATION &amp; INSPECTION', spec(pg), 'flex:1 1 auto!important')}</div>${FOOT}</div>`).join('');
     }
