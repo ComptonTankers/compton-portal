@@ -415,6 +415,8 @@
     if (!SALE && X.fleetReg) { const FR = X.fleetReg, l0 = lines[0] || {}, u = (l0.units || []).map((x) => FR.units().find((y) => FR.norm(y.unit) === FR.norm(x))).find(Boolean), c = l0.cat_id ? FR.cat(l0.cat_id) : u ? FR.cat(u.category_id) : null;
       const ph = (u && u.photo_url) || (c && c.photo_url); if (ph) unit = { photo: ph }; }
     if (insp && insp.photos.length) makeGallery(q, insp.photos);
+    if (SALE && q.id && X.unitSpec) { try { const S = X.unitSpec(unit || {}, insp); if (S.has) { const snap = { title: (unit && unit.title) || '', sub: S.sub, desc: S.desc, hl: S.HL, comps: S.comps, cu: S.CU, total: S.compTotal, groups: S.groups.filter((g) => g.rows.length).map((g) => ({ t: g.t, k: g.k, rows: g.rows.map((r) => [r[1], r[2]]) })) };
+        api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ unit_spec: snap }) }).catch(() => {}); } } catch (e) { /* the PDF still opens */ } }
     const link = q.share_token && q.id ? linkFor(q) : '';
     w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, link, print: !(opt && opt.noPrint) }, base)); w.document.close();
   }

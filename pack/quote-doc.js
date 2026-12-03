@@ -45,6 +45,40 @@
     return [what ? what.charAt(0).toUpperCase() + what.slice(1) + (tank ? ' with ' + tank : '') + '.' : '', pump ? pump + ' vacuum pump.' : '', eng ? eng.charAt(0).toUpperCase() + eng.slice(1) + '.' : '', axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
       cond ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', 'Sold as seen.'].filter(Boolean).join(' ');
   };
+  /* everything the quote's "About this unit" page shows, worked out once – also saved with the quote for the online quote page */
+  W.CT.unitSpec = function (U, ins) {
+    U = U || {};
+    const NA = /^(skipped|skip|n\/a|not available|none|-|available on request|on request)$/i;
+    const tidy = (v) => { v = String(v ?? '').trim().replace(/\s+/g, ' '); return /^[A-Z][A-Z\s-]{3,}$/.test(v) ? v.charAt(0) + v.slice(1).toLowerCase() : v; };
+    const rowsAll = ins ? ins.rows.filter(([g, l]) => !/video|inspector|reg match|inspection date|registration \/ id|vehicle type|location/i.test(l) && !/^job$|walkaround/i.test(g)) : [];
+    const rowsOk = rowsAll.filter(([, , v]) => String(v ?? '').trim() && !NA.test(String(v).trim())).map(([g, l, v]) => [g, l, /^\d{4,}$/.test(String(v).trim()) && /mileage|km|hours/i.test(l) ? (+v).toLocaleString('en-GB') : tidy(v)]);
+    const pick = (re) => { const r = rowsOk.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
+    const onReq = rowsAll.filter(([g, , v]) => /certificat|date/i.test(g) && /on request/i.test(String(v))).map(([, l]) => l.replace(/ (expiry|due) date$/i, '').replace(/ date$/i, ''));
+    // compartments: "7,600 L / 7,600 L / … = 42,800 L"
+    const compRaw = pick(/compartment sizes/i), comps = compRaw ? compRaw.split('=')[0].split('/').map((x) => +String(x).replace(/[^\d.]/g, '')).filter((x) => x > 0) : [];
+    const CU = /gal|\dg\b|\dg$/i.test(compRaw) ? ' gallons' : ' L';   // sizes may be given in gallons ("3200g")
+    const compTotal = comps.reduce((t, x) => t + x, 0), capTxt = pick(/total plated capacity|^capacity/i) || (compTotal ? compTotal.toLocaleString('en-GB') + CU : '');
+    const nComp = pick(/number of compartments/i) || (comps.length ? String(comps.length) : '');
+    const axle = [pick(/axle layout/i), pick(/axle manufacturer/i)].filter(Boolean).join(' · '), susp = pick(/^suspension/i), HLPUMP = pick(/vac pump make/i).split(/\s[-–]\s|,/)[0].replace(/\.$/, '');
+    const HL = [['capacity', capTxt, 'Capacity'], ['compartments', nComp && nComp !== '1' ? nComp : '', 'Compartments'], ['material', pick(/tank material/i), 'Tank'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['pump', HLPUMP, 'Vac pump'], ['year', pick(/^year/i), 'Year'], ['condition', pick(/^condition$/i).replace(/^used\s*[–-]\s*/i, ''), 'Condition']].filter((h) => h[1]).slice(0, 5);
+    // a written description: the one saved on the stock record, otherwise drafted from the inspection
+    const autoLine = /inspected .* full report attached|sold as seen$/i.test(String(U.long || '').trim()) && String(U.long || '').length < 200;
+    const draftDesc = () => W.CT.draftUnitDesc(ins ? ins.rows : [], ins ? ins.date : '', U.type);
+    const desc = U.long && !autoLine ? U.long : draftDesc();
+    const MAP = [['VEHICLE', 'condition', /^vehicle$/i], ['TANK &amp; EQUIPMENT', 'material', /tank|equipment|pump|vacuum|jetting/i], ['RUNNING GEAR', 'running', /chassis|driveline|tyre|axle|brake|engine/i], ['CERTIFICATES', 'certs', /certificat|dates/i], ['WEIGHTS &amp; DIMENSIONS', 'dimensions', /weight|dimension/i], ['PAPERWORK &amp; KEYS', 'answers', /paperwork|keys|history/i]];
+    const RG = /axle|suspension|brake|tyre|landing leg|gearbox|engine|mileage/i, whereG = (g, l) => (RG.test(l) ? 2 : MAP.findIndex(([, , re]) => re.test(g)));
+    const ALWAYS = (g, l) => /certificat|dates/i.test(g) || /api coupler|vapour recovery|control box|tank insulation/i.test(l);   // listed even when blank, so the page keeps its shape
+    const shown = rowsAll.filter(([g, l, v]) => !/compartment sizes/i.test(l) && (rowsOk.some((r) => r[0] === g && r[1] === l) || ALWAYS(g, l)))
+      .map(([g, l, v]) => { const ok = rowsOk.find((r) => r[0] === g && r[1] === l); return [g, /certificat|dates/i.test(g) ? l.replace(/ (expiry|due) date$/i, '').replace(/ date$/i, '') : l, ok ? ok[2] : 'Available on request']; });
+    const groups = MAP.map(([t, k], i) => ({ t, k, rows: shown.filter(([g, l]) => whereG(g, l) === i).sort((a, b) => (a[2] === 'Available on request') - (b[2] === 'Available on request')) }));
+    shown.forEach((r) => { if (whereG(r[0], r[1]) < 0) groups[0].rows.push(r); });
+    const TPL = SPEC[U.vtype];
+    if (TPL) {   // the set template for this kind of unit replaces the inspection's own grouping
+      const find = (alts) => { for (const a of alts.split('|')) { const r = rowsOk.find(([, l]) => l.toLowerCase() === a.toLowerCase()); if (r) return r[2]; } return ''; };
+      groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.map((x) => { const [alts, shownAs] = x.split('='); const v = find(alts); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
+    }
+    return { pick, desc, HL, comps, CU, compTotal, groups, has: !!(U.long || rowsOk.length), sub: ins ? 'Inspected ' + ins.date + (ins.status === 'reviewed' ? ' · checked by Compton Tankers' : '') : '' };
+  };
   const SW = 794, SH = 1123;   // A4 at 96 dpi
   const CSS = `@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}html,body{background:#fff}
     body{font-family:'Poppins',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#0B2A66}
@@ -145,36 +179,8 @@
 
     // ---- sales: page 3 – the unit: description, highlights, compartment diagram and grouped specification ----
     let p3 = '', pph = '', p5 = '';
-    const NA = /^(skipped|skip|n\/a|not available|none|-|available on request|on request)$/i;
-    const tidy = (v) => { v = String(v ?? '').trim().replace(/\s+/g, ' '); return /^[A-Z][A-Z\s-]{3,}$/.test(v) ? v.charAt(0) + v.slice(1).toLowerCase() : v; };
-    const rowsAll = ins ? ins.rows.filter(([g, l]) => !/video|inspector|reg match|inspection date|registration \/ id|vehicle type|location/i.test(l) && !/^job$|walkaround/i.test(g)) : [];
-    const rowsOk = rowsAll.filter(([, , v]) => String(v ?? '').trim() && !NA.test(String(v).trim())).map(([g, l, v]) => [g, l, /^\d{4,}$/.test(String(v).trim()) && /mileage|km|hours/i.test(l) ? (+v).toLocaleString('en-GB') : tidy(v)]);
-    const pick = (re) => { const r = rowsOk.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
-    const onReq = rowsAll.filter(([g, , v]) => /certificat|date/i.test(g) && /on request/i.test(String(v))).map(([, l]) => l.replace(/ (expiry|due) date$/i, '').replace(/ date$/i, ''));
-    // compartments: "7,600 L / 7,600 L / … = 42,800 L"
-    const compRaw = pick(/compartment sizes/i), comps = compRaw ? compRaw.split('=')[0].split('/').map((x) => +String(x).replace(/[^\d.]/g, '')).filter((x) => x > 0) : [];
-    const CU = /gal|\dg\b|\dg$/i.test(compRaw) ? ' gallons' : ' L';   // sizes may be given in gallons ("3200g")
-    const compTotal = comps.reduce((t, x) => t + x, 0), capTxt = pick(/total plated capacity|^capacity/i) || (compTotal ? compTotal.toLocaleString('en-GB') + CU : '');
-    const nComp = pick(/number of compartments/i) || (comps.length ? String(comps.length) : '');
-    const axle = [pick(/axle layout/i), pick(/axle manufacturer/i)].filter(Boolean).join(' · '), susp = pick(/^suspension/i), HLPUMP = pick(/vac pump make/i).split(/\s[-–]\s|,/)[0].replace(/\.$/, '');
-    const HL = [['capacity', capTxt, 'Capacity'], ['compartments', nComp && nComp !== '1' ? nComp : '', 'Compartments'], ['material', pick(/tank material/i), 'Tank'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['pump', HLPUMP, 'Vac pump'], ['year', pick(/^year/i), 'Year'], ['condition', pick(/^condition$/i).replace(/^used\s*[–-]\s*/i, ''), 'Condition']].filter((h) => h[1]).slice(0, 5);
-    // a written description: the one saved on the stock record, otherwise drafted from the inspection
-    const autoLine = /inspected .* full report attached|sold as seen$/i.test(String(U.long || '').trim()) && String(U.long || '').length < 200;
-    const draftDesc = () => W.CT.draftUnitDesc(ins ? ins.rows : [], ins ? ins.date : '', U.type);
-    const desc = U.long && !autoLine ? U.long : draftDesc();
-    if (SALE && (U.long || rowsOk.length)) {
-      const MAP = [['VEHICLE', 'condition', /^vehicle$/i], ['TANK &amp; EQUIPMENT', 'material', /tank|equipment|pump|vacuum|jetting/i], ['RUNNING GEAR', 'running', /chassis|driveline|tyre|axle|brake|engine/i], ['CERTIFICATES', 'certs', /certificat|dates/i], ['WEIGHTS &amp; DIMENSIONS', 'dimensions', /weight|dimension/i], ['PAPERWORK &amp; KEYS', 'answers', /paperwork|keys|history/i]];
-      const RG = /axle|suspension|brake|tyre|landing leg|gearbox|engine|mileage/i, whereG = (g, l) => (RG.test(l) ? 2 : MAP.findIndex(([, , re]) => re.test(g)));
-      const ALWAYS = (g, l) => /certificat|dates/i.test(g) || /api coupler|vapour recovery|control box|tank insulation/i.test(l);   // listed even when blank, so the page keeps its shape
-      const shown = rowsAll.filter(([g, l, v]) => !/compartment sizes/i.test(l) && (rowsOk.some((r) => r[0] === g && r[1] === l) || ALWAYS(g, l)))
-        .map(([g, l, v]) => { const ok = rowsOk.find((r) => r[0] === g && r[1] === l); return [g, /certificat|dates/i.test(g) ? l.replace(/ (expiry|due) date$/i, '').replace(/ date$/i, '') : l, ok ? ok[2] : 'Available on request']; });
-      const groups = MAP.map(([t, k], i) => ({ t, k, rows: shown.filter(([g, l]) => whereG(g, l) === i).sort((a, b) => (a[2] === 'Available on request') - (b[2] === 'Available on request')) }));
-      shown.forEach((r) => { if (whereG(r[0], r[1]) < 0) groups[0].rows.push(r); });
-      const TPL = SPEC[U.vtype];
-      if (TPL) {   // the set template for this kind of unit replaces the inspection's own grouping
-        const find = (alts) => { for (const a of alts.split('|')) { const r = rowsOk.find(([, l]) => l.toLowerCase() === a.toLowerCase()); if (r) return r[2]; } return ''; };
-        groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.map((x) => { const [alts, shownAs] = x.split('='); const v = find(alts); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
-      }
+    const S = W.CT.unitSpec(U, ins), pick = S.pick, { HL, comps, CU, compTotal, desc, groups } = S;
+    if (SALE && S.has) {
       const cards = groups.filter((g) => g.rows.length || g.note).map((g) => `<div class="card sc">${`<div class="hd">${ico(g.k, 26)}<h3 style="font-size:13px">${g.t}</h3></div><div class="ul"></div>`}${g.rows.map(([, l, v]) => `<div class="kv"><span>${esc(l)}</span><b${v === 'Available on request' ? ' style="color:var(--grey);font-weight:500;font-style:italic"' : ''}>${esc(v)}</b></div>`).join('')}${g.note ? `<div class="body" style="font-size:9.5px;margin-top:${g.rows.length ? 6 : 0}px">${esc(g.note)}</div>` : ''}</div>`).join('');
       const compBar = comps.length > 1 ? `<div class="card" style="padding:10px 16px"><div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:11px;font-weight:700;color:var(--dk)">COMPARTMENTS <span style="color:var(--grey);font-weight:500">front to rear</span></div><div style="font-size:11px;font-weight:700;color:var(--or)">${compTotal.toLocaleString('en-GB')}${CU} total</div></div>
           <div style="display:flex;gap:4px;margin-top:8px;height:46px;align-items:stretch">${comps.map((c, i) => `<div style="flex:${c} 1 0;background:${i % 2 ? '#164698' : '#0B2A66'};border-radius:${i === 0 ? '14px 4px 4px 14px' : i === comps.length - 1 ? '4px 14px 14px 4px' : '4px'};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15"><span style="font-size:8px;color:#FDBA8C;font-weight:600">C${i + 1}</span><b style="font-size:11px">${c.toLocaleString('en-GB')}${CU === ' L' ? ' L' : ' gal'}</b></div>`).join('')}</div></div>` : '';

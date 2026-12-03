@@ -14,7 +14,7 @@
   td{padding:9px 8px;border-bottom:1px solid #EEF0F4;text-align:right;vertical-align:top;white-space:nowrap}td:first-child{text-align:left;white-space:normal}td .d{color:var(--grey);font-size:12px;margin-top:2px}tr.sub td{color:var(--orange);font-weight:700;font-size:12px;border:0;padding-top:14px}
   .tots{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}.tots div{border:1px solid var(--line);border-radius:8px;padding:6px 12px;text-align:right}.tots span{display:block;font-size:11px;color:var(--grey);text-transform:uppercase}.tots b{font-size:16px}.tots .m{background:var(--navy);color:#fff;border-color:var(--navy)}.tots .m span{color:#FDBA8C}
   ul.tm{margin:0;padding-left:18px;columns:2;column-gap:28px;font-size:13.5px;line-height:1.55}@media(max-width:700px){ul.tm{columns:1}}
-  .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.gal a{display:block;text-decoration:none;color:var(--grey);font-size:12px}.gal img{width:100%;height:160px;object-fit:cover;border-radius:8px;display:block;background:#E8ECF2}
+  .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.gal a{display:block;text-decoration:none;color:var(--grey);font-size:12px}.gal img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;background:#E8ECF2}
   .lb{position:fixed;inset:0;background:rgba(5,15,35,.92);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:9;padding:14px}.lb img{max-width:100%;max-height:82vh;border-radius:6px}.lb .bar{color:#fff;display:flex;gap:12px;align-items:center;margin-top:10px;font-size:14px;flex-wrap:wrap;justify-content:center}.lb button{background:#fff;color:var(--navy);border:0}.lb a{color:#FDBA8C}
   label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}input[type=text],input[type=date]{width:100%;padding:11px 12px;border:1px solid #CBD2DC;border-radius:8px;font:16px Poppins,Arial,sans-serif;color:var(--navy)}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:640px){.grid{grid-template-columns:1fr}}
@@ -25,10 +25,20 @@
   button.go{background:var(--orange);border-color:var(--orange);color:#fff;font-size:17px;padding:13px 26px}button:disabled{opacity:.5;cursor:not-allowed}
   .err{color:#B91C1C;font-size:14px;margin-top:10px}.ok{font-size:44px}.c{text-align:center}.nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.nav a{background:#EEF3FB;color:var(--navy);text-decoration:none;border-radius:20px;padding:6px 14px;font-size:13px;font-weight:600}
   footer{color:var(--grey);font-size:11px;text-align:center;padding:16px}
+  .ic{width:30px;height:30px;flex:none;display:inline-flex}.ic svg{width:100%;height:100%}
+  .about{font-size:15px;line-height:1.65;color:#374151;margin:0 0 14px}
+  .hl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px}.hl div.t{background:#F4F7FC;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;gap:10px;align-items:center}
+  .hl b{display:block;font-size:15px;line-height:1.2}.hl span{font-size:11px;color:var(--grey);text-transform:uppercase;letter-spacing:.3px}
+  .cb{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:14px}.cb .bar{display:flex;gap:4px;margin-top:8px;height:52px}.cb .bar div{color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:4px;font-size:13px;font-weight:700;min-width:0}.cb .bar i{font-style:normal;font-size:10px;color:#FDBA8C}
+  .specs{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:700px){.specs{grid-template-columns:1fr}}
+  .sp{border:1px solid var(--line);border-radius:10px;padding:12px 14px}.sp h3{display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 6px}.sp h3 .ic{width:24px;height:24px}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #EEF0F4;font-size:14px}.kv:last-child{border-bottom:0}.kv span{color:var(--grey)}.kv b{text-align:right}.kv b.r{color:var(--grey);font-weight:400;font-style:italic}
+  .ho{display:flex;gap:10px;align-items:flex-start;background:#F4F7FC;border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:14px;color:var(--grey)}.ho b{color:var(--navy)}
 </style></head>
 <body>
 <header><img src="../pack/brand-kit/compton-logo.png" alt="Compton Tankers"><span>Your quotation</span></header>
 <main id="app"><div class="card c muted">Loading your quotation…</div></main>
+<script src="../pack/icons.js"></script>
 <div class="lb" id="lb"><img id="lbi" alt=""><div class="bar"><button id="lbp">‹ Previous</button><span id="lbc"></span><a id="lbd" href="#" target="_blank" rel="noopener">Open full size</a><button id="lbn">Next ›</button><button id="lbx">Close ✕</button></div></div>
 <footer>Compton Tankers is a trading name of Tanker Rent UK Limited · Registered in England and Wales No. 04432719 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
 <script>
@@ -45,7 +55,16 @@
 
   function render(q){
     const SALE=q.division==='sales', SHOW=q.show_prices!==false, priced=(l)=>SHOW&&l.rate!==''&&l.rate!=null&&!isNaN(+l.rate), amt=(l)=>priced(l)?(+l.qty||0)*(+l.rate||0):0;
-    const L=q.lines||[], main=L.filter((l)=>l.type!=='charge'), ex=L.filter((l)=>l.type==='charge');
+    const isColl=(l)=>SALE&&/collect/i.test(l.desc||'')&&!(l.rate!==''&&l.rate!=null&&+l.rate>0), collLine=(q.lines||[]).find((l)=>l.type==='charge'&&isColl(l));
+    const L=(q.lines||[]).filter((l)=>l!==collLine), main=L.filter((l)=>l.type!=='charge'), ex=L.filter((l)=>l.type==='charge');
+    const HO=q.handover||(collLine?{mode:'yard',place:'Compton’s Yard',address:collLine.notes||''}:SALE?{mode:'yard',place:'Compton’s Yard',address:'Grovebury Road, Leighton Buzzard LU7 4TS'}:null);
+    const ic=(k)=>{const I=window.PACK_ICONS||{};return '<span class="ic">'+(I[k]?I[k].svg:'')+'</span>';};
+    const U=q.unit, unitHtml=!U?'':`<div class="card" id="un"><h2>About this unit</h2>${U.sub?`<div class="muted" style="margin:-6px 0 10px;color:var(--orange);font-weight:600;font-size:12px;text-transform:uppercase">${esc(U.sub)}</div>`:''}
+        ${U.desc?`<p class="about">${esc(U.desc)}</p>`:''}
+        ${(U.hl||[]).length?`<div class="hl">${U.hl.map(([k,v,l])=>`<div class="t">${ic(k)}<div><b>${esc(v)}</b><span>${esc(l)}</span></div></div>`).join('')}</div>`:''}
+        ${(U.comps||[]).length>1?`<div class="cb"><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700"><span>COMPARTMENTS <span class="muted" style="font-weight:500">front to rear</span></span><span style="color:var(--orange)">${(+U.total||0).toLocaleString('en-GB')}${esc(U.cu||' L')} total</span></div><div class="bar">${U.comps.map((c,i)=>`<div style="flex:${c} 1 0;background:${i%2?'#164698':'#0B2A66'}"><i>C${i+1}</i>${(+c).toLocaleString('en-GB')}${U.cu===' L'||!U.cu?' L':' gal'}</div>`).join('')}</div></div>`:''}
+        <div class="specs">${(U.groups||[]).map((g)=>`<div class="sp"><h3>${ic(g.k)}${g.t}</h3>${g.rows.map(([l,v])=>`<div class="kv"><span>${esc(l)}</span><b${v==='Available on request'?' class="r"':''}>${esc(v)}</b></div>`).join('')}</div>`).join('')}</div></div>`;
+    const hoHtml=!HO||!SALE?'':`<div class="ho">${ic('pin')}<div>${HO.mode==='delivery'?`<b>Delivery to your site</b><br>${esc(HO.address||'Address to be confirmed')}`:`<b>Collection from ${esc(HO.place||'Compton’s Yard')}</b><br>${esc(HO.address||'')}`}</div></div>`;
     const sale=main.filter((l)=>l.type!=='hire').reduce((s,l)=>s+amt(l),0), hireWk=main.filter((l)=>l.type==='hire').reduce((s,l)=>s+amt(l),0);
     const once=ex.filter((l)=>l.per!=='week').reduce((s,l)=>s+amt(l),0), wkx=ex.filter((l)=>l.per==='week').reduce((s,l)=>s+amt(l),0), totEx=sale+once+wkx*52/12;
     const row=(l)=>{const p=priced(l),wk=l.type==='hire'||l.per==='week',d=String(l.notes||'').split('\n')[0];return `<tr><td><b>${esc(l.desc)}</b>${d?`<div class="d">${esc(d)}</div>`:''}</td><td>${p||(+l.qty||1)>1||l.type!=='charge'?(+l.qty||1):''}</td><td>${p?gbp(l.rate)+(wk?' /wk':''):''}</td><td>${p?'<b>'+gbp(amt(l))+(wk?' /wk':'')+'</b>':''}</td></tr>`;};
@@ -55,10 +74,11 @@
     const signed=q.signed_at||q.status==='Accepted';
     app.innerHTML=`<div class="card"><span class="tag">${SALE?'Sales quotation':'Hire quotation'}</span><h1>${esc(String(title).split(' – ')[0])}</h1>
         <div class="muted">${esc(q.ref)}${q.version>1?' v'+q.version:''} · prepared for <b>${esc(q.customer)}</b> · ${fd(q.quote_date)} · valid until ${fd(q.valid_until)}</div>${headPrice}
-        <div class="nav">${G.length?'<a href="#ph">Photos ('+G.length+')</a>':''}<a href="#qt">The quotation</a><a href="#ac">${signed?'Accepted':'Accept &amp; sign'}</a></div></div>
+        <div class="nav">${U?'<a href="#un">About this unit</a>':''}${G.length?'<a href="#ph">Photos ('+G.length+')</a>':''}<a href="#qt">The quotation</a><a href="#ac">${signed?'Accepted':'Accept &amp; sign'}</a></div></div>
+      ${unitHtml}
       ${G.length?`<div class="card" id="ph"><h2>Photos</h2><div class="muted" style="margin:-6px 0 10px">Tap a photo to see it full size.</div><div class="gal">${G.map((g,i)=>`<a href="${esc(g.url)}" data-i="${i}"><img loading="lazy" src="${esc(g.url)}" alt="${esc(g.label)}"><div style="margin-top:4px">${esc(g.label)}</div></a>`).join('')}</div></div>`:''}
       <div class="card" id="qt"><h2>${SALE?'What you are buying':'What you are hiring'}</h2>${q.intro?`<p class="muted" style="margin-top:-4px">${esc(q.intro)}</p>`:''}
-        <div style="overflow-x:auto"><table><tr><th>Description</th><th>Qty</th><th>${SALE?'Price':'Rate'}</th><th>Total</th></tr>${main.map(row).join('')}${ex.length?`<tr class="sub"><td colspan="4">${ex.some(priced)?'EXTRAS':'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}`:''}</table></div>${tots?`<div class="tots">${tots}</div>`:''}
+        <div style="overflow-x:auto"><table><tr><th>Description</th><th>Qty</th><th>${SALE?'Price':'Rate'}</th><th>Total</th></tr>${main.map(row).join('')}${ex.length?`<tr class="sub"><td colspan="4">${ex.some(priced)?'EXTRAS':'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}`:''}</table></div>${tots?`<div class="tots">${tots}</div>`:''}${hoHtml}
         ${terms.length?`<h2 style="margin-top:18px">Terms</h2><ul class="tm">${terms.map((t)=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</div>
       <div class="card" id="ac"></div>`;
     // photo viewer
