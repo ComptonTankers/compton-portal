@@ -348,7 +348,7 @@
     const q = CUR; await api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(Object.assign({ status, updated_at: new Date().toISOString() }, extra)) });
     if (q.pipeline_id && dealPatch) { const d = P.find((p) => p.id === q.pipeline_id) || {};
       if (dealPatch.stage === 'Quoted' && !['Enquiry', 'Quoted'].includes(d.stage)) delete dealPatch.stage;   // don't move a deal backwards
-      if (dealPatch.stage) dealPatch.probability = PROB[dealPatch.stage];
+      if (dealPatch.stage && (q.division !== 'sales' || ['Won', 'Lost'].includes(dealPatch.stage))) dealPatch.probability = PROB[dealPatch.stage];   // sales: the probability is set by hand
       await api('pipeline?id=eq.' + q.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(dealPatch) }); }
     await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === q.id))); editor();
   }

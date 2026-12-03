@@ -41,23 +41,33 @@
     const open = P.filter((d) => OPEN.includes(d.stage)), fy0 = (() => { const t = new Date(); return (t.getMonth() >= 4 ? t.getFullYear() : t.getFullYear() - 1) + '-05-01'; })();
     const won = P.filter((d) => d.stage === 'Won' && (d.won_at || '') >= fy0), lost = P.filter((d) => d.stage === 'Lost' && (d.lost_at || '') >= fy0), overdue = open.filter((d) => d.next_action_date && d.next_action_date < today());
     const shown = FILTER === 'open' ? open : FILTER === 'all' ? P : P.filter((d) => d.stage === FILTER), STK = SSTOCK;
-    el.innerHTML = X.head('Sales pipeline', 'Every unit we are selling, from first enquiry to sold. Values are sale prices ex VAT; extras are on the quotes.') +
-      X.tiles([{ l: 'Open sales', v: gbp(open.reduce((t, d) => t + sv(d), 0)), s: open.length + ' open deal' + (open.length === 1 ? '' : 's') }, { l: 'Weighted by probability', v: gbp(open.reduce((t, d) => t + wsv(d), 0)), s: 'what we expect to land', c: 'g' },
+    function tilesHtml() { const op = P.filter((d) => OPEN.includes(d.stage)), mo = today().slice(0, 7), nx = (() => { const t = new Date(mo + '-01'); t.setMonth(t.getMonth() + 1); return t.toISOString().slice(0, 7); })();
+      const inM = (m) => op.filter((d) => String(d.start_date || '').slice(0, 7) === m), noDate = op.filter((d) => !d.start_date).length;
+      return X.tiles([{ l: 'Open sales', v: gbp(op.reduce((t, d) => t + sv(d), 0)), s: op.length + ' open deal' + (op.length === 1 ? '' : 's') }, { l: 'Weighted by probability', v: gbp(op.reduce((t, d) => t + wsv(d), 0)), s: 'what we expect to land', c: 'g' },
+        { l: 'Expected to complete this month', v: gbp(inM(mo).reduce((t, d) => t + wsv(d), 0)), s: inM(mo).length + ' deal' + (inM(mo).length === 1 ? '' : 's') + ' · weighted', c: 'g' }, { l: 'Expected next month', v: gbp(inM(nx).reduce((t, d) => t + wsv(d), 0)), s: inM(nx).length + ' deal' + (inM(nx).length === 1 ? '' : 's') + (noDate ? ' · ' + noDate + ' with no month set' : '') },
         { l: 'Won this financial year', v: gbp(won.reduce((t, d) => t + sv(d), 0)), s: won.length + ' sold' }, { l: 'Win rate (this year)', v: won.length + lost.length ? Math.round(won.length / (won.length + lost.length) * 100) + '%' : '–', s: won.length + ' won · ' + lost.length + ' lost' },
-        { l: 'Actions overdue', v: overdue.length, s: 'next action date passed', c: overdue.length ? 'r' : '' }]) +
+        { l: 'Actions overdue', v: overdue.length, s: 'next action date passed', c: overdue.length ? 'r' : '' }]); }
+    el.innerHTML = X.head('Sales pipeline', 'Every unit we are selling, from first enquiry to sold. Values are sale prices ex VAT; extras are on the quotes.') +
+tilesHtml() +
       `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="pl_new">+ New sales enquiry</button><a class="mini" href="#/p-quotes?div=sales">Sales quotes</a>
         <label class="small">Show <select id="pl_f" style="width:auto">${[['open', 'Open deals'], ['all', 'Everything'], ...STAGES.map((s) => [s, s])].map(([k, v]) => `<option value="${k}" ${k === FILTER ? 'selected' : ''}>${v}</option>`).join('')}</select></label><span id="pl_msg" class="small"></span></div><div id="pl_form"></div>
-        <div class="box2" style="margin-top:10px"><table><thead><tr><th>Ref</th><th>Customer</th><th>Unit</th><th class="n">Sale price</th><th>Stage</th><th class="n">Prob.</th><th>Next action</th><th></th></tr></thead><tbody>
+        <div class="box2" style="margin-top:10px"><table><thead><tr><th>Ref</th><th>Customer</th><th>Unit</th><th class="n">Sale price</th><th>Stage</th><th class="n" title="Your own estimate – type it in">Probability</th><th title="The month you expect the sale to complete">Completion</th><th>Next action</th><th></th></tr></thead><tbody>
         ${shown.map((d) => { const st = STK.find((x) => x.id === d.stock_id); return `<tr><td>${esc(d.ref || '')}</td><td><b>${esc(d.customer)}</b>${d.contact_name ? `<div class="small muted">${esc(d.contact_name)}</div>` : ''}</td>
           <td>${st ? `<a href="#/p-sales?s=${st.id}">${esc(String(st.reg).split(/\s+[-–]\s+/)[0])}</a><div class="small muted">${esc(d.kit || '')}</div>` : esc(d.kit || '')}</td><td class="n"><b>${d.sale_value != null ? gbp(d.sale_value) : '–'}</b></td>
-          <td><select data-stage="${d.id}" class="mini" style="width:auto">${STAGES.map((s) => `<option ${s === d.stage ? 'selected' : ''}>${s}</option>`).join('')}</select>${d.stage === 'Lost' && d.lost_reason ? `<div class="small muted">${esc(d.lost_reason)}</div>` : ''}</td><td class="n">${prob(d)}%</td>
+          <td><select data-stage="${d.id}" class="mini" style="width:auto">${STAGES.map((s) => `<option ${s === d.stage ? 'selected' : ''}>${s}</option>`).join('')}</select>${d.stage === 'Lost' && d.lost_reason ? `<div class="small muted">${esc(d.lost_reason)}</div>` : ''}</td><td class="n" style="white-space:nowrap"><input data-prob="${d.id}" type="number" min="0" max="100" step="5" value="${prob(d)}" style="width:62px;text-align:right" title="Your estimate of the chance this sale completes">%</td>
+          <td><input data-comp="${d.id}" type="month" value="${String(d.start_date || '').slice(0, 7)}" style="width:auto" title="Month you expect the sale to complete"></td>
           <td>${d.next_action ? esc(d.next_action) : '<span class="muted">–</span>'}${d.next_action_date ? `<div class="small" style="color:${d.next_action_date < today() && OPEN.includes(d.stage) ? '#b3261e' : '#6B7280'}">${fd(d.next_action_date)}</div>` : ''}</td>
-          <td style="white-space:nowrap"><button class="mini" data-edit="${d.id}">Edit</button> <button class="mini" data-quote="${d.id}">Quote</button></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No deals here yet.</td></tr>'}</tbody></table></div></div>`;
+          <td style="white-space:nowrap"><button class="mini" data-edit="${d.id}">Edit</button> <button class="mini" data-quote="${d.id}">Quote</button></td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">No deals here yet.</td></tr>'}</tbody></table></div></div>`;
     $('pl_f').onchange = (e) => { FILTER = e.target.value; drawSales(el); };
     $('pl_new').onclick = () => formSales(el, null);
     el.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => formSales(el, P.find((d) => d.id == b.dataset.edit))));
     el.querySelectorAll('[data-quote]').forEach((b) => (b.onclick = () => { location.hash = '#/p-quotes?deal=' + b.dataset.quote; }));
-    el.querySelectorAll('[data-stage]').forEach((s) => (s.onchange = async () => { const d = P.find((x) => x.id == s.dataset.stage), patch = { stage: s.value, probability: PROB[s.value] };
+    const quick = async (id, patch) => { try { await save(+id, patch); const d = P.find((x) => x.id == id); if (d) Object.assign(d, patch); $('pl_msg').innerHTML = '<span style="color:#1b7f4b">Saved ✓</span>'; drawTiles(); } catch (e) { $('pl_msg').innerHTML = '<span style="color:#b3261e">Could not save: ' + esc(e.message) + '</span>'; } };
+    el.querySelectorAll('[data-prob]').forEach((i) => (i.onchange = () => { const v = i.value === '' ? null : Math.max(0, Math.min(100, Math.round(+i.value))); if (v != null) i.value = v; quick(i.dataset.prob, { probability: v }); }));
+    el.querySelectorAll('[data-comp]').forEach((i) => (i.onchange = () => quick(i.dataset.comp, { start_date: i.value ? i.value + '-01' : null })));
+    function drawTiles() { const t = el.querySelector('.tiles'); if (!t) return; const tmp = document.createElement('div'); tmp.innerHTML = tilesHtml(); t.replaceWith(tmp.firstElementChild); }
+    el.querySelectorAll('[data-stage]').forEach((s) => (s.onchange = async () => { const d = P.find((x) => x.id == s.dataset.stage), patch = { stage: s.value };   // probability is ours to set – only won and lost fix it
+      if (s.value === 'Won') patch.probability = 100; if (s.value === 'Lost') patch.probability = 0;
       if (s.value === 'Lost') { const r = prompt('Why was it lost? (' + LOST.join(', ') + ')', d.lost_reason || 'Price'); if (r === null) { s.value = d.stage; return; } patch.lost_reason = r.trim() || 'Other'; }
       try { await save(d.id, patch); await load(); drawSales(el); } catch (e) { $('pl_msg').textContent = 'Could not save: ' + e.message; } }));
   }
@@ -72,19 +82,19 @@
       <div><label>Stage</label><select id="ps_stage">${STAGES.map((s) => `<option ${s === d.stage ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
       <div><label>Probability %</label><input id="ps_probability" type="number" min="0" max="100" value="${d.probability == null ? PROB[d.stage] : d.probability}"></div>
       <div><label>Owner</label><input id="ps_owner" value="${v('owner')}"></div><div><label>Next action</label><input id="ps_next_action" value="${v('next_action')}" placeholder="e.g. Send photos"></div>
-      <div><label>Next action date</label><input id="ps_next_action_date" type="date" value="${v('next_action_date')}"></div><div><label>Expected sale date</label><input id="ps_start_date" type="date" value="${v('start_date')}"></div>
+      <div><label>Next action date</label><input id="ps_next_action_date" type="date" value="${v('next_action_date')}"></div><div><label>Completion estimate (month)</label><input id="ps_start_date" type="month" value="${String(d.start_date || '').slice(0, 7)}"></div>
       <div><label>Lost reason</label><select id="ps_lost_reason"><option value=""></option>${LOST.map((x) => `<option ${x === d.lost_reason ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
       <div style="margin-top:8px"><label class="small">Notes</label><textarea id="ps_notes" rows="2">${v('notes')}</textarea></div>
       <div style="margin-top:10px;display:flex;gap:8px"><button class="pri2" id="ps_save">Save</button><button id="ps_cancel">Cancel</button>${d.id ? '<button id="ps_del" style="margin-left:auto;color:#b3261e">Delete</button>' : ''}<span id="ps_msg" class="small"></span></div></div>`;
     f.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    $('ps_stage').onchange = () => { $('ps_probability').value = PROB[$('ps_stage').value]; };
+    $('ps_stage').onchange = () => { const s = $('ps_stage').value; if (s === 'Won') $('ps_probability').value = 100; if (s === 'Lost') $('ps_probability').value = 0; };
     $('ps_stock_id').onchange = () => { const s = SSTOCK.find((x) => x.id === +$('ps_stock_id').value); if (s) { if (!$('ps_sale_value').value && s.asking_price) $('ps_sale_value').value = s.asking_price; if (!$('ps_kit').value) $('ps_kit').value = s.reg; } };
     $('ps_cancel').onclick = () => { f.innerHTML = ''; };
     if ($('ps_del')) $('ps_del').onclick = async () => { if (!confirm('Delete ' + (d.ref || 'this deal') + '?')) return; await api('pipeline?id=eq.' + d.id, { method: 'DELETE' }); await load(); drawSales(el); };
     $('ps_save').onclick = async () => { const g = (k) => $('ps_' + k).value.trim();
       const body = { division: 'sales', customer: g('customer'), contact_name: g('contact_name') || null, contact_email: g('contact_email') || null, contact_phone: g('contact_phone') || null, stock_id: g('stock_id') ? +g('stock_id') : null, kit: g('kit') || null,
         sale_value: num(g('sale_value')), stage: g('stage'), probability: g('probability') === '' ? null : Math.max(0, Math.min(100, +g('probability'))), owner: g('owner') || null, next_action: g('next_action') || null, next_action_date: g('next_action_date') || null,
-        start_date: g('start_date') || null, lost_reason: g('lost_reason') || null, notes: g('notes') || null, new_kit: false, qty: 1 };
+        start_date: g('start_date') ? g('start_date') + '-01' : null, lost_reason: g('lost_reason') || null, notes: g('notes') || null, new_kit: false, qty: 1 };
       if (!body.customer) { $('ps_msg').innerHTML = '<span style="color:#b3261e">Enter the customer.</span>'; return; }
       try { if (d.id) await save(d.id, body); else await api('pipeline', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) }); await load(); drawSales(el); $('pl_msg').innerHTML = '<span style="color:#1b7f4b">Saved ✓</span>'; }
       catch (e) { $('ps_msg').innerHTML = '<span style="color:#b3261e">Could not save: ' + esc(e.message) + '</span>'; } };
