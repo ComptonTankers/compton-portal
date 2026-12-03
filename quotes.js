@@ -117,7 +117,7 @@
     box.innerHTML = `<div class="box2" style="padding:10px;margin-bottom:10px"><b>Pick kit that’s on order</b><table style="margin-top:6px"><tbody>${ORD.map((o) => `<tr><td><b>${esc(o.description || '')}</b><div class="small muted">${esc(o.category || o.fleet_type || '')}</div></td><td>${o.qty || 1} on order</td><td>expected ${esc(mon(o.delivery_date) || 'TBC')}</td><td class="n">${o.weekly_rate ? gbp(o.weekly_rate) + '/wk planned' : ''}</td><td><button class="mini" data-od="${o.id}">Use</button></td></tr>`).join('') || '<tr><td class="muted">Nothing on order – use “Hire – other / not in the fleet”.</td></tr>'}</tbody></table></div>`;
     box.querySelectorAll('[data-od]').forEach((b) => (b.onclick = () => cb(orderLine(ORD.find((x) => x.id === +b.dataset.od))))); }
   // selling a unit off the fixed asset register: accepting the quote records the disposal
-  const SALE_TERMS = ['All prices exclude VAT.', 'Sold as seen, in the condition described in the inspection report attached.', 'Full payment is due before collection or delivery; ownership passes when payment is received in full.', 'Collection from our yard unless delivery is quoted above.', 'This quote is subject to the unit still being available, and is valid until the date shown.'].join('\n');
+  const SALE_TERMS = ['All prices exclude VAT.', 'Sold as seen, in the condition described in the inspection report attached.', 'Full payment is due before collection or delivery; ownership passes when payment is received in full.', 'Collection from our yard unless delivery is quoted above.', 'Collection on completion of sale is strictly within 14 days. If the asset has not been collected within 14 days, a storage charge of £150 per week will apply.', 'This quote is subject to the unit still being available, and is valid until the date shown.'].join('\n');
   const SALE_INTRO = 'Thank you for your interest. We are pleased to offer the following equipment for sale, subject to the terms below.';
   const bvToday = (a) => (X.fa && X.fa.sched(a) ? X.fa.nbvToday(a) : null);
   function faLine(a) { const FR = X.fleetReg, u = FR && FR.units ? (FR.units().find((x) => FR.norm(x.fa_ref || x.unit) === FR.norm(a.ref)) || null) : null, d = u ? FR.fullDesc(u) : null;
@@ -161,14 +161,16 @@
         <label>Town / city<input id="qe_a2" value="${esc(a[2])}" ${d}></label><label>County<input id="qe_a3" value="${esc(a[3])}" ${d}></label><label>Postcode<input id="qe_a4" value="${esc(a[4])}" style="text-transform:uppercase" ${d}></label><span></span>`; })()}
         <label>Contact${inp('contact_name')}</label><label>Phone${inp('contact_phone')}</label><label>Email${inp('contact_email', '', 'email')}</label><label>Site / delivery to${inp('site')}</label></div></div>
         <div class="card"><h3>Quote</h3><div class="form" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>Date${inp('quote_date', '', 'date')}</label><label>Valid until${inp('valid_until', '', 'date')}</label>
-        <label style="grid-column:span 2">Opening line${inp('intro')}</label></div></div></div>
+        <label style="grid-column:span 2">Opening line${inp('intro')}</label>
+        <label style="grid-column:span 2;display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="qe_showp" style="width:auto" ${q.show_prices !== false ? 'checked' : ''} ${locked ? 'disabled' : ''}> Show prices on this quote <span class="small muted">– untick to send details without any prices. A single price left blank also shows nothing.</span></label>
+        ${q.id && q.share_token ? `<div style="grid-column:span 2" class="small">${q.signed_at ? `<b style="color:#15803D">✓ Accepted and signed online</b> by ${esc(q.signed_name || '')}${q.signed_position ? ', ' + esc(q.signed_position) : ''} on ${new Date(q.signed_at).toLocaleString('en-GB')}${q.signed_po ? ' · PO ' + esc(q.signed_po) : ''}${q.signed_date ? ' · ' + (q.division === 'sales' ? 'collection / delivery ' : 'start ') + new Date(q.signed_date).toLocaleDateString('en-GB') : ''}${q.signature ? `<div><img src="${q.signature}" style="max-height:60px;margin-top:4px;background:#fff;border:1px solid #E3E7EE;border-radius:6px;padding:4px"></div>` : ''}` : q.status === 'Sent' ? `Online link for the customer to view and sign${q.viewed_at ? ' · <b>opened ' + new Date(q.viewed_at).toLocaleString('en-GB') + '</b>' : ' · not opened yet'} <button class="mini" id="qe_link">Copy link</button>` : ''}</div>` : ''}</div></div></div>
       ${(() => { const SALE = q.division === 'sales', ap = CHG.filter((c) => (c.applies || 'both') === 'both' || c.applies === (SALE ? 'sales' : 'hire'));
         return `<div class="card"><h3>${SALE ? 'Units for sale' : 'Equipment for hire'}</h3>
         ${locked ? '' : `<div class="qadd">${SALE ? '<button class="mini pri2" id="qa_st" title="A unit in dealership stock – brings its description and inspection report">+ A unit from dealership stock</button><button class="mini" id="qa_fa" title="A unit on the fixed asset register that is not in sales stock yet">+ A fleet asset</button>'
           : '<button class="mini pri2" id="qa_fleet" title="An available unit on the fleet register">+ A unit from our fleet</button><button class="mini" id="qa_ord" title="Kit we have ordered that has not arrived yet">+ Kit on order</button><button class="mini" id="qa_fh" title="Something we do not have yet – type the description">+ Not in the fleet yet</button><button class="mini" id="qa_an" title="New kit priced up in the deal analyser">+ From the deal analyser</button>'}</div><div id="qa_pick"></div>`}
         <table class="qtab"><thead><tr><th>Description</th><th class="n">Qty</th><th class="n">${SALE ? 'Price £' : 'Rate £ a week'}</th>${SALE ? '' : '<th class="n">Min term (months)</th>'}<th class="n">Total</th><th></th></tr></thead><tbody id="qe_lines"></tbody></table></div>
-        <div class="card"><h3>Extras</h3><div class="hint">Charged on top of the ${SALE ? 'sale price' : 'hire'} and logged separately from it. Standard prices come from Admin → Lists &amp; prices.</div>
-        ${locked ? '' : `<div class="qadd">${ap.length ? ap.map((c) => `<button class="mini" data-chg="${esc(c.name)}" data-pr="${c.standard_price ?? ''}" data-per="${/week/.test(c.unit) ? 'week' : 'each'}" title="${c.standard_price != null ? 'Standard price ' + gbp(c.standard_price) + ' ' + esc(c.unit) : 'No standard price set yet'}">+ ${esc(c.name)}</button>`).join('') : CHARGES.map((c) => `<button class="mini" data-chg="${esc(c)}">+ ${esc(c)}</button>`).join('')}<button class="mini" id="qa_free">+ Any other extra</button></div>`}
+        <div class="card"><h3>Extras</h3><div class="hint">Charged on top of the ${SALE ? 'sale price' : 'hire'} and logged separately from it. Standard prices come from Admin → Lists &amp; prices. Leave a price blank to show the line with no price – for example collection from our depot.</div>
+        ${locked ? '' : `<div class="qadd">${ap.length ? ap.map((c) => `<button class="mini" data-chg="${esc(c.name)}" data-pr="${c.standard_price ?? ''}" data-per="${/week/.test(c.unit) ? 'week' : 'each'}" title="${c.standard_price != null ? 'Standard price ' + gbp(c.standard_price) + ' ' + esc(c.unit) : 'No standard price set yet'}">+ ${esc(c.name)}</button>`).join('') : CHARGES.map((c) => `<button class="mini" data-chg="${esc(c)}">+ ${esc(c)}</button>`).join('')}${SALE ? '<button class="mini" id="qa_col" title="An information line with no price">+ Collection from our depot</button>' : ''}<button class="mini" id="qa_free" title="Any line – leave the price blank to show no price">+ Any other line</button></div>`}
         <table class="qtab"><thead><tr><th>Extra</th><th class="n">Qty</th><th class="n">Price £</th><th>Charged</th><th class="n">Total</th><th></th></tr></thead><tbody id="qe_extras"></tbody></table>
         <div id="qe_tot" style="margin-top:12px"></div></div>`; })()}
       <div class="card"><h3>Terms</h3><textarea id="qe_terms" rows="5" style="width:100%" ${locked ? 'disabled' : ''}>${esc(q.terms || '')}</textarea></div>
@@ -231,7 +233,7 @@
     draw();
   }
   function read() { const q = CUR; if ($('qe_a0')) q.customer_address = [0, 1, 2, 3, 4].map((i) => $('qe_a' + i).value.trim()).map((v, i) => (i === 4 ? v.toUpperCase() : v)).filter(Boolean).join('\n') || null;
-    ['customer', 'contact_name', 'contact_phone', 'contact_email', 'site', 'quote_date', 'valid_until', 'intro'].forEach((k) => { const e = $('qe_' + k); if (e) q[k] = e.value.trim() || null; }); if ($('qe_terms')) q.terms = $('qe_terms').value; }
+    ['customer', 'contact_name', 'contact_phone', 'contact_email', 'site', 'quote_date', 'valid_until', 'intro'].forEach((k) => { const e = $('qe_' + k); if (e) q[k] = e.value.trim() || null; }); if ($('qe_terms')) q.terms = $('qe_terms').value; if ($('qe_showp')) q.show_prices = $('qe_showp').checked; }
   function wire(locked) {
     // a customer we have quoted before: fill in the address and contact from their last quote (only into empty boxes)
     if ($('qe_customer') && !locked) $('qe_customer').onchange = () => { const nm = $('qe_customer').value.trim().toLowerCase(), prev = Q.find((x) => x.id !== CUR.id && String(x.customer || '').trim().toLowerCase() === nm); if (!prev) return;
@@ -248,6 +250,8 @@
       if ($('qa_ord')) $('qa_ord').onclick = () => pickOrder($('qa_pick'), (l) => { CUR.lines.push(l); $('qa_pick').innerHTML = ''; lines(); });
       if ($('qa_fh')) $('qa_fh').onclick = () => { CUR.lines.push({ type: 'hire', desc: '', qty: 1, rate: '', per: 'week', term: '', notes: '' }); lines(); };
       if ($('qa_free')) $('qa_free').onclick = () => { CUR.lines.push({ type: 'charge', desc: '', qty: 1, rate: '', per: 'each' }); lines(); };
+      if ($('qa_col')) $('qa_col').onclick = () => { CUR.lines.push({ type: 'charge', desc: 'Collection from our depot', notes: 'Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS', qty: 1, rate: '', per: 'each' }); lines(); };
+      if ($('qe_link')) $('qe_link').onclick = () => { const u = linkFor(CUR); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => msg('Link copied – paste it into your email.'), () => prompt('Copy this link', u)); };
       $('qe_save').onclick = async () => { read(); if (await save()) msg('Saved – pipeline deal ' + CUR.ref + ' updated.'); };
     }
     $('qe_pdf').onclick = async () => { if (!locked) { read(); if (!(await save())) return; } pdf(CUR);
@@ -334,7 +338,7 @@
       else await api('pipeline?id=eq.' + q.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(deal) });
       if (!q.ref) q.ref = (P.find((p) => p.id === q.pipeline_id) || {}).ref;
       const body = { division: q.division || 'hire', ref: q.ref, version: q.version, pipeline_id: q.pipeline_id, status: q.status, customer: q.customer, customer_address: q.customer_address || null, contact_name: q.contact_name, contact_email: q.contact_email, contact_phone: q.contact_phone, site: q.site,
-        quote_date: q.quote_date, valid_until: q.valid_until, intro: q.intro, terms: q.terms, lines: q.lines, totals: t, source: q.source, fleet_deal_id: q.fleet_deal_id || null, updated_at: new Date().toISOString() };
+        quote_date: q.quote_date, valid_until: q.valid_until, intro: q.intro, terms: q.terms, lines: q.lines, totals: t, show_prices: q.show_prices !== false, source: q.source, fleet_deal_id: q.fleet_deal_id || null, updated_at: new Date().toISOString() };
       if (q.id) await api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
       else { const r = await api('quotes', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); q.id = r[0].id; }
       await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === q.id))); editor(); return true;
@@ -361,14 +365,24 @@
     const rows = (d.rows || []).filter(([g, l, v]) => g !== 'Job' && !BAD.test(String(v ?? '').trim()));
     const date = ((d.rows || []).find(([g, l]) => g === 'Job' && /inspection date/i.test(l)) || [])[2] || (j.submitted_at ? new Date(j.submitted_at).toLocaleDateString('en-GB') : '');
     const W = ['front_driver', 'front_pass', 'rear_pass', 'rear_driver', 'side_driver', 'side_pass', 'square_rear', 'square_front', 'pump', 'control_box'], ky = (x) => { const i = W.indexOf(x.key); return i < 0 ? 98 : i; };
-    const ph = (d.photos || []).filter((x) => x.path && x.status !== 'skip' && x.status !== 'skipped' && !/_cert$|_plate$/.test(x.key || '')).sort((a, b) => ky(a) - ky(b)).slice(0, 8);
+    const ph = (d.photos || []).filter((x) => x.path && x.status !== 'skip' && x.status !== 'skipped' && !/_cert$|_plate$/.test(x.key || '')).sort((a, b) => ky(a) - ky(b)).slice(0, 30);
     const cutPath = ((d.cutouts || []).find((c) => c && c.path) || {}).path, cut = withPhotos && cutPath ? await photoData(cutPath) : null;
-    const photos = withPhotos ? (await Promise.all(ph.map(async (x) => ({ label: x.label, src: await photoData(x.path) })))).filter((x) => x.src) : ph.map((x) => ({ label: x.label }));
+    const photos = withPhotos ? (await Promise.all(ph.map(async (x) => ({ label: x.label, path: x.path, src: await photoData(x.path) })))).filter((x) => x.src) : ph.map((x) => ({ label: x.label }));
     const defects = (d.defects || []).filter((x) => x.note || x.path);
     return { status: j.status, date, rows, photos, defects, cut };
   }
   const stockOf = (l) => (l.stock_id ? STOCK.find((x) => x.id === l.stock_id) || { id: l.stock_id } : l.fa_id ? STOCK.find((x) => x.fa_id === l.fa_id && !['sold', 'written_off'].includes(x.status)) : null);
 
+  const linkFor = (q) => location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'quote/#' + q.share_token;
+  // signed links to every photo, so the customer can see them full size on the online quote page
+  async function makeGallery(q, photos) {
+    if (!q.id || !photos || !photos.length) return;
+    try { const cfg = window.SUPABASE_CONFIG, ss = await X.session(), until = new Date(Math.max(Date.now() + 30 * 864e5, new Date(q.valid_until || 0).getTime() + 60 * 864e5));
+      const secs = Math.round((until - Date.now()) / 1000), paths = photos.map((x) => x.path).filter(Boolean);
+      const r = await fetch(cfg.url + '/storage/v1/object/sign/inspections', { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: secs, paths }) });
+      if (!r.ok) return; const sg = await r.json();
+      const gallery = photos.map((x) => { const s = sg.find((y) => y.path === x.path); return s && s.signedURL ? { label: x.label || '', url: cfg.url + '/storage/v1' + s.signedURL } : null; }).filter(Boolean);
+      await api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ gallery, gallery_expires: until.toISOString() }) }); } catch (e) { /* the quote still works without the gallery */ } }
   async function pdf(q, opt) {
     const s = await X.session().catch(() => null), t = totals(q); let who = (s && s.user && (s.user.user_metadata?.name || s.user.email)) || '';
     const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
@@ -389,7 +403,9 @@
     }
     if (!SALE && X.fleetReg) { const FR = X.fleetReg, l0 = lines[0] || {}, u = (l0.units || []).map((x) => FR.units().find((y) => FR.norm(y.unit) === FR.norm(x))).find(Boolean), c = l0.cat_id ? FR.cat(l0.cat_id) : u ? FR.cat(u.category_id) : null;
       const ph = (u && u.photo_url) || (c && c.photo_url); if (ph) unit = { photo: ph }; }
-    w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, print: !(opt && opt.noPrint) }, base)); w.document.close();
+    if (insp && insp.photos.length) makeGallery(q, insp.photos);
+    const link = q.share_token && q.id ? linkFor(q) : '';
+    w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, link, print: !(opt && opt.noPrint) }, base)); w.document.close();
   }
   X.quotes = { totals, pdf: (id, opt) => { const q = Q.find((x) => x.id === id); return q ? pdf(q, opt) : null; }, load };
 })();

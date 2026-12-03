@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Your quotation – Compton Tankers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#0B2A66;--orange:#F15C16;--grey:#6B7280;--line:#E3E7EE}
+  *{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:var(--navy);background:#F3F5F8}
+  header{background:#fff;border-bottom:3px solid var(--orange);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}header img{height:42px}header span{color:var(--grey);font-size:13px}
+  main{max-width:980px;margin:0 auto;padding:16px}
+  .card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(8,41,86,.08);padding:18px;margin-bottom:14px}
+  h1{font-size:24px;margin:0 0 4px;line-height:1.2}h2{font-size:18px;margin:0 0 10px}.muted{color:var(--grey);font-size:14px}.tag{display:inline-block;background:var(--orange);color:#fff;font-weight:700;font-size:13px;padding:4px 12px;border-radius:4px;margin-bottom:8px}
+  .price{font-size:34px;font-weight:700;color:var(--orange);margin-top:8px}.price small{font-size:15px;color:var(--navy)}
+  table{width:100%;border-collapse:collapse;font-size:14px}th{background:var(--navy);color:#fff;font-weight:600;font-size:12px;padding:8px;text-align:right}th:first-child{text-align:left;border-radius:6px 0 0 6px}th:last-child{border-radius:0 6px 6px 0}
+  td{padding:9px 8px;border-bottom:1px solid #EEF0F4;text-align:right;vertical-align:top;white-space:nowrap}td:first-child{text-align:left;white-space:normal}td .d{color:var(--grey);font-size:12px;margin-top:2px}tr.sub td{color:var(--orange);font-weight:700;font-size:12px;border:0;padding-top:14px}
+  .tots{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}.tots div{border:1px solid var(--line);border-radius:8px;padding:6px 12px;text-align:right}.tots span{display:block;font-size:11px;color:var(--grey);text-transform:uppercase}.tots b{font-size:16px}.tots .m{background:var(--navy);color:#fff;border-color:var(--navy)}.tots .m span{color:#FDBA8C}
+  ul.tm{margin:0;padding-left:18px;columns:2;column-gap:28px;font-size:13.5px;line-height:1.55}@media(max-width:700px){ul.tm{columns:1}}
+  .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.gal a{display:block;text-decoration:none;color:var(--grey);font-size:12px}.gal img{width:100%;height:160px;object-fit:cover;border-radius:8px;display:block;background:#E8ECF2}
+  .lb{position:fixed;inset:0;background:rgba(5,15,35,.92);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:9;padding:14px}.lb img{max-width:100%;max-height:82vh;border-radius:6px}.lb .bar{color:#fff;display:flex;gap:12px;align-items:center;margin-top:10px;font-size:14px;flex-wrap:wrap;justify-content:center}.lb button{background:#fff;color:var(--navy);border:0}.lb a{color:#FDBA8C}
+  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}input[type=text],input[type=date]{width:100%;padding:11px 12px;border:1px solid #CBD2DC;border-radius:8px;font:16px Poppins,Arial,sans-serif;color:var(--navy)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:640px){.grid{grid-template-columns:1fr}}
+  .pad{border:2px dashed #9AA7BA;border-radius:10px;background:#fff;position:relative;touch-action:none}.pad canvas{width:100%;height:180px;display:block;cursor:crosshair}
+  .pad .hint{position:absolute;left:12px;top:10px;color:#AEB6C2;font-size:13px;pointer-events:none}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .agree{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:14px;font-weight:500}.agree input{width:22px;height:22px;margin-top:2px;flex:none}
+  button{font:600 15px Poppins,Arial,sans-serif;border-radius:9px;border:2px solid var(--navy);background:#fff;color:var(--navy);padding:10px 16px;cursor:pointer}
+  button.go{background:var(--orange);border-color:var(--orange);color:#fff;font-size:17px;padding:13px 26px}button:disabled{opacity:.5;cursor:not-allowed}
+  .err{color:#B91C1C;font-size:14px;margin-top:10px}.ok{font-size:44px}.c{text-align:center}.nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.nav a{background:#EEF3FB;color:var(--navy);text-decoration:none;border-radius:20px;padding:6px 14px;font-size:13px;font-weight:600}
+  footer{color:var(--grey);font-size:11px;text-align:center;padding:16px}
+</style></head>
+<body>
+<header><img src="../pack/brand-kit/compton-logo.png" alt="Compton Tankers"><span>Your quotation</span></header>
+<main id="app"><div class="card c muted">Loading your quotation…</div></main>
+<div class="lb" id="lb"><img id="lbi" alt=""><div class="bar"><button id="lbp">‹ Previous</button><span id="lbc"></span><a id="lbd" href="#" target="_blank" rel="noopener">Open full size</a><button id="lbn">Next ›</button><button id="lbx">Close ✕</button></div></div>
+<footer>Compton Tankers is a trading name of Tanker Rent UK Limited · Registered in England and Wales No. 04432719 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
+<script>
+(function(){
+  const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
+  const token=((location.hash||'').replace(/^#/,'').match(/^[0-9a-f-]{36}/i)||[''])[0], app=document.getElementById('app');
+  const esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const gbp=(n)=>'£'+(+n||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}), gbp0=(n)=>'£'+Math.round(+n||0).toLocaleString('en-GB');
+  const fd=(d)=>d?new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}):'';
+  const rpc=(fn,body)=>fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async(r)=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.hint))||('error '+r.status));return j;});
+  const fail=(t)=>{app.innerHTML=`<div class="card c"><h1>${esc(t)}</h1><p class="muted">Please call Compton Tankers on 01525 371 707 and we will help.</p></div>`};
+  if(!token){fail('This quote link is not complete');return;}
+  rpc('quote_public',{t:token}).then((q)=>{ if(!q){fail('This quote link is not valid any more');return;} render(q); }).catch((e)=>fail('Could not open the quote: '+e.message));
+
+  function render(q){
+    const SALE=q.division==='sales', SHOW=q.show_prices!==false, priced=(l)=>SHOW&&l.rate!==''&&l.rate!=null&&!isNaN(+l.rate), amt=(l)=>priced(l)?(+l.qty||0)*(+l.rate||0):0;
+    const L=q.lines||[], main=L.filter((l)=>l.type!=='charge'), ex=L.filter((l)=>l.type==='charge');
+    const sale=main.filter((l)=>l.type!=='hire').reduce((s,l)=>s+amt(l),0), hireWk=main.filter((l)=>l.type==='hire').reduce((s,l)=>s+amt(l),0);
+    const once=ex.filter((l)=>l.per!=='week').reduce((s,l)=>s+amt(l),0), wkx=ex.filter((l)=>l.per==='week').reduce((s,l)=>s+amt(l),0), totEx=sale+once+wkx*52/12;
+    const row=(l)=>{const p=priced(l),wk=l.type==='hire'||l.per==='week',d=String(l.notes||'').split('\n')[0];return `<tr><td><b>${esc(l.desc)}</b>${d?`<div class="d">${esc(d)}</div>`:''}</td><td>${p||(+l.qty||1)>1||l.type!=='charge'?(+l.qty||1):''}</td><td>${p?gbp(l.rate)+(wk?' /wk':''):''}</td><td>${p?'<b>'+gbp(amt(l))+(wk?' /wk':'')+'</b>':''}</td></tr>`;};
+    const tots=!L.some(priced)?'':SALE?`<div><span>Total ex VAT</span><b>${gbp0(totEx)}</b></div><div><span>VAT 20%</span><b>${gbp0(totEx*.2)}</b></div><div class="m"><span>Total to pay</span><b>${gbp0(totEx*1.2)}</b></div>`:`<div class="m"><span>Per month, ex VAT</span><b>${gbp0((hireWk+wkx)*52/12)}</b></div>`;
+    const terms=String(q.terms||'').split('\n').map((x)=>x.trim()).filter(Boolean), G=q.gallery||[];
+    const title=(main[0]||{}).desc||'Your quotation', headPrice=main.some(priced)?(SALE?`<div class="price">${gbp0(sale)} <small>+ VAT</small></div>`:`<div class="price">${gbp0(hireWk+wkx)} <small>per week + VAT</small></div>`):'';
+    const signed=q.signed_at||q.status==='Accepted';
+    app.innerHTML=`<div class="card"><span class="tag">${SALE?'Sales quotation':'Hire quotation'}</span><h1>${esc(String(title).split(' – ')[0])}</h1>
+        <div class="muted">${esc(q.ref)}${q.version>1?' v'+q.version:''} · prepared for <b>${esc(q.customer)}</b> · ${fd(q.quote_date)} · valid until ${fd(q.valid_until)}</div>${headPrice}
+        <div class="nav">${G.length?'<a href="#ph">Photos ('+G.length+')</a>':''}<a href="#qt">The quotation</a><a href="#ac">${signed?'Accepted':'Accept &amp; sign'}</a></div></div>
+      ${G.length?`<div class="card" id="ph"><h2>Photos</h2><div class="muted" style="margin:-6px 0 10px">Tap a photo to see it full size.</div><div class="gal">${G.map((g,i)=>`<a href="${esc(g.url)}" data-i="${i}"><img loading="lazy" src="${esc(g.url)}" alt="${esc(g.label)}"><div style="margin-top:4px">${esc(g.label)}</div></a>`).join('')}</div></div>`:''}
+      <div class="card" id="qt"><h2>${SALE?'What you are buying':'What you are hiring'}</h2>${q.intro?`<p class="muted" style="margin-top:-4px">${esc(q.intro)}</p>`:''}
+        <div style="overflow-x:auto"><table><tr><th>Description</th><th>Qty</th><th>${SALE?'Price':'Rate'}</th><th>Total</th></tr>${main.map(row).join('')}${ex.length?`<tr class="sub"><td colspan="4">${ex.some(priced)?'EXTRAS':'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}`:''}</table></div>${tots?`<div class="tots">${tots}</div>`:''}
+        ${terms.length?`<h2 style="margin-top:18px">Terms</h2><ul class="tm">${terms.map((t)=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</div>
+      <div class="card" id="ac"></div>`;
+    // photo viewer
+    const lb=document.getElementById('lb'),lbi=document.getElementById('lbi');let cur=0;
+    const show=(i)=>{cur=(i+G.length)%G.length;lbi.src=G[cur].url;document.getElementById('lbc').textContent=(G[cur].label||'Photo')+' · '+(cur+1)+' of '+G.length;document.getElementById('lbd').href=G[cur].url;lb.style.display='flex';};
+    app.querySelectorAll('[data-i]').forEach((a)=>a.onclick=(e)=>{e.preventDefault();show(+a.dataset.i);});
+    document.getElementById('lbp').onclick=()=>show(cur-1);document.getElementById('lbn').onclick=()=>show(cur+1);document.getElementById('lbx').onclick=()=>{lb.style.display='none';};
+    document.addEventListener('keydown',(e)=>{if(lb.style.display!=='flex')return;if(e.key==='Escape')lb.style.display='none';if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1);});
+    if(/#photos$/.test(location.hash)&&document.getElementById('ph'))setTimeout(()=>document.getElementById('ph').scrollIntoView(),100);
+    const ac=document.getElementById('ac');
+    if(signed){ac.innerHTML=`<div class="c"><div class="ok">✅</div><h2>Accepted – thank you</h2><p class="muted">${q.signed_name?'Signed by '+esc(q.signed_name)+(q.signed_position?', '+esc(q.signed_position):'')+' on '+new Date(q.signed_at).toLocaleString('en-GB')+'. ':''}We will be in touch to arrange the next steps. Questions? Call 01525 371 707${SALE?', option 1':', option 2'}.</p></div>`;return;}
+    if(q.expired){ac.innerHTML=`<div class="c"><h2>This quote has expired</h2><p class="muted">It was valid until ${fd(q.valid_until)}. Call 01525 371 707${SALE?', option 1':', option 2'} and we will update it for you.</p></div>`;return;}
+    ac.innerHTML=`<h2>Accept and sign for ${esc(q.customer)}</h2>
+      <div class="grid"><div><label for="nm">Your full name</label><input type="text" id="nm" autocomplete="name"></div><div><label for="ps">Position</label><input type="text" id="ps" autocomplete="organization-title" placeholder="e.g. Director, Transport Manager"></div></div>
+      <div class="grid"><div><label for="po">Purchase order number (if you use them)</label><input type="text" id="po"></div><div><label for="dt">${SALE?'Collection / delivery date':'Required start date'} (if known)</label><input type="date" id="dt"></div></div>
+      <label>Signature</label><div class="pad"><span class="hint" id="ph2">Sign here with your finger or mouse</span><canvas id="cv"></canvas></div><div class="row"><button type="button" id="clr">Clear signature</button></div>
+      <label class="agree"><input type="checkbox" id="ag"><span>I am authorised to accept this quotation for ${esc(q.customer)}, and I agree to the terms above.</span></label>
+      <div class="row" style="margin-top:16px"><button class="go" id="go" disabled>Accept quotation</button></div><div class="err" id="er"></div>`;
+    const cv=document.getElementById('cv'),ctx=cv.getContext('2d');let drawing=false,inked=false,last=null;
+    const size=()=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,img=inked?cv.toDataURL():null;cv.width=r.width*d;cv.height=r.height*d;ctx.scale(d,d);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#0B1F44';if(img){const i=new Image();i.onload=()=>ctx.drawImage(i,0,0,r.width,r.height);i.src=img;}};
+    size();window.addEventListener('resize',size);
+    const pt=(e)=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
+    cv.addEventListener('pointerdown',(e)=>{drawing=true;last=pt(e);cv.setPointerCapture(e.pointerId);});
+    cv.addEventListener('pointermove',(e)=>{if(!drawing)return;const p=pt(e);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.stroke();last=p;if(!inked){inked=true;document.getElementById('ph2').style.display='none';}check();});
+    ['pointerup','pointercancel','pointerleave'].forEach((ev)=>cv.addEventListener(ev,()=>{drawing=false;}));
+    document.getElementById('clr').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);inked=false;document.getElementById('ph2').style.display='';check();};
+    const v=(id)=>document.getElementById(id).value.trim(),go=document.getElementById('go');
+    const check=()=>{go.disabled=!(inked&&v('nm').length>1&&document.getElementById('ag').checked);};
+    document.getElementById('nm').addEventListener('input',check);document.getElementById('ag').addEventListener('change',check);
+    go.onclick=async()=>{go.disabled=true;go.textContent='Accepting…';document.getElementById('er').textContent='';
+      const t=document.createElement('canvas'),w=cv.width,h=cv.height,d=ctx.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=0,y1=0;
+      for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if(d[(y*w+x)*4+3]>0){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}
+      x0=Math.max(0,x0-8);y0=Math.max(0,y0-8);x1=Math.min(w,x1+8);y1=Math.min(h,y1+8);t.width=Math.max(10,x1-x0);t.height=Math.max(10,y1-y0);t.getContext('2d').drawImage(cv,x0,y0,t.width,t.height,0,0,t.width,t.height);
+      try{const r=await rpc('quote_sign',{t:token,p_name:v('nm'),p_position:v('ps'),p_po:v('po'),p_date:v('dt')||null,p_signature:t.toDataURL('image/png'),p_ua:navigator.userAgent});
+        if(!r||!r.ok)throw new Error((r&&r.error)||'Could not accept the quote');const q2=await rpc('quote_public',{t:token});render(q2||Object.assign(q,{status:'Accepted'}));document.getElementById('ac').scrollIntoView();}
+      catch(e){document.getElementById('er').textContent=e.message;go.disabled=false;go.textContent='Accept quotation';}};
+  }
+})();
+</script>
+</body></html>
