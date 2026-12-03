@@ -174,6 +174,19 @@
       <div class="row"><div><h3 style="font-size:17px">Details <span class="small muted" style="font-weight:400"><b style="color:#d11a1a">*</b> = appears in the asset pack</span></h3><div class="box2"><table>${augment(rows, s.vehicle_type).map(([g, l, v]) => { const h = g !== sec ? `<tr><th colspan="2">${esc(g)}</th></tr>` : ''; sec = g; return h + `<tr><td class="muted">${esc(l)}${PACKRE.test(l) ? ' ' + STAR : ''}</td><td>${v === '' || v == null ? '<span style="color:#b3261e">not recorded</span>' : esc(v)}</td></tr>`; }).join('') || '<tr><td>No details recorded.</td></tr>'}</table></div></div>
       <div><h3 style="font-size:17px">Photos</h3><div id="s_ph" class="phg"></div></div></div></div>`;
     $('s_close').onclick = () => { box.innerHTML = ''; };
+    /* ---- sales description: the 'About this unit' text on quotes ---- */
+    (async () => { const sc = $('s_card'); if (!sc) return;
+      sc.insertAdjacentHTML('beforeend', `<div style="margin-top:14px;border-top:1px solid #e3e7ee;padding-top:12px"><h3 style="font-size:17px;margin:0 0 4px">Sales description</h3>
+        <div class="hint">The “About this unit” text on every quote for this unit. Leave it empty and quotes use a description drafted from the inspection.</div>
+        <textarea id="sd_tx" rows="4" style="width:100%;margin-top:6px;padding:8px;font:14px inherit" placeholder="Loading…"></textarea>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="mini" id="sd_dr">Fill in the drafted description</button><button class="mini pri2" id="sd_sv">Save description</button><span id="sd_m" class="small muted"></span></div></div>`);
+      const tx = $('sd_tx'), m = $('sd_m'); let cur = '';
+      try { const [r] = await api('stock?id=eq.' + s.id + '&select=long_description'); cur = (r && r.long_description) || ''; } catch (e) { /* show empty */ }
+      tx.value = cur; tx.placeholder = 'e.g. 2019 Lakeland 6 compartment petroleum tanker trailer with an aluminium tank…';
+      const draft = () => (X.draftUnitDesc ? X.draftUnitDesc(d.rows || [], ((d.rows || []).find((x) => x[0] === 'Job' && /inspection date/i.test(x[1])) || [])[2] || '', TLAB[s.vehicle_type] || '') : '');
+      $('sd_dr').onclick = () => { if (tx.value.trim() && !confirm('Replace the text in the box with the drafted description?')) return; tx.value = draft(); m.textContent = 'Drafted – edit it, then save.'; };
+      $('sd_sv').onclick = async () => { try { const v = tx.value.trim() || null; await api('stock?id=eq.' + s.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ long_description: v }) }); s.long_description = v; m.innerHTML = '<span style="color:#1b7f4b">Saved ✓</span>'; } catch (e) { m.innerHTML = '<span style="color:#b3261e">Could not save: ' + esc(e.message) + '</span>'; } };
+    })();
     /* ---- sales photos: cut out, studio backdrop, logo watermark (originals untouched) ---- */
     const WALK = ['front_driver', 'front_pass', 'rear_pass', 'rear_driver', 'side_driver', 'side_pass', 'square_rear', 'square_front'];
     const hdr0 = box.querySelector('div[style*="display:flex;gap:8px"]');
@@ -444,7 +457,9 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
   const rowVal = (rows, label) => { const r = rows.find((x) => String(x[1]).toLowerCase() === label.toLowerCase()); return r ? String(r[2] == null ? '' : r[2]).trim() : ''; };
   const okVal = (v) => !/^(|not available|skipped|n\/a|none)$/i.test(v);
   /* the one list: every question that applies to this vehicle type, answered or not */
-  const augment = (rows, type) => { const R = rows.map((r) => r.slice()); sdFor(type).forEach((f) => { if (R.some((x) => String(x[1]).toLowerCase() === f[1].toLowerCase())) return; let at = -1; R.forEach((x, i) => { if (x[0] === f[0]) at = i; }); const row = [f[0], f[1], '']; if (at >= 0) R.splice(at + 1, 0, row); else R.push(row); }); return R; };
+  const augment = (rows, type) => { const R = rows.map((r) => r.slice()); sdFor(type).forEach((f) => { if (R.some((x) => String(x[1]).toLowerCase() === f[1].toLowerCase())) return; let at = -1; R.forEach((x, i) => { if (x[0] === f[0]) at = i; }); const row = [f[0], f[1], '']; if (at >= 0) R.splice(at + 1, 0, row); else R.push(row); });
+    /* keep each section together – questions added to the inspection later (e.g. compartments) land at the end and would otherwise start a second 'Tank & equipment' section */
+    const order = []; R.forEach((x) => { if (!order.includes(x[0])) order.push(x[0]); }); return order.flatMap((g) => R.filter((x) => x[0] === g)); };
   const isDateLbl = (l) => /expiry date|due date/i.test(l);
   const missingSD = (rows, type) => sdFor(type).filter((f) => isReq(f, type) && !okVal(rowVal(rows, f[1]))).map((f) => f[1]);
 

@@ -13,6 +13,37 @@
   const ZA = '<svg viewBox="0 0 60 40" width="20" height="13"><rect width="60" height="20" fill="#DE3831"/><rect y="20" width="60" height="20" fill="#002395"/><path d="M0 0L30 20H60M0 40L30 20" fill="none" stroke="#fff" stroke-width="13"/><path d="M0 0L30 20H60M0 40L30 20" fill="none" stroke="#007A4D" stroke-width="8"/><path d="M0 4L20 20 0 36z" fill="#FFB612"/><path d="M0 8L14 20 0 32z" fill="#000"/></svg>';
   const C = { phone: '01525 371 707', mail: 'info@comptontankers.com', web: 'www.comptontankers.com' };
   const SHIP = [['Durban, South Africa', '£6,250'], ['Walvis Bay, Namibia', '£5,975'], ['Dar es Salaam, Tanzania', '£5,750'], ['Maputo, Mozambique', '£6,450'], ['Tema, Ghana', '£5,250'], ['Georgetown, Guyana', '£6,950'], ['Kingston, Jamaica', '£4,750'], ['Jebel Ali, UAE', '£3,850']];   // guide prices, as on the asset pack
+  /* specification templates: the cards and lines every quote for this kind of unit shows, in this order.
+     A line with no answer on the inspection shows "Available on request", so the page keeps the same shape. */
+  const SPEC = {
+    artic_petroleum: [
+      ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Body type', 'Condition']],
+      ['TANK &amp; EQUIPMENT', 'material', ['Tank material', 'Number of compartments', 'Tank insulation', 'API couplers', 'Vapour recovery', 'Control box (make / type)|Control box']],
+      ['RUNNING GEAR', 'running', ['Axle layout', 'Suspension', 'Axle manufacturer', 'Brake type']],
+      ['CERTIFICATES', 'certs', ['MOT expiry date=MOT', 'ADR expiry date=ADR', 'Safe loading pass expiry date=Safe loading pass', 'Tank test due date=Tank test', 'VTG plating expiry date=VTG plating']]],
+    rigid_waste: [
+      ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Body type', 'Condition', 'Mileage']],
+      ['TANK &amp; EQUIPMENT', 'material', ['Total plated capacity=Capacity', 'Tank material', 'Vac pump make and model=Vac pump', 'Vacuum pump airflow=Pump airflow', 'Tipping tank?|Tipping / discharge method=Tipping', 'Rear door', 'Tank construction']],
+      ['RUNNING GEAR', 'running', ['Axle layout', 'Gearbox', 'Engine power', 'Emission class', 'Suspension', 'Tyre size', 'Tyre make(s)=Tyres']],
+      ['CERTIFICATES &amp; PAPERWORK', 'certs', ['MOT expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'DVS star rating', 'V5C (logbook) present?=V5C logbook', 'Number of keys=Keys', 'Service history']]]
+  };
+  /* a plain-English description of a unit, drafted from its inspection answers (used on quotes and as the starting point on the stock record) */
+  W.CT.draftUnitDesc = function (rows, date, typeLabel) {
+    const NA = /^(skipped|skip|n\/a|not available|none|-|available on request|on request)$/i;
+    const ok = (rows || []).filter(([g, , v]) => !/^job$/i.test(g) && String(v ?? '').trim() && !NA.test(String(v).trim()));
+    const pick = (re) => { const r = ok.find(([, l]) => re.test(l)); if (!r) return ''; const v = String(r[2]).trim().replace(/\s+/g, ' '); return /^[A-Z][A-Z\s-]{3,}$/.test(v) ? v.charAt(0) + v.slice(1).toLowerCase() : v; };
+    const compRaw = pick(/compartment sizes/i), comps = compRaw ? compRaw.split('=')[0].split('/').map((x) => +String(x).replace(/[^\d.]/g, '')).filter((x) => x > 0) : [];
+    const compTotal = comps.reduce((t, x) => t + x, 0), capTxt = pick(/total plated capacity|^capacity/i) || (compTotal ? compTotal.toLocaleString('en-GB') + ' L' : '');
+    const susp = pick(/^suspension/i), axle = pick(/axle layout/i), axm = pick(/axle manufacturer/i);
+    const mk = pick(/^make$/i), md = pick(/^model$/i), yr = pick(/^year/i), body = pick(/body type/i) || typeLabel || '';
+    const what = [yr, mk, md && !body.toLowerCase().includes(md.toLowerCase()) ? md : '', body.toLowerCase()].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+    const tm = pick(/tank material/i), tank = [tm ? (/^[aeiou]/i.test(tm) ? 'an ' : 'a ') + tm.toLowerCase() + ' tank' : '', capTxt ? capTxt + ' total' + (comps.length > 1 ? ' across ' + comps.length + ' compartments' : '') : ''].filter(Boolean).join(', ');
+    const gear = [axle ? axle.toLowerCase() : '', axm, 'running gear'].filter(Boolean).join(' ') + (susp ? ' on ' + susp.toLowerCase() + ' suspension' : '') + (pick(/brake type/i) ? ' with ' + pick(/brake type/i).toLowerCase() + ' brakes' : '');
+    const pump = pick(/vac pump make/i), eng = [pick(/engine power/i), pick(/emission class/i), pick(/^gearbox$/i) ? pick(/^gearbox$/i).toLowerCase() + ' gearbox' : ''].filter(Boolean).join(', ');
+    const cond = pick(/^condition$/i);
+    return [what ? what.charAt(0).toUpperCase() + what.slice(1) + (tank ? ' with ' + tank : '') + '.' : '', pump ? pump + ' vacuum pump.' : '', eng ? eng.charAt(0).toUpperCase() + eng.slice(1) + '.' : '', axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
+      cond ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', 'Sold as seen.'].filter(Boolean).join(' ');
+  };
   const SW = 794, SH = 1123;   // A4 at 96 dpi
   const CSS = `@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}html,body{background:#fff}
     body{font-family:'Poppins',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#0B2A66}
@@ -22,7 +53,7 @@
     .card{background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 6px rgba(22,70,152,.08);padding:11px 16px;overflow:hidden}
     .hd{display:flex;align-items:center;gap:10px;margin-bottom:4px}.hd h3{font-size:14.5px;color:var(--dk);font-weight:700}.ul{width:52px;height:4px;background:var(--or);margin:0 0 6px}
     .kv{display:flex;justify-content:space-between;gap:12px;font-size:10.5px;line-height:1.3;padding:4px 0;border-bottom:1px solid #EEF0F4;break-inside:avoid}.kv:last-child{border:0}.kv span{color:var(--grey);flex:none}.kv b{color:var(--dk);font-weight:600;text-align:right}
-    .p2 .kv{padding:3px 0}.p2 ul.tm li{font-size:9.5px;line-height:1.4;padding:1px 0 1px 14px}.p2 ul.tm li:before{top:7px}.p2 .card{padding:10px 16px}
+    .p2 .kv{padding:3px 0}.sc{padding:12px 16px}.sc .kv{padding:5px 0;font-size:10.5px}.p2 ul.tm li{font-size:9.5px;line-height:1.4;padding:1px 0 1px 14px}.p2 ul.tm li:before{top:7px}.p2 .card{padding:10px 16px}
     .body{color:var(--grey);line-height:1.65}.pic{object-fit:cover;border-radius:10px;box-shadow:0 4px 14px rgba(8,41,86,.2);display:block;width:100%}
     .stack{position:absolute;left:20px;right:20px;display:flex;flex-direction:column;gap:10px}.stack>*{flex:none}.row{display:flex;gap:12px}.row>*{flex:1;min-width:0}
     table.li{width:100%;border-collapse:collapse;font-size:10.5px}.li th{background:#0B2A66;color:#fff;font-weight:600;font-size:9.5px;padding:7px 8px;text-align:right}.li th:first-child{text-align:left;border-radius:5px 0 0 5px}.li th:last-child{border-radius:0 5px 5px 0}
@@ -52,7 +83,11 @@
 
     // ---- the numbers: a blank price shows nothing, and "show prices" off hides every price ----
     const SHOW = q.show_prices !== false, priced = (l) => SHOW && l.rate !== '' && l.rate != null && !isNaN(+l.rate);
-    const main = m.lines, ex = m.extras, amt = (l) => (priced(l) ? (+l.qty || 0) * (+l.rate || 0) : 0);
+    const isColl = (l) => /collect/i.test(l.desc || '') && !(l.rate !== '' && l.rate != null && +l.rate > 0);
+    const collLine = SALE ? m.extras.find(isColl) : null, delLine = m.extras.find((l) => /deliver/i.test(l.desc || ''));
+    // where the buyer takes the unit from – its own panel on page 2, not a line in the price table
+    const HO = q.handover || (collLine ? { mode: 'yard', place: 'Compton’s Yard', address: collLine.notes || 'Grovebury Road, Leighton Buzzard LU7 4TS' } : delLine ? { mode: 'delivery' } : SALE ? { mode: 'yard', place: 'Compton’s Yard', address: 'Grovebury Road, Leighton Buzzard LU7 4TS' } : null);
+    const main = m.lines, ex = m.extras.filter((l) => l !== collLine), amt = (l) => (priced(l) ? (+l.qty || 0) * (+l.rate || 0) : 0);
     const once = ex.filter((l) => l.per !== 'week').reduce((s, l) => s + amt(l), 0), wkx = ex.filter((l) => l.per === 'week').reduce((s, l) => s + amt(l), 0);
     const hireWk = main.filter((l) => l.type === 'hire').reduce((s, l) => s + amt(l), 0), sale = main.filter((l) => l.type !== 'hire').reduce((s, l) => s + amt(l), 0);
     const totalEx = sale + once + wkx * 52 / 12, vat = totalEx * 0.2, anyPrice = [...main, ...ex].some(priced), mainPriced = main.some(priced);
@@ -86,6 +121,9 @@
       return `<tr><td><b>${esc(l.desc || '')}</b>${d ? `<div class="d">${esc(d)}</div>` : ''}${l.units && l.units.length ? `<div class="d">Units: ${esc(l.units.join(', '))}</div>` : ''}</td><td>${p || qn > 1 || l.type !== 'charge' ? qn : ''}</td><td>${p ? gbp2(l.rate) + (wk ? '<div class="d">a week</div>' : '') : ''}</td>${SALE ? '' : `<td>${hire && l.term ? l.term + ' months' : ''}</td>`}<td>${p ? `<b>${gbp2(amt(l))}</b>${wk ? '<div class="d">a week</div>' : ''}` : ''}</td></tr>`; };
     const tots = !anyPrice ? '' : SALE ? `${sale ? `<div><span>Unit price</span><b>${gbp(sale)}</b></div>` : ''}${once || wkx ? `<div><span>Extras</span><b>${gbp(once + wkx * 52 / 12)}</b></div>` : ''}<div><span>Total ex VAT</span><b>${gbp(totalEx)}</b></div><div><span>VAT 20%</span><b>${gbp(vat)}</b></div><div class="m"><span>Total to pay</span><b>${gbp(totalEx + vat)}</b><i>including VAT</i></div>`
       : `${hireWk ? `<div><span>Hire</span><b>${gbp(hireWk)} / wk</b></div>` : ''}${wkx ? `<div><span>Weekly extras</span><b>${gbp(wkx)} / wk</b></div>` : ''}${once ? `<div><span>One-off extras</span><b>${gbp(once)}</b></div>` : ''}${hireWk + wkx ? `<div class="m"><span>Per month, ex VAT</span><b>${gbp((hireWk + wkx) * 52 / 12)}</b><i>${gbp(hireWk + wkx)} a week × 52 ÷ 12</i></div>` : ''}`;
+    const hoBox = !HO || !SALE ? '' : `<div style="flex:0 1 270px;background:#F4F7FC;border:1px solid var(--line);border-left:4px solid var(--or);border-radius:6px;padding:7px 11px;display:flex;gap:9px;align-items:flex-start">${ico('pin', 24)}<div style="font-size:9.5px;line-height:1.45;color:var(--grey)">${HO.mode === 'delivery'
+        ? `<b style="color:var(--dk);font-size:10.5px">Delivery to your site</b><br>${esc(HO.address || q.site || 'Address to be confirmed')}`
+        : `<b style="color:var(--dk);font-size:10.5px">Collection from ${esc(HO.place || 'Compton’s Yard')}</b><br>${esc(HO.address || '')}`}</div></div>`;
     const terms = String(q.terms || '').split('\n').map((x) => x.trim()).filter(Boolean);
     const addr = String(q.customer_address || '').split('\n').filter(Boolean).map(esc).join(', ');
     const SIG = ['Name', 'Position', 'Signature', 'Date', 'Purchase order no.', SALE ? 'Collection / delivery date' : 'Required start date'];
@@ -100,35 +138,62 @@
         ${q.intro ? `<div class="body" style="font-size:11px">${esc(q.intro)}</div>` : ''}
         <div class="row">${card('contact', 'PREPARED FOR', kv([['Company', '<span style="font-weight:700">' + esc(q.customer || '') + '</span>'], ['Address', addr], ['Contact', esc(q.contact_name || '')], ['Email', esc(q.contact_email || '')], ['Phone', esc(q.contact_phone || '')], ['Site / delivery', esc(q.site || '')]]))}
           ${card('answers', 'YOUR CONTACT', kv([['Name', esc(m.who)], ['Phone', C.phone + (SALE ? ', option 1' : ', option 2')], ['Email', C.mail], ['Company', 'Tanker Rent UK Ltd<br>trading as Compton Tankers']]))}</div>
-        ${card('tick', SALE ? 'WHAT YOU ARE BUYING' : 'WHAT YOU ARE HIRING', `<table class="li"><tr><th>Description</th><th>Qty</th><th>${SALE ? 'Price' : 'Rate'}</th>${SALE ? '' : '<th>Min term</th>'}<th>Total</th></tr>${main.map(row).join('')}${ex.length ? `<tr class="sub"><td colspan="${SALE ? 4 : 5}">${ex.some(priced) ? 'EXTRAS' : 'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}` : ''}</table>${tots ? `<div class="tots" style="margin-top:auto;padding-top:10px">${tots}</div>` : ''}`, 'flex:1 1 auto!important;display:flex;flex-direction:column;min-height:250px')}
+        ${card('tick', SALE ? 'WHAT YOU ARE BUYING' : 'WHAT YOU ARE HIRING', `<table class="li"><tr><th>Description</th><th>Qty</th><th>${SALE ? 'Price' : 'Rate'}</th>${SALE ? '' : '<th>Min term</th>'}<th>Total</th></tr>${main.map(row).join('')}${ex.length ? `<tr class="sub"><td colspan="${SALE ? 4 : 5}">${ex.some(priced) ? 'EXTRAS' : 'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}` : ''}</table><div style="margin-top:auto;padding-top:10px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between">${hoBox}${tots ? `<div class="tots" style="margin-top:0">${tots}</div>` : ''}</div>`, 'flex:1 1 auto!important;display:flex;flex-direction:column;min-height:250px')}
         ${terms.length ? card('terms', 'TERMS', `<ul class="tm" style="column-count:2;column-gap:22px">${terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
         ${card('answers', 'TO ACCEPT', accept)}
       </div>${FOOT}</div>`;
 
-    // ---- sales: page 3 the unit and its full specification (key details and inspection report in one) ----
+    // ---- sales: page 3 – the unit: description, highlights, compartment diagram and grouped specification ----
     let p3 = '', pph = '', p5 = '';
-    const rowsOk = ins ? ins.rows.filter(([, l, v]) => !/^(skipped|skip|n\/a|not available|none|-)$/i.test(String(v).trim()) && !/video|inspector|reg match|inspection date/i.test(l)) : [];
+    const NA = /^(skipped|skip|n\/a|not available|none|-|available on request|on request)$/i;
+    const tidy = (v) => { v = String(v ?? '').trim().replace(/\s+/g, ' '); return /^[A-Z][A-Z\s-]{3,}$/.test(v) ? v.charAt(0) + v.slice(1).toLowerCase() : v; };
+    const rowsAll = ins ? ins.rows.filter(([g, l]) => !/video|inspector|reg match|inspection date|registration \/ id|vehicle type|location/i.test(l) && !/^job$|walkaround/i.test(g)) : [];
+    const rowsOk = rowsAll.filter(([, , v]) => String(v ?? '').trim() && !NA.test(String(v).trim())).map(([g, l, v]) => [g, l, /^\d{4,}$/.test(String(v).trim()) && /mileage|km|hours/i.test(l) ? (+v).toLocaleString('en-GB') : tidy(v)]);
     const pick = (re) => { const r = rowsOk.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
+    const onReq = rowsAll.filter(([g, , v]) => /certificat|date/i.test(g) && /on request/i.test(String(v))).map(([, l]) => l.replace(/ (expiry|due) date$/i, '').replace(/ date$/i, ''));
+    // compartments: "7,600 L / 7,600 L / … = 42,800 L"
+    const compRaw = pick(/compartment sizes/i), comps = compRaw ? compRaw.split('=')[0].split('/').map((x) => +String(x).replace(/[^\d.]/g, '')).filter((x) => x > 0) : [];
+    const compTotal = comps.reduce((t, x) => t + x, 0), capTxt = pick(/total plated capacity|^capacity/i) || (compTotal ? compTotal.toLocaleString('en-GB') + ' L' : '');
+    const nComp = pick(/number of compartments/i) || (comps.length ? String(comps.length) : '');
+    const axle = [pick(/axle layout/i), pick(/axle manufacturer/i)].filter(Boolean).join(' · '), susp = pick(/^suspension/i), HLPUMP = pick(/vac pump make/i);
+    const HL = [['capacity', capTxt, 'Capacity'], ['compartments', nComp && nComp !== '1' ? nComp : '', 'Compartments'], ['material', pick(/tank material/i), 'Tank'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['pump', HLPUMP, 'Vac pump'], ['year', pick(/^year/i), 'Year'], ['condition', pick(/^condition$/i).replace(/^used\s*[–-]\s*/i, ''), 'Condition']].filter((h) => h[1]).slice(0, 5);
+    // a written description: the one saved on the stock record, otherwise drafted from the inspection
+    const autoLine = /inspected .* full report attached|sold as seen$/i.test(String(U.long || '').trim()) && String(U.long || '').length < 200;
+    const draftDesc = () => W.CT.draftUnitDesc(ins ? ins.rows : [], ins ? ins.date : '', U.type);
+    const desc = U.long && !autoLine ? U.long : draftDesc();
     if (SALE && (U.long || rowsOk.length)) {
-      const groups = []; rowsOk.forEach(([g, l, v]) => { let G = groups.find((x) => x.g.toLowerCase() === String(g).toLowerCase()); if (!G) { G = { g, rows: [] }; groups.push(G); } G.rows.push([l, /^\d{4,}$/.test(String(v)) && /mileage|km|hours/i.test(l) ? (+v).toLocaleString('en-GB') : v]); });
-      const pages = []; let cur = [], n = 0, cap = 52; groups.forEach((G) => { const sz = G.rows.length + 2; if (n + sz > cap && cur.length) { pages.push(cur); cur = []; n = 0; cap = 80; } cur.push(G); n += sz; }); if (cur.length) pages.push(cur);
-      const spec = (pg) => `<div class="cols">${pg.map((G) => `<div class="grp"><div class="gh">${esc(G.g)}</div>${G.rows.map(([l, v]) => `<div class="kv"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`).join('')}</div>`;
+      const MAP = [['VEHICLE', 'condition', /^vehicle$/i], ['TANK &amp; EQUIPMENT', 'material', /tank|equipment|pump|vacuum|jetting/i], ['RUNNING GEAR', 'running', /chassis|driveline|tyre|axle|brake|engine/i], ['CERTIFICATES', 'certs', /certificat|dates/i], ['WEIGHTS &amp; DIMENSIONS', 'dimensions', /weight|dimension/i], ['PAPERWORK &amp; KEYS', 'answers', /paperwork|keys|history/i]];
+      const RG = /axle|suspension|brake|tyre|landing leg|gearbox|engine|mileage/i, whereG = (g, l) => (RG.test(l) ? 2 : MAP.findIndex(([, , re]) => re.test(g)));
+      const ALWAYS = (g, l) => /certificat|dates/i.test(g) || /api coupler|vapour recovery|control box|tank insulation/i.test(l);   // listed even when blank, so the page keeps its shape
+      const shown = rowsAll.filter(([g, l, v]) => !/compartment sizes/i.test(l) && (rowsOk.some((r) => r[0] === g && r[1] === l) || ALWAYS(g, l)))
+        .map(([g, l, v]) => { const ok = rowsOk.find((r) => r[0] === g && r[1] === l); return [g, /certificat|dates/i.test(g) ? l.replace(/ (expiry|due) date$/i, '').replace(/ date$/i, '') : l, ok ? ok[2] : 'Available on request']; });
+      const groups = MAP.map(([t, k], i) => ({ t, k, rows: shown.filter(([g, l]) => whereG(g, l) === i).sort((a, b) => (a[2] === 'Available on request') - (b[2] === 'Available on request')) }));
+      shown.forEach((r) => { if (whereG(r[0], r[1]) < 0) groups[0].rows.push(r); });
+      const TPL = SPEC[U.vtype];
+      if (TPL) {   // the set template for this kind of unit replaces the inspection's own grouping
+        const find = (alts) => { for (const a of alts.split('|')) { const r = rowsOk.find(([, l]) => l.toLowerCase() === a.toLowerCase()); if (r) return r[2]; } return ''; };
+        groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.map((x) => { const [alts, shownAs] = x.split('='); const v = find(alts); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
+      }
+      const cards = groups.filter((g) => g.rows.length || g.note).map((g) => `<div class="card sc">${`<div class="hd">${ico(g.k, 26)}<h3 style="font-size:13px">${g.t}</h3></div><div class="ul"></div>`}${g.rows.map(([, l, v]) => `<div class="kv"><span>${esc(l)}</span><b${v === 'Available on request' ? ' style="color:var(--grey);font-weight:500;font-style:italic"' : ''}>${esc(v)}</b></div>`).join('')}${g.note ? `<div class="body" style="font-size:9.5px;margin-top:${g.rows.length ? 6 : 0}px">${esc(g.note)}</div>` : ''}</div>`).join('');
+      const compBar = comps.length > 1 ? `<div class="card" style="padding:10px 16px"><div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:11px;font-weight:700;color:var(--dk)">COMPARTMENTS <span style="color:var(--grey);font-weight:500">front to rear</span></div><div style="font-size:11px;font-weight:700;color:var(--or)">${compTotal.toLocaleString('en-GB')} L total</div></div>
+          <div style="display:flex;gap:4px;margin-top:8px;height:46px;align-items:stretch">${comps.map((c, i) => `<div style="flex:${c} 1 0;background:${i % 2 ? '#164698' : '#0B2A66'};border-radius:${i === 0 ? '14px 4px 4px 14px' : i === comps.length - 1 ? '4px 14px 14px 4px' : '4px'};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15"><span style="font-size:8px;color:#FDBA8C;font-weight:600">C${i + 1}</span><b style="font-size:11px">${c.toLocaleString('en-GB')} L</b></div>`).join('')}</div></div>` : '';
+      const hl = HL.length ? `<div style="display:grid;grid-template-columns:repeat(${HL.length},1fr);gap:8px">${HL.map(([k, v, l]) => `<div style="background:#F4F7FC;border:1px solid var(--line);border-radius:8px;padding:9px 8px;display:flex;gap:8px;align-items:center">${ico(k, 30)}<div style="min-width:0"><div style="font-size:12.5px;font-weight:700;color:var(--dk);line-height:1.15">${esc(v)}</div><div style="font-size:8.5px;color:var(--grey);text-transform:uppercase;letter-spacing:.3px;margin-top:2px">${esc(l)}</div></div></div>`).join('')}</div>` : '';
       const sub = ins ? 'INSPECTED ' + esc(ins.date).toUpperCase() + (ins.status === 'reviewed' ? ' · CHECKED BY COMPTON TANKERS' : '') : 'THE UNIT ON THIS QUOTATION';
       p3 = `<div class="sheet">${HDR}${head(esc(title), sub)}
-        <div class="stack" style="top:156px;height:${FT - 172}px">
-          ${card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(U.long || 'Full specification below.')}</div>`)}
-          ${pages.length ? card('condition', 'SPECIFICATION &amp; INSPECTION', spec(pages[0])) : ''}
-        </div>${FOOT}</div>` +
-        pages.slice(1).map((pg) => `<div class="sheet">${HDR}${head('Specification continued', esc(title).toUpperCase())}<div class="stack" style="top:156px;height:${FT - 172}px">${card('condition', 'SPECIFICATION &amp; INSPECTION', spec(pg), 'flex:1 1 auto!important')}</div>${FOOT}</div>`).join('');
+        <div class="stack" style="top:150px;height:${FT - 162}px">
+          ${card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(desc)}</div>`)}
+          ${hl}${compBar}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch">${cards}</div>
+        </div>${FOOT}</div>`;
     }
-    // ---- sales: every photo, six to a page, with the high-resolution link ----
+    // ---- sales: every photo at its own 4:3 shape (nothing trimmed), six to a page; a short last page gets bigger photos ----
     if (SALE && photos.length) {
       const per = 6, n = Math.ceil(photos.length / per);
       for (let k = 0; k < photos.length; k += per) {
-        const set = photos.slice(k, k + per), h = set.length > 4 ? 248 : set.length > 2 ? 300 : 360;
+        const set = photos.slice(k, k + per), w = set.length <= 2 ? 560 : set.length <= 4 ? 368 : 350, cols = set.length <= 2 ? 1 : 2;
         pph += `<div class="sheet">${HDR}${head('Photos', esc(title).toUpperCase() + (n > 1 ? ' · ' + (k / per + 1) + ' OF ' + n : ''))}
           ${LINK && k === 0 ? `<a class="a" href="${esc(LINK)}#photos" style="right:24px;top:100px;background:var(--or);color:#fff;font-weight:700;font-size:11px;padding:8px 14px;border-radius:6px;text-decoration:none">View every photo in high resolution →</a>` : ''}
-          <div class="a" style="left:20px;top:156px;width:${SW - 40}px;display:grid;grid-template-columns:1fr 1fr;gap:14px 12px">${set.map((x) => `<figure style="margin:0"><img class="pic" src="${x.src}" style="height:${h}px"><figcaption style="font-size:9.5px;color:var(--grey);margin-top:4px">${esc(x.label || '')}</figcaption></figure>`).join('')}</div>${FOOT}</div>`;
+          <div class="a" style="left:0;width:${SW}px;top:150px;display:grid;grid-template-columns:repeat(${cols},${w}px);justify-content:center;gap:10px 14px">${set.map((x) => `<figure style="margin:0"><img class="pic" src="${x.src}" style="width:${w}px;height:${Math.round(w * 3 / 4)}px;object-fit:cover"><figcaption style="font-size:9.5px;color:var(--grey);margin-top:3px">${esc(x.label || '')}</figcaption></figure>`).join('')}</div>${FOOT}</div>`;
       }
     }
     // ---- sales: last page – for sale, ready to go; export and workshops ----
@@ -139,7 +204,7 @@
       p5 = `<div class="sheet"><img class="a" src="${P}bg_swoosh.png" style="right:-150px;top:-240px;height:700px"><img class="a" src="${P}compton-logo.png" style="right:34px;top:30px;width:210px">
         <div class="a" style="left:40px;top:60px;font-size:44px;font-weight:700;color:var(--dk);line-height:1.2;letter-spacing:-.6px">For sale.<br>Ready to go.</div><div class="a" style="left:40px;top:182px;width:52px;height:5px;background:var(--or)"></div>
         <div class="a body" style="left:40px;top:204px;width:${front ? 380 : SW - 80}px;font-size:11px">${esc(`This ${title} is for sale now. It has been inspected, photographed and documented, so you know what you are buying before you visit.`)}<br><br>Compton Tankers deals straight: quick answers, clear options, fair terms and one experienced point of contact from enquiry to handover.</div>
-        ${front ? `<img class="a pic" src="${front}" style="left:448px;top:140px;width:306px;height:200px">` : ''}
+        ${front ? `<img class="a pic" src="${front}" style="left:454px;top:128px;width:300px;height:225px">` : ''}
         <div class="stack" style="top:390px;height:${FT - 406}px">
           <div class="card" style="padding:14px 18px"><div style="display:flex;align-items:center;gap:12px">${ico('export', 44)}<div><div style="font-size:16px;font-weight:700;color:var(--dk)">UK SHIPPING OR WORLDWIDE EXPORT</div><div style="font-size:9.5px;color:var(--grey)">We support export to buyers worldwide – shipping, documents and loading.</div><div style="font-size:9px;color:var(--or);margin-top:2px;font-style:italic">Please use these as guide prices – shipping rates change regularly.</div></div></div>
             <div style="display:flex;gap:26px;margin-top:10px"><div style="width:230px"><div class="gh" style="font-size:10px;font-weight:700;color:var(--or);margin-bottom:2px">DIMENSIONS &amp; WEIGHT</div>${dims.length ? kv(dims) : '<div class="kv"><span>Details on request</span></div>'}</div>
