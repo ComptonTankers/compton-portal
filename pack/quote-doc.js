@@ -23,7 +23,7 @@
       ['CERTIFICATES', 'certs', ['MOT expiry date=MOT', 'ADR expiry date=ADR', 'Safe loading pass expiry date=Safe loading pass', 'Tank test due date=Tank test', 'VTG plating expiry date=VTG plating']]],
     rigid_waste: [
       ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Body type', 'Condition', 'Mileage']],
-      ['TANK &amp; EQUIPMENT', 'material', ['Total plated capacity=Capacity', 'Tank material', 'Vac pump make and model=Vac pump', 'Jetting pump make and model=Jetting pump', 'Tipping tank?|Tipping / discharge method=Tipping', 'Rear door', 'Tank construction']],
+      ['TANK &amp; EQUIPMENT', 'material', ['Vac pump make and model', 'Jetting pump make and model', 'Number of compartments', 'Compartment sizes (front to rear)', 'Tank construction', 'Tipping tank?|Tipping / discharge method', 'Rear door', 'Total plated capacity', 'Tank material']],   // worded exactly as the inspection asks
       ['RUNNING GEAR', 'running', ['Axle layout', 'Gearbox', 'Engine power', 'Emission class', 'Suspension', 'Tyre size', 'Tyre make(s)=Tyres']],
       ['CERTIFICATES &amp; PAPERWORK', 'certs', ['MOT expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'DVS star rating', 'V5C (logbook) present?=V5C logbook', 'Number of keys=Keys', 'Service history']]]
   };
@@ -33,13 +33,14 @@
     const ok = (rows || []).filter(([g, , v]) => !/^job$/i.test(g) && String(v ?? '').trim() && !NA.test(String(v).trim()));
     const pick = (re) => { const r = ok.find(([, l]) => re.test(l)); if (!r) return ''; const v = String(r[2]).trim().replace(/\s+/g, ' '); return /^[A-Z][A-Z\s-]{3,}$/.test(v) ? v.charAt(0) + v.slice(1).toLowerCase() : v; };
     const compRaw = pick(/compartment sizes/i), comps = compRaw ? compRaw.split('=')[0].split('/').map((x) => +String(x).replace(/[^\d.]/g, '')).filter((x) => x > 0) : [];
-    const compTotal = comps.reduce((t, x) => t + x, 0), capTxt = pick(/total plated capacity|^capacity/i) || (compTotal ? compTotal.toLocaleString('en-GB') + ' L' : '');
+    const CU = /gal|\dg\b|\dg$/i.test(compRaw) ? ' gallons' : ' L';
+    const compTotal = comps.reduce((t, x) => t + x, 0), capTxt = pick(/total plated capacity|^capacity/i) || (compTotal ? compTotal.toLocaleString('en-GB') + CU : '');
     const susp = pick(/^suspension/i), axle = pick(/axle layout/i), axm = pick(/axle manufacturer/i);
     const mk = pick(/^make$/i), md = pick(/^model$/i), yr = pick(/^year/i), body = pick(/body type/i) || typeLabel || '';
     const what = [yr, mk, md && !body.toLowerCase().includes(md.toLowerCase()) ? md : '', body.toLowerCase()].filter(Boolean).join(' ').replace(/\s+/g, ' ');
     const tm = pick(/tank material/i), tank = [tm ? (/^[aeiou]/i.test(tm) ? 'an ' : 'a ') + tm.toLowerCase() + ' tank' : '', capTxt ? capTxt + ' total' + (comps.length > 1 ? ' across ' + comps.length + ' compartments' : '') : ''].filter(Boolean).join(', ');
     const gear = [axle ? axle.toLowerCase() : '', axm, 'running gear'].filter(Boolean).join(' ') + (susp ? ' on ' + susp.toLowerCase() + ' suspension' : '') + (pick(/brake type/i) ? ' with ' + pick(/brake type/i).toLowerCase() + ' brakes' : '');
-    const pump = pick(/vac pump make/i), eng = [pick(/engine power/i), pick(/emission class/i), pick(/^gearbox$/i) ? pick(/^gearbox$/i).toLowerCase() + ' gearbox' : ''].filter(Boolean).join(', ');
+    const pump = pick(/vac pump make/i).replace(/\.$/, ''), eng = [pick(/engine power/i), pick(/emission class/i), pick(/^gearbox$/i) ? pick(/^gearbox$/i).toLowerCase() + ' gearbox' : ''].filter(Boolean).join(', ');
     const cond = pick(/^condition$/i);
     return [what ? what.charAt(0).toUpperCase() + what.slice(1) + (tank ? ' with ' + tank : '') + '.' : '', pump ? pump + ' vacuum pump.' : '', eng ? eng.charAt(0).toUpperCase() + eng.slice(1) + '.' : '', axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
       cond ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', 'Sold as seen.'].filter(Boolean).join(' ');
@@ -153,9 +154,10 @@
     const onReq = rowsAll.filter(([g, , v]) => /certificat|date/i.test(g) && /on request/i.test(String(v))).map(([, l]) => l.replace(/ (expiry|due) date$/i, '').replace(/ date$/i, ''));
     // compartments: "7,600 L / 7,600 L / … = 42,800 L"
     const compRaw = pick(/compartment sizes/i), comps = compRaw ? compRaw.split('=')[0].split('/').map((x) => +String(x).replace(/[^\d.]/g, '')).filter((x) => x > 0) : [];
-    const compTotal = comps.reduce((t, x) => t + x, 0), capTxt = pick(/total plated capacity|^capacity/i) || (compTotal ? compTotal.toLocaleString('en-GB') + ' L' : '');
+    const CU = /gal|\dg\b|\dg$/i.test(compRaw) ? ' gallons' : ' L';   // sizes may be given in gallons ("3200g")
+    const compTotal = comps.reduce((t, x) => t + x, 0), capTxt = pick(/total plated capacity|^capacity/i) || (compTotal ? compTotal.toLocaleString('en-GB') + CU : '');
     const nComp = pick(/number of compartments/i) || (comps.length ? String(comps.length) : '');
-    const axle = [pick(/axle layout/i), pick(/axle manufacturer/i)].filter(Boolean).join(' · '), susp = pick(/^suspension/i), HLPUMP = pick(/vac pump make/i);
+    const axle = [pick(/axle layout/i), pick(/axle manufacturer/i)].filter(Boolean).join(' · '), susp = pick(/^suspension/i), HLPUMP = pick(/vac pump make/i).split(/\s[-–]\s|,/)[0].replace(/\.$/, '');
     const HL = [['capacity', capTxt, 'Capacity'], ['compartments', nComp && nComp !== '1' ? nComp : '', 'Compartments'], ['material', pick(/tank material/i), 'Tank'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['pump', HLPUMP, 'Vac pump'], ['year', pick(/^year/i), 'Year'], ['condition', pick(/^condition$/i).replace(/^used\s*[–-]\s*/i, ''), 'Condition']].filter((h) => h[1]).slice(0, 5);
     // a written description: the one saved on the stock record, otherwise drafted from the inspection
     const autoLine = /inspected .* full report attached|sold as seen$/i.test(String(U.long || '').trim()) && String(U.long || '').length < 200;
@@ -175,8 +177,8 @@
         groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.map((x) => { const [alts, shownAs] = x.split('='); const v = find(alts); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
       }
       const cards = groups.filter((g) => g.rows.length || g.note).map((g) => `<div class="card sc">${`<div class="hd">${ico(g.k, 26)}<h3 style="font-size:13px">${g.t}</h3></div><div class="ul"></div>`}${g.rows.map(([, l, v]) => `<div class="kv"><span>${esc(l)}</span><b${v === 'Available on request' ? ' style="color:var(--grey);font-weight:500;font-style:italic"' : ''}>${esc(v)}</b></div>`).join('')}${g.note ? `<div class="body" style="font-size:9.5px;margin-top:${g.rows.length ? 6 : 0}px">${esc(g.note)}</div>` : ''}</div>`).join('');
-      const compBar = comps.length > 1 ? `<div class="card" style="padding:10px 16px"><div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:11px;font-weight:700;color:var(--dk)">COMPARTMENTS <span style="color:var(--grey);font-weight:500">front to rear</span></div><div style="font-size:11px;font-weight:700;color:var(--or)">${compTotal.toLocaleString('en-GB')} L total</div></div>
-          <div style="display:flex;gap:4px;margin-top:8px;height:46px;align-items:stretch">${comps.map((c, i) => `<div style="flex:${c} 1 0;background:${i % 2 ? '#164698' : '#0B2A66'};border-radius:${i === 0 ? '14px 4px 4px 14px' : i === comps.length - 1 ? '4px 14px 14px 4px' : '4px'};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15"><span style="font-size:8px;color:#FDBA8C;font-weight:600">C${i + 1}</span><b style="font-size:11px">${c.toLocaleString('en-GB')} L</b></div>`).join('')}</div></div>` : '';
+      const compBar = comps.length > 1 ? `<div class="card" style="padding:10px 16px"><div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:11px;font-weight:700;color:var(--dk)">COMPARTMENTS <span style="color:var(--grey);font-weight:500">front to rear</span></div><div style="font-size:11px;font-weight:700;color:var(--or)">${compTotal.toLocaleString('en-GB')}${CU} total</div></div>
+          <div style="display:flex;gap:4px;margin-top:8px;height:46px;align-items:stretch">${comps.map((c, i) => `<div style="flex:${c} 1 0;background:${i % 2 ? '#164698' : '#0B2A66'};border-radius:${i === 0 ? '14px 4px 4px 14px' : i === comps.length - 1 ? '4px 14px 14px 4px' : '4px'};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15"><span style="font-size:8px;color:#FDBA8C;font-weight:600">C${i + 1}</span><b style="font-size:11px">${c.toLocaleString('en-GB')}${CU === ' L' ? ' L' : ' gal'}</b></div>`).join('')}</div></div>` : '';
       const hl = HL.length ? `<div style="display:grid;grid-template-columns:repeat(${HL.length},1fr);gap:8px">${HL.map(([k, v, l]) => `<div style="background:#F4F7FC;border:1px solid var(--line);border-radius:8px;padding:9px 8px;display:flex;gap:8px;align-items:center">${ico(k, 30)}<div style="min-width:0"><div style="font-size:12.5px;font-weight:700;color:var(--dk);line-height:1.15">${esc(v)}</div><div style="font-size:8.5px;color:var(--grey);text-transform:uppercase;letter-spacing:.3px;margin-top:2px">${esc(l)}</div></div></div>`).join('')}</div>` : '';
       const sub = ins ? 'INSPECTED ' + esc(ins.date).toUpperCase() + (ins.status === 'reviewed' ? ' · CHECKED BY COMPTON TANKERS' : '') : 'THE UNIT ON THIS QUOTATION';
       p3 = `<div class="sheet">${HDR}${head(esc(title), sub)}
