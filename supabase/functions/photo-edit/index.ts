@@ -1,0 +1,67 @@
+// Converts one inspection photo for sales: keeps the vehicle exactly as it is and replaces only the background.
+// Needs the secret OPENAI_API_KEY. The app adds the Compton logo itself afterwards, so the AI never draws text or logos.
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+// the fixed script – every photo gets exactly the same instructions
+const PROMPT = `Edit this photo of a commercial tanker vehicle for a sales listing.
+STRICT RULES – follow every one:
+1. Keep the vehicle EXACTLY as it is. Do not change its shape, size, position, colour, livery, markings, signs, hazard plates, number plates, wheels, dents, wear or any other detail. Do not redraw, sharpen, clean or "improve" the vehicle.
+2. Do not crop, zoom, rotate or move the camera. Keep the same angle, framing and aspect ratio so every part of the vehicle that is in the photo stays in the photo.
+3. Replace ONLY the background and the ground with a clean, realistic UK commercial yard: a modern grey industrial building behind, clean concrete hardstanding, soft overcast daylight and a natural sky.
+4. Match the lighting on the vehicle and add a natural soft shadow under it so it sits realistically on the ground.
+5. Do not add any people, other vehicles, text, logos, labels or watermarks.
+6. Photorealistic, professional dealer-quality photograph.`;
+
+const MODELS = (Deno.env.get('PHOTO_MODEL') || 'gpt-image-2.5-sunburst,gpt-image-2,gpt-image-1.5,gpt-image-1').split(',').map((s) => s.trim()).filter(Boolean);
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const key = Deno.env.get('OPENAI_API_KEY');
+    if (!key) return json({ error: 'not_configured', message: 'The OpenAI API key has not been added to Supabase yet (Edge Functions → Secrets → OPENAI_API_KEY).' });
+    const auth = req.headers.get('Authorization') || '';
+    const url = Deno.env.get('SUPABASE_URL')!; const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const who = await fetch(url + '/auth/v1/user', { headers: { apikey: anon, Authorization: auth } });
+    if (!who.ok) return json({ error: 'not_signed_in', message: 'Please sign in again.' }, 401);
+    const { job_id, path, check } = await req.json();
+    if (check) {   // free test: is the key valid, and which image model can this account use?
+      let msg = '';
+      for (const m of MODELS) { const r = await fetch('https://api.openai.com/v1/models/' + encodeURIComponent(m), { headers: { Authorization: 'Bearer ' + key } }); if (r.ok) return json({ ok: true, model: m }); const o = await r.json().catch(() => ({})); msg = o?.error?.message || ('error ' + r.status); if (r.status === 401) break; }
+      return json({ error: 'key_problem', message: msg });
+    }
+    if (!job_id || !path) return json({ error: 'bad_request', message: 'Missing job or picture.' }, 400);
+    // the picture must belong to this inspection
+    const jr = await fetch(url + '/rest/v1/jobs?id=eq.' + encodeURIComponent(job_id) + '&select=id,data', { headers: { apikey: anon, Authorization: auth } });
+    const job = jr.ok ? (await jr.json())[0] : null;
+    if (!job) return json({ error: 'no_job', message: 'Could not open that inspection.' }, 403);
+    const known = new Set([...(job.data?.photos || []), ...(job.data?.archive || [])].map((p: any) => p && p.path).filter(Boolean));
+    if (!known.has(path)) return json({ error: 'not_in_job', message: 'That picture is not part of this inspection.' }, 403);
+    const ir = await fetch(url + '/storage/v1/object/authenticated/inspections/' + path.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: anon, Authorization: auth } });
+    if (!ir.ok) return json({ error: 'no_picture', message: 'Could not read the picture.' }, 404);
+    const ct = (ir.headers.get('content-type') || 'image/jpeg').split(';')[0];
+    const img = new Blob([await ir.arrayBuffer()], { type: ct });
+
+    let last = '';
+    for (const model of MODELS) {
+      for (const full of [true, false]) {   // retry without the optional settings if a model does not accept them
+        const fd = new FormData();
+        fd.append('model', model); fd.append('prompt', PROMPT); fd.append('image', img, 'photo.' + (ct.includes('png') ? 'png' : 'jpg'));
+        if (full) { fd.append('quality', 'high'); fd.append('size', 'auto'); }
+        const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd });
+        const out = await r.json().catch(() => ({}));
+        if (r.ok && out?.data?.[0]?.b64_json) return json({ image: out.data[0].b64_json, model });
+        last = out?.error?.message || ('error ' + r.status);
+        if (/billing|quota|credit|verif|invalid_api_key|incorrect api key|safety|rejected/i.test(last)) return json({ error: 'ai_failed', message: last });
+        if (/model/i.test(last) && /not|exist|access|support/i.test(last)) break;   // try the next model
+      }
+    }
+    return json({ error: 'ai_failed', message: last || 'The picture could not be converted.' });
+  } catch (e) {
+    return json({ error: 'failed', message: String((e as Error).message || e) }, 500);
+  }
+});

@@ -298,7 +298,10 @@ Keep the same camera angle and framing. Photorealistic, professional dealer-qual
   const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('not a readable picture')); i.src = src; });
   async function uploadPic(file, jobId, wm) {
     const im = await loadImg(URL.createObjectURL(file)); const sc = Math.min(1, 2000 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
-    if (wm) { try { const lg = await loadImg('assets/compton-logo.png'); const lw = c.width * .18, lh = lw * lg.height / lg.width; x.save(); x.globalAlpha = .65; x.drawImage(lg, c.width - lw - c.width * .02, c.height - lh - c.width * .02, lw, lh); x.restore(); } catch (e) { } }
+    if (wm === 'house') { try { const lg = await loadImg('assets/compton-logo-white.png'); const lw = c.width * .2, lh = lw * lg.height / lg.width, m = c.width * .025;   // house style: white logo bottom-left over a soft shade
+        const g = x.createLinearGradient(0, c.height - lh - m * 3, 0, c.height); g.addColorStop(0, 'rgba(8,25,60,0)'); g.addColorStop(1, 'rgba(8,25,60,.45)'); x.fillStyle = g; x.fillRect(0, c.height - lh - m * 3, lw + m * 4, lh + m * 3);
+        x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = c.width * .006; x.drawImage(lg, m, c.height - lh - m, lw, lh); x.shadowBlur = 0; } catch (e) { } }
+    else if (wm) { try { const lg = await loadImg('assets/compton-logo.png'); const lw = c.width * .18, lh = lw * lg.height / lg.width; x.save(); x.globalAlpha = .65; x.drawImage(lg, c.width - lw - c.width * .02, c.height - lh - c.width * .02, lw, lh); x.restore(); } catch (e) { } }
     const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92)); const path = 'enhanced/' + jobId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '.jpg'; const sess = JSON.parse(localStorage.getItem('compton-dash-session') || 'null');
     const r = await fetch(window.SUPABASE_CONFIG.url + '/storage/v1/object/inspections/' + path, { method: 'POST', headers: { apikey: window.SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + sess.access_token, 'Content-Type': 'image/jpeg' }, body: blob });
     if (!r.ok) throw new Error('upload failed (' + r.status + ')'); return path;
@@ -473,6 +476,10 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     const fname = (n) => (reg + '-' + (n + 1) + '-' + (slots[n].p.label || slots[n].p.key)).replace(/[^A-Za-z0-9-]+/g, '_') + '.jpg';
     box.insertAdjacentHTML('beforeend', `<div class="card" id="s_sales"><h3 style="margin-top:0">Sales photos (ChatGPT)</h3>
       <div class="hint">Enhanced pictures <b>replace</b> the originals in this report. The originals are moved to an archive (shown under the photos) and can be restored or downloaded any time.</div>
+      <div style="margin:10px 0;padding:12px;border:2px solid #F15C16;border-radius:10px;background:#FFF7F2"><b>Convert pictures automatically</b> <span id="ss_ai" class="small muted">checking the connection…</span>
+        <div class="hint" style="margin-top:4px">Tick the pictures you want for sales (walkaround shots are ticked to start with) and press <b>Convert pictures</b>. Walkaround shots get the new yard background and the logo; any other ticked picture gets the logo only. The vehicle is never changed, and every original is kept in the archive. Each background change costs roughly 5–15p.</div>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="ss_cv">Convert pictures</button><a href="#" id="ss_all" class="small">tick all</a> <a href="#" id="ss_none" class="small">untick all</a> <span id="ss_cvm" class="small"></span></div></div>
+      <div class="small muted" style="margin:10px 0 4px">Or do it by hand in ChatGPT:</div>
       <div style="margin:10px 0"><b>1.</b> <button class="mini" id="ss_dl">Download all ${slots.length} photos (zip)</button> <span class="small muted">(numbered 1–${slots.length} – keep the number in the name. The zip has two folders: <b>1-background-and-logo</b> (${nW}) and <b>2-logo-only</b> (${nL}).)</span></div>
       <div style="margin:10px 0"><b>2.</b> In ChatGPT attach a photo <b>and the logo</b> (<a href="assets/compton-logo-white.png" download="compton-logo.png">download logo</a>), then paste the prompt for its folder. <a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://chatgpt.com/">Open ChatGPT</a>
         <div style="margin-top:8px"><b>Prompt A – background and logo</b> (walkaround photos, 1–${nW}) <button class="mini" id="ss_cp">Copy prompt A</button>
@@ -495,7 +502,33 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
         msg.textContent = `Downloaded ${slots.length} photos ✓`; } catch (er) { fail(er); } };
     const sl = q('#ss_slots');
     for (let n = 0; n < slots.length; n++) { const o = slots[n]; const u = await fileUrl(o.p.path);
-      sl.insertAdjacentHTML('beforeend', `<figure>${u ? `<img src="${u}" alt="">` : '<div class="phs">n/a</div>'}<figcaption><b>${n + 1}. ${esc(o.p.label || o.p.key)}</b> <span class="small muted">${o.walk ? 'prompt A' : 'prompt B'}</span> ${o.p.enhanced ? '<span class="pill g">enhanced</span>' : '<span class="pill a">original</span>'}<br><a href="#" data-slot="${o.i}">${o.p.enhanced ? 'Replace again' : 'Put enhanced picture here'}</a></figcaption></figure>`); }
+      sl.insertAdjacentHTML('beforeend', `<figure>${u ? `<img src="${u}" alt="">` : '<div class="phs">n/a</div>'}<figcaption><label style="display:inline-flex;gap:4px;align-items:center;font-weight:600;color:#C2410C"><input type="checkbox" data-cv="${n}" ${o.walk && !o.p.enhanced ? 'checked' : ''}> convert</label><br><b>${n + 1}. ${esc(o.p.label || o.p.key)}</b> <span class="small muted">${o.walk ? 'prompt A' : 'prompt B'}</span> ${o.p.enhanced ? '<span class="pill g">enhanced</span>' : '<span class="pill a">original</span>'}<br><a href="#" data-slot="${o.i}">${o.p.enhanced ? 'Replace again' : 'Put enhanced picture here'}</a></figcaption></figure>`); }
+    /* automatic conversion through the photo-edit function (OpenAI, fixed script) */
+    const cfg = window.SUPABASE_CONFIG, fnCall = async (body) => { const ss = await X.session(); const r = await fetch(cfg.url + '/functions/v1/photo-edit', { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return r.json().catch(() => ({ error: 'failed', message: 'error ' + r.status })); };
+    fnCall({ check: true }).then((r) => { q('#ss_ai').innerHTML = r.ok ? '<span style="color:#15803D">✓ connected to OpenAI</span>' : '<span style="color:#b3261e">' + esc(r.message || 'not connected') + '</span>'; }).catch(() => { q('#ss_ai').textContent = 'could not check the connection'; });
+    q('#ss_all').onclick = (e) => { e.preventDefault(); sl.querySelectorAll('[data-cv]').forEach((c) => { c.checked = true; }); };
+    q('#ss_none').onclick = (e) => { e.preventDefault(); sl.querySelectorAll('[data-cv]').forEach((c) => { c.checked = false; }); };
+    q('#ss_cv').onclick = async () => {
+      const pick = [...sl.querySelectorAll('[data-cv]:checked')].map((c) => slots[+c.dataset.cv]); const cm = q('#ss_cvm');
+      if (!pick.length) { cm.textContent = 'Tick at least one picture first.'; return; }
+      const nW = pick.filter((o) => o.walk).length;
+      if (!confirm(`Convert ${pick.length} picture${pick.length === 1 ? '' : 's'}?\n\n${nW} walkaround shot${nW === 1 ? '' : 's'}: new background + logo\n${pick.length - nW} other: logo only\n\nThe originals are kept in the archive.`)) return;
+      const btn = q('#ss_cv'); btn.disabled = true; const errs = [];
+      for (let k = 0; k < pick.length; k++) { const o = pick[k], name = o.p.label || o.p.key;
+        // always start from the original photo, never from an earlier edit
+        const orig = o.p.enhanced ? ((d.archive || []).filter((a) => a.key === o.p.key && !a.enhanced).pop() || {}).path : o.p.path;
+        cm.textContent = `${k + 1} of ${pick.length}: ${name}${o.walk ? ' – changing the background (about 30–60 seconds)…' : ' – adding the logo…'}`;
+        try { if (!orig) throw new Error('original not found');
+          let blob;
+          if (o.walk) { const r = await fnCall({ job_id: j.id, path: orig }); if (!r.image) throw new Error(r.message || 'not converted'); const bin = atob(r.image), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); blob = new Blob([u8], { type: 'image/png' }); }
+          else { const u = await fileUrl(orig); if (!u) throw new Error('could not read the original'); blob = await (await fetch(u)).blob(); }
+          const path = await uploadPic(new File([blob], 'photo.png', { type: blob.type }), j.id, 'house'); putEnhanced(d, o.i, path); await saveJob(j, d);
+        } catch (er) { errs.push(name + ': ' + ((er && er.message) || 'failed')); }
+      }
+      btn.disabled = false;
+      if (errs.length) alert('Some pictures were not converted:\n\n' + errs.join('\n'));
+      await refresh();
+    };
     sl.querySelectorAll('[data-slot]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.onchange = async () => { if (!f.files[0]) return; try { msg.textContent = 'Uploading…'; const path = await uploadPic(f.files[0], j.id, wm()); putEnhanced(d, +a.dataset.slot, path); await doneRefresh(); } catch (er) { fail(er); } }; f.click(); });
     q('#ss_up').onchange = async (e) => {
       let files = [...e.target.files]; if (!files.length) return;
