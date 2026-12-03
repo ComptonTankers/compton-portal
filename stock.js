@@ -477,7 +477,7 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     box.insertAdjacentHTML('beforeend', `<div class="card" id="s_sales"><h3 style="margin-top:0">Sales photos (ChatGPT)</h3>
       <div class="hint">Enhanced pictures <b>replace</b> the originals in this report. The originals are moved to an archive (shown under the photos) and can be restored or downloaded any time.</div>
       <div style="margin:10px 0;padding:12px;border:2px solid #F15C16;border-radius:10px;background:#FFF7F2"><b>Convert pictures automatically</b> <span id="ss_ai" class="small muted">checking the connection…</span>
-        <div class="hint" style="margin-top:4px">Tick the pictures you want for sales (walkaround shots are ticked to start with) and press <b>Convert pictures</b>. Walkaround shots get the new yard background and the logo; any other ticked picture gets the logo only. The vehicle is never changed, and every original is kept in the archive. Each background change costs roughly 5–15p.</div>
+        <div class="hint" style="margin-top:4px">Tick the pictures you want for sales (walkaround shots are ticked to start with) and press <b>Convert pictures</b>. Walkaround shots get the approved yard background and the logo; any other ticked picture gets the logo only. You check each one before it is saved, and every original is kept in the archive. Each background change costs roughly 5–15p.</div>
         <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="ss_cv">Convert pictures</button><a href="#" id="ss_all" class="small">tick all</a> <a href="#" id="ss_none" class="small">untick all</a> <span id="ss_cvm" class="small"></span></div></div>
       <div class="small muted" style="margin:10px 0 4px">Or do it by hand in ChatGPT:</div>
       <div style="margin:10px 0"><b>1.</b> <button class="mini" id="ss_dl">Download all ${slots.length} photos (zip)</button> <span class="small muted">(numbered 1–${slots.length} – keep the number in the name. The zip has two folders: <b>1-background-and-logo</b> (${nW}) and <b>2-logo-only</b> (${nL}).)</span></div>
@@ -508,26 +508,37 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     fnCall({ check: true }).then((r) => { q('#ss_ai').innerHTML = r.ok ? '<span style="color:#15803D">✓ connected to OpenAI</span>' : '<span style="color:#b3261e">' + esc(r.message || 'not connected') + '</span>'; }).catch(() => { q('#ss_ai').textContent = 'could not check the connection'; });
     q('#ss_all').onclick = (e) => { e.preventDefault(); sl.querySelectorAll('[data-cv]').forEach((c) => { c.checked = true; }); };
     q('#ss_none').onclick = (e) => { e.preventDefault(); sl.querySelectorAll('[data-cv]').forEach((c) => { c.checked = false; }); };
+    // convert one picture and return the result (nothing is saved until it is approved)
+    const origOf = (o) => (o.p.enhanced ? ((d.archive || []).filter((a) => a.key === o.p.key && !a.enhanced).pop() || {}).path : o.p.path);
+    const convertOne = async (o) => { const orig = origOf(o); if (!orig) throw new Error('original not found');
+      if (!o.walk) { const u = await fileUrl(orig); if (!u) throw new Error('could not read the original'); return await (await fetch(u)).blob(); }
+      const r = await fnCall({ job_id: j.id, path: orig }); if (!r.image) throw new Error(r.message || 'not converted');
+      const bin = atob(r.image), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Blob([u8], { type: 'image/png' }); };
+    let REV = [];
+    const drawReview = async () => { let box2 = q('#ss_rev'); if (!box2) { q('#ss_cv').closest('div[style*="F15C16"]').insertAdjacentHTML('beforeend', '<div id="ss_rev" style="margin-top:12px"></div>'); box2 = q('#ss_rev'); }
+      if (!REV.length) { box2.innerHTML = ''; return; }
+      const items = await Promise.all(REV.map(async (it) => ({ it, ou: await fileUrl(origOf(it.o)), nu: it.blob ? URL.createObjectURL(it.blob) : '' })));
+      box2.innerHTML = `<div style="font-weight:700;margin-bottom:6px">Check each picture before it is used – original on the left, converted on the right</div>` + items.map(({ it, ou, nu }, k) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start;margin-bottom:10px;padding:8px;border:1px solid #e3e7ee;border-radius:8px;background:#fff">
+          <figure style="margin:0">${ou ? `<img src="${ou}" style="width:100%;border-radius:6px">` : ''}<figcaption class="small muted">${esc(it.o.p.label || it.o.p.key)} – original</figcaption></figure>
+          <figure style="margin:0">${nu ? `<img src="${nu}" style="width:100%;border-radius:6px">` : `<div class="phs" style="color:#b3261e">${esc(it.err || 'not converted')}</div>`}<figcaption class="small">${it.o.walk ? 'new background (logo is added when saved)' : 'logo only – added when saved'}<br>
+            ${nu ? `<label style="font-weight:600"><input type="checkbox" data-use="${k}" ${it.use !== false ? 'checked' : ''}> use this</label> · ` : ''}<a href="#" data-again="${k}">${nu ? 'try again' : 'retry'}</a></figcaption></figure></div>`).join('') +
+        `<div style="display:flex;gap:8px;align-items:center"><button class="mini pri2" id="ss_keep">Save the ticked pictures</button><button class="mini" id="ss_drop">Discard all</button><span id="ss_km" class="small"></span></div>`;
+      box2.querySelectorAll('[data-use]').forEach((c) => c.onchange = () => { REV[+c.dataset.use].use = c.checked; });
+      box2.querySelectorAll('[data-again]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); const it = REV[+a.dataset.again]; a.textContent = 'converting…'; try { it.blob = await convertOne(it.o); it.err = ''; it.use = true; } catch (er) { it.err = (er && er.message) || 'failed'; } drawReview(); });
+      q('#ss_drop').onclick = () => { if (confirm('Discard these converted pictures? Nothing on the unit changes.')) { REV = []; drawReview(); } };
+      q('#ss_keep').onclick = async () => { const keep = REV.filter((it) => it.blob && it.use !== false), km = q('#ss_km'); if (!keep.length) { km.textContent = 'Nothing ticked.'; return; }
+        try { for (let k = 0; k < keep.length; k++) { km.textContent = `Saving ${k + 1} of ${keep.length}…`; const path = await uploadPic(new File([keep[k].blob], 'photo.png', { type: keep[k].blob.type }), j.id, 'house'); putEnhanced(d, keep[k].o.i, path); }
+          await saveJob(j, d); REV = []; await refresh(); } catch (er) { km.innerHTML = '<span style="color:#b3261e">' + esc((er && er.message) || 'could not save') + '</span>'; } };
+    };
     q('#ss_cv').onclick = async () => {
       const pick = [...sl.querySelectorAll('[data-cv]:checked')].map((c) => slots[+c.dataset.cv]); const cm = q('#ss_cvm');
       if (!pick.length) { cm.textContent = 'Tick at least one picture first.'; return; }
       const nW = pick.filter((o) => o.walk).length;
-      if (!confirm(`Convert ${pick.length} picture${pick.length === 1 ? '' : 's'}?\n\n${nW} walkaround shot${nW === 1 ? '' : 's'}: new background + logo\n${pick.length - nW} other: logo only\n\nThe originals are kept in the archive.`)) return;
-      const btn = q('#ss_cv'); btn.disabled = true; const errs = [];
-      for (let k = 0; k < pick.length; k++) { const o = pick[k], name = o.p.label || o.p.key;
-        // always start from the original photo, never from an earlier edit
-        const orig = o.p.enhanced ? ((d.archive || []).filter((a) => a.key === o.p.key && !a.enhanced).pop() || {}).path : o.p.path;
-        cm.textContent = `${k + 1} of ${pick.length}: ${name}${o.walk ? ' – changing the background (about 30–60 seconds)…' : ' – adding the logo…'}`;
-        try { if (!orig) throw new Error('original not found');
-          let blob;
-          if (o.walk) { const r = await fnCall({ job_id: j.id, path: orig }); if (!r.image) throw new Error(r.message || 'not converted'); const bin = atob(r.image), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); blob = new Blob([u8], { type: 'image/png' }); }
-          else { const u = await fileUrl(orig); if (!u) throw new Error('could not read the original'); blob = await (await fetch(u)).blob(); }
-          const path = await uploadPic(new File([blob], 'photo.png', { type: blob.type }), j.id, 'house'); putEnhanced(d, o.i, path); await saveJob(j, d);
-        } catch (er) { errs.push(name + ': ' + ((er && er.message) || 'failed')); }
-      }
-      btn.disabled = false;
-      if (errs.length) alert('Some pictures were not converted:\n\n' + errs.join('\n'));
-      await refresh();
+      if (!confirm(`Convert ${pick.length} picture${pick.length === 1 ? '' : 's'}?\n\n${nW} walkaround shot${nW === 1 ? '' : 's'}: new background (about 30–60 seconds each)\n${pick.length - nW} other: logo only\n\nYou check every one before anything is saved.`)) return;
+      const btn = q('#ss_cv'); btn.disabled = true; REV = [];
+      for (let k = 0; k < pick.length; k++) { const o = pick[k]; cm.textContent = `${k + 1} of ${pick.length}: ${o.p.label || o.p.key}${o.walk ? ' – changing the background…' : ''}`;
+        const it = { o, use: true }; try { it.blob = await convertOne(o); } catch (er) { it.err = (er && er.message) || 'failed'; } REV.push(it); }
+      btn.disabled = false; cm.textContent = 'Done – check them below.'; await drawReview(); q('#ss_rev').scrollIntoView({ behavior: 'smooth' });
     };
     sl.querySelectorAll('[data-slot]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.onchange = async () => { if (!f.files[0]) return; try { msg.textContent = 'Uploading…'; const path = await uploadPic(f.files[0], j.id, wm()); putEnhanced(d, +a.dataset.slot, path); await doneRefresh(); } catch (er) { fail(er); } }; f.click(); });
     q('#ss_up').onchange = async (e) => {

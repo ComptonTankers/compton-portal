@@ -16,6 +16,8 @@ STRICT RULES – follow every one:
 4. Match the lighting on the vehicle and add a natural soft shadow under it so it sits realistically on the ground.
 5. Do not add any people, other vehicles, text, logos, labels or watermarks.
 6. Photorealistic, professional dealer-quality photograph.`;
+const REF = `
+7. The SECOND image is the approved reference. Use EXACTLY its background: the same building, doors, ground, sky, colours and lighting style, so every photo in the set matches. Do NOT copy anything else from the second image – the vehicle must come only from the FIRST image, unchanged.`;
 
 const MODELS = (Deno.env.get('PHOTO_MODEL') || 'gpt-image-2.5-sunburst,gpt-image-2,gpt-image-1.5,gpt-image-1').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -45,16 +47,24 @@ Deno.serve(async (req) => {
     if (!ir.ok) return json({ error: 'no_picture', message: 'Could not read the picture.' }, 404);
     const ct = (ir.headers.get('content-type') || 'image/jpeg').split(';')[0];
     const img = new Blob([await ir.arrayBuffer()], { type: ct });
+    // the approved reference background (and any extra rules) from Admin
+    let ref: Blob | null = null, extra = '';
+    try { const sr = await fetch(url + '/rest/v1/photo_settings?id=eq.1&select=reference_path,rules', { headers: { apikey: anon, Authorization: auth } });
+      const st = sr.ok ? (await sr.json())[0] : null; extra = (st && st.rules) || '';
+      if (st && st.reference_path) { const rr = await fetch(url + '/storage/v1/object/authenticated/inspections/' + st.reference_path.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: anon, Authorization: auth } });
+        if (rr.ok) ref = new Blob([await rr.arrayBuffer()], { type: (rr.headers.get('content-type') || 'image/png').split(';')[0] }); } } catch (_e) { /* convert without the reference */ }
+    const prompt = PROMPT + (ref ? REF : '') + (extra ? '\nEXTRA RULES:\n' + extra : '');
 
     let last = '';
     for (const model of MODELS) {
       for (const full of [true, false]) {   // retry without the optional settings if a model does not accept them
         const fd = new FormData();
-        fd.append('model', model); fd.append('prompt', PROMPT); fd.append('image', img, 'photo.' + (ct.includes('png') ? 'png' : 'jpg'));
+        fd.append('model', model); fd.append('prompt', prompt);
+        if (ref) { fd.append('image[]', img, 'photo.' + (ct.includes('png') ? 'png' : 'jpg')); fd.append('image[]', ref, 'reference.png'); } else fd.append('image', img, 'photo.' + (ct.includes('png') ? 'png' : 'jpg'));
         if (full) { fd.append('quality', 'high'); fd.append('size', 'auto'); }
         const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd });
         const out = await r.json().catch(() => ({}));
-        if (r.ok && out?.data?.[0]?.b64_json) return json({ image: out.data[0].b64_json, model });
+        if (r.ok && out?.data?.[0]?.b64_json) return json({ image: out.data[0].b64_json, model, reference: !!ref });
         last = out?.error?.message || ('error ' + r.status);
         if (/billing|quota|credit|verif|invalid_api_key|incorrect api key|safety|rejected/i.test(last)) return json({ error: 'ai_failed', message: last });
         if (/model/i.test(last) && /not|exist|access|support/i.test(last)) break;   // try the next model
