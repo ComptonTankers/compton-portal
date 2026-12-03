@@ -256,11 +256,11 @@ const BASE_FIELDS = ["make","model","year_reg","chassis_number","body_type","con
 /* Vehicle types. cat: rigid | tractor | trailer (drives axle options and the diagram). */
 const WASTE_RIGID = {
   photos:["incab","odometer","pump","vac_pump","axle_hub","brakes","compartment_sizes","outlet","control_box","additional_equipment","mot_cert","tank_test_cert"],
-  fields:["mileage","gearbox","engine_power","emission_class","suspension","dvs_rating","chassis_serial","tank_test_date","tank_serial","plated_capacity","tank_material","tank_construction","tipping","rear_door","vac_pump_make_model","outlet_valve","pto_drive","additional_equipment_notes","compartments"]
+  fields:["mileage","gearbox","engine_power","emission_class","suspension","dvs_rating","chassis_serial","tank_test_date","tank_serial","plated_capacity","tank_material","tank_construction","tipping","rear_door","vac_pump_make_model","jet_pump_make_model","outlet_valve","pto_drive","additional_equipment_notes","compartments"]
 };
 const WASTE_COMBI = {
   photos:["incab","odometer","pump","vac_pump","jetting_pump","axle_hub","brakes","compartment_sizes","outlet","boom","hose_reels","control_box","additional_equipment","mot_cert","tank_test_cert"],
-  fields:[...WASTE_RIGID.fields,"vac_flow","boom","comp_use","jet_pump_make_model","jet_perf","hose_main","hose_second"]
+  fields:[...WASTE_RIGID.fields,"vac_flow","boom","comp_use","jet_perf","hose_main","hose_second"]
 };
 const TYPES = {
   artic_petroleum:{label:"Artic – petroleum tanker",cat:"trailer",body:"Petroleum tanker trailer",
