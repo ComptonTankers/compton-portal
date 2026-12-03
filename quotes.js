@@ -55,12 +55,15 @@
     else if (prm.get('stock')) { const st = STOCK.find((x) => x.id === +prm.get('stock')); CUR = st ? fresh({ lines: [await stockLineFull(st)], source: 'dealership', intro: SALE_INTRO, terms: SALE_TERMS }) : null; }
     else if (prm.get('sell')) { const a = FAX.find((x) => x.id === +prm.get('sell')), st = a && STOCK.find((x) => x.fa_id === a.id); CUR = a ? fresh({ lines: [st ? await stockLineFull(st) : faLine(a)], source: 'fixed asset', intro: SALE_INTRO, terms: SALE_TERMS }) : null; }
     else if (prm.get('deal')) { const d = P.find((x) => x.id === +prm.get('deal')), ex = latest().find((x) => x.pipeline_id === +prm.get('deal'));
-      CUR = ex ? JSON.parse(JSON.stringify(ex)) : d ? fresh({ pipeline_id: d.id, ref: d.ref, customer: d.customer, contact_name: d.contact_name, contact_email: d.contact_email, contact_phone: d.contact_phone,
-        lines: d.kit ? [{ type: 'hire', desc: d.kit, qty: d.qty || 1, rate: d.weekly_rate, per: 'week', term: d.term_months || '' }] : [], fleet_deal_id: d.fleet_deal_id ? +d.fleet_deal_id : null, source: 'pipeline' }) : null; }
+      const dSale = d && d.division === 'sales', dst = dSale && d.stock_id ? STOCK.find((x) => x.id === d.stock_id) : null;
+      const dLines = !d ? [] : dSale ? (dst ? [await stockLineFull(dst)] : d.kit ? [{ type: 'sale', desc: d.kit, qty: d.qty || 1, rate: d.sale_value ?? '', per: 'each', notes: 'Sold as seen' }] : []) : d.kit ? [{ type: 'hire', desc: d.kit, qty: d.qty || 1, rate: d.weekly_rate, per: 'week', term: d.term_months || '' }] : [];
+      if (dSale && dst && d.sale_value != null && dLines[0]) dLines[0].rate = +d.sale_value;
+      CUR = ex ? JSON.parse(JSON.stringify(ex)) : d ? fresh({ division: dSale ? 'sales' : 'hire', pipeline_id: d.id, ref: d.ref, customer: d.customer, contact_name: d.contact_name, contact_email: d.contact_email, contact_phone: d.contact_phone,
+        lines: dLines, fleet_deal_id: d.fleet_deal_id ? +d.fleet_deal_id : null, source: dSale ? 'dealership' : 'pipeline' }) : null; }
     else CUR = null;
     CUR ? editor() : list();
   };
-  const fresh = (o) => Object.assign({ division: DIV, id: null, ref: null, version: 1, status: 'Draft', quote_date: today(), valid_until: addDays(today(), 30), intro: INTRO, terms: TERMS, lines: [], source: 'blank' }, o || {});
+  const fresh = (o) => { const S = ((o && o.division) || DIV) === 'sales'; return Object.assign({ division: DIV, id: null, ref: null, version: 1, status: 'Draft', quote_date: today(), valid_until: addDays(today(), 30), intro: S ? SALE_INTRO : INTRO, terms: S ? SALE_TERMS : TERMS, lines: [], source: 'blank' }, o || {}); };
 
   function list() {
     const L = latest().filter((q) => (q.division || 'hire') === DIV), SALE = DIV === 'sales', open = L.filter((q) => ['Draft', 'Sent'].includes(q.status)), m = today().slice(0, 7);
