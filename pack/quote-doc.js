@@ -23,7 +23,7 @@
       ['CERTIFICATES', 'certs', ['MOT expiry date=MOT', 'ADR expiry date=ADR', 'Safe loading pass expiry date=Safe loading pass', 'Tank test due date=Tank test', 'VTG plating expiry date=VTG plating']]],
     rigid_waste: [
       ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Body type', 'Condition', 'Mileage']],
-      ['TANK &amp; EQUIPMENT', 'material', ['Total plated capacity=Capacity', 'Tank material', 'Vac pump make and model=Vac pump', 'Vacuum pump airflow=Pump airflow', 'Tipping tank?|Tipping / discharge method=Tipping', 'Rear door', 'Tank construction']],
+      ['TANK &amp; EQUIPMENT', 'material', ['Total plated capacity=Capacity', 'Tank material', 'Vac pump make and model=Vac pump', 'Tipping tank?|Tipping / discharge method=Tipping', 'Rear door', 'Tank construction']],
       ['RUNNING GEAR', 'running', ['Axle layout', 'Gearbox', 'Engine power', 'Emission class', 'Suspension', 'Tyre size', 'Tyre make(s)=Tyres']],
       ['CERTIFICATES &amp; PAPERWORK', 'certs', ['MOT expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'DVS star rating', 'V5C (logbook) present?=V5C logbook', 'Number of keys=Keys', 'Service history']]]
   };
