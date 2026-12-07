@@ -78,7 +78,7 @@
     .sh-doc td{padding:5px 6px;font-size:12.5px;border-bottom:1px solid #EEF2F6}.sh-doc .ok{color:#15803D;font-weight:700}.sh-mut{color:#94A3B8}
 .sh-drop{border:2px dashed #CBD5E1;border-radius:10px;padding:14px;text-align:center;color:#64748B;font-size:12.5px;margin:4px 0 8px;transition:all .15s}.sh-drop.on{border-color:#F15C16;background:#FFF5EE;color:#9A3412}
     .sh-doc tr.on td{background:#FFF5EE}.sh-doc tr.on{outline:2px dashed #F15C16}
-    .sh-units{width:100%;font-size:12px}.sh-units td,.sh-units th{padding:4px 4px}.sh-units input,.sh-units select{width:100%!important;min-width:0;padding:5px 6px;font-size:12px;box-sizing:border-box}.sh-units td:nth-last-child(2){min-width:128px}.sh-units input[type=date]{min-width:128px}
+    .sh-units{width:100%;font-size:12px}.sh-units td,.sh-units th{padding:4px 4px}.sh-units input,.sh-units select{width:100%!important;min-width:0;padding:5px 6px;font-size:12px;box-sizing:border-box}.sh-units select[data-uk=status]{min-width:118px}.sh-g label.sh-ck,label.sh-ck{display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center;gap:6px;color:#0B2A66;font-size:12.5px;width:auto}.sh-ck input{width:auto!important;margin:0}.sh-units input[type=date]{min-width:128px}
     @media(max-width:700px){.sh-g{grid-template-columns:1fr 1fr}}`;
   const style = () => { if (!$('sh-css')) { const c = document.createElement('style'); c.id = 'sh-css'; c.textContent = CSS; document.head.appendChild(c); } };
 
@@ -173,10 +173,87 @@
     if (!r.ok) throw new Error('upload failed (' + r.status + ')'); return path;
   }
 
+  // ---- haulier jobs: one per unit, each with its own link ----
+  const jobOf = (u, JB) => (u.job_id ? JB.find((j) => j.id === u.job_id && j.status !== 'cancelled') : null);
+  const jobLink = (j) => new URL('job/', location.href.split('#')[0]).href + '#' + j.token;
+  const JST = { issued: ['Sent – not opened', '#64748B'], viewed: ['Opened by haulier', '#164698'], collected: ['Collected', '#B45309'], delivered: ['Delivered', '#15803D'], cancelled: ['Cancelled', '#94A3B8'] };
+  const ftm = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+  function jobCell(u, JB) {
+    const j = jobOf(u, JB); if (!j) return '';
+    const [t, c] = JST[j.status] || [j.status, '#64748B'];
+    return `<span class="pill" style="background:${c};color:#fff;border-radius:20px;padding:2px 8px;font-size:11px;font-weight:600">${t}</span><div class="small muted">${esc(j.ref || '')}${j.collected_at ? ' · ' + ftm(j.collected_at) : ''}</div><button class="mini" data-jcopy="${j.id}" style="margin-top:3px">Copy link</button>`;
+  }
+  function jobCard(j) {
+    const [t, c] = JST[j.status] || [j.status, '#64748B'], I = j.info || {};
+    const ph = (st, h) => { const P = (st && st.photos) || []; return P.length ? `<div class="small" style="margin-top:6px"><b>${h}</b> · ${ftm(st.at)} · ${esc(st.name || '')}${st.vehicle ? ' · ' + esc(st.vehicle) : ''}${st.receiver ? ' · received by ' + esc(st.receiver) : ''}${st.lat ? ` · <a href="https://www.google.com/maps?q=${st.lat},${st.lng}" target="_blank" rel="noopener">where</a>` : ''}${st.notes ? '<br>Notes: ' + esc(st.notes) : ''}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${P.map((p) => `<a href="${esc(URLS[p.path] || '#')}" target="_blank" rel="noopener" title="${esc(p.label || '')}"><img src="${esc(URLS[p.path] || '')}" alt="" style="width:92px;height:69px;object-fit:cover;border-radius:6px;border:1px solid #E3E7EE"></a>`).join('')}</div>` : ''; };
+    return `<div style="border:1px solid #E3E7EE;border-left:4px solid ${c};border-radius:8px;padding:9px 11px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${esc(j.ref || '')}</b> · ${esc((I.unit || {}).fleet || '')} · ${esc(j.haulier || '')}${j.haulier_ref ? ' (' + esc(j.haulier_ref) + ')' : ''}<div class="small muted">${esc((I.collect || {}).name || '')} → ${esc((I.deliver || {}).name || '')}</div></div>
+      <div style="text-align:right"><span style="background:${c};color:#fff;border-radius:20px;padding:2px 9px;font-size:11px;font-weight:600">${t}</span><div class="small muted">${j.viewed_at ? 'opened ' + ftm(j.viewed_at) : 'not opened yet'}</div></div></div>
+      ${ph(j.collect, 'Collected')}${ph(j.deliver, 'Delivered')}
+      ${(j.events || []).filter((e) => /problem/i.test(e.what)).map((e) => `<div class="small" style="color:#B91C1C;margin-top:4px">⚠ ${ftm(e.at)} ${esc(e.what)}</div>`).join('')}
+      ${j.status !== 'cancelled' && !j.delivered_at ? `<div style="display:flex;gap:6px;margin-top:6px"><button class="mini" data-jcopy="${j.id}">Copy link</button><a class="mini" href="${esc(jobLink(j))}" target="_blank" rel="noopener" style="border:1px solid #CBD5E1;border-radius:6px;padding:3px 8px;font-size:11.5px;text-decoration:none">Open as haulier</a>${j.collected_at ? '' : `<button class="mini" data-jcancel="${j.id}" style="color:#B91C1C">Cancel link</button>`}</div>` : ''}</div>`;
+  }
+  async function issueBox(s, el, JB, only) {
+    const box = $('sd_jobbox'); const U = unitsOf(s), m = s.mode || 'roro';
+    const pend = U.map((u, i) => [u, i]).filter(([u, i]) => !jobOf(u, JB) && (only == null || i === only));
+    const files = Object.entries(s.docs || {}).flatMap(([k, d]) => (d.files || []).map((f) => ({ k, name: f.name, path: f.path, label: (DOCS.find((x) => x[0] === k) || [, k])[1] })));
+    const DEF = ['booking', 'certs', 'mrn', 'bl', 'handover'], who = await me();
+    const portName = s.departure_port ? s.departure_port + (/port|dock|terminal/i.test(s.departure_port) ? '' : ' port') : '';
+    const hau = (pend[0] && pend[0][0].haulier) || '';
+    box.innerHTML = `<div class="box2" style="padding:12px;margin-top:12px;border:2px solid #F15C16;border-radius:10px"><b>Issue haulier jobs</b><div class="small muted">Each unit gets its own job and link. The haulier sees the unit, where to collect it, where to take it, the documents you tick, and takes photos at both ends. Prices and the customer’s details are never shown.</div>
+      <div class="sh-g" style="margin-top:8px">
+        <label class="w3">Units<span style="display:flex;flex-wrap:wrap;gap:4px 14px;color:#0B2A66">${pend.map(([u, i]) => `<label class="sh-ck"><input type="checkbox" data-ji="${i}" checked> ${esc(uShort(u))} <span class="muted">from ${esc(((u.collect_text || '').split(',')[0]) || '?')}${u.collect_date ? ' · ' + fd(u.collect_date) : ''}</span></label>`).join('') || '<span class="muted">Every unit already has a job.</span>'}</span></label>
+        <label>Haulier<input id="jb_h" value="${esc(hau)}"></label><label>Haulier email (for the email button)<input id="jb_he" type="email"></label><label>Haulier ref (optional)<input id="jb_hr"></label>
+        <label>Deliver to<select id="jb_k"><option value="port" ${SEA(m) ? 'selected' : ''}>Port / terminal</option><option value="customer" ${SEA(m) ? '' : 'selected'}>Customer’s address</option><option value="other">Somewhere else</option></select></label>
+        <label class="w2">Delivery place name<input id="jb_dn" value="${esc(SEA(m) ? portName : s.customer || '')}" placeholder="e.g. Southampton Eastern Docks – Gate 10"></label>
+        <label class="w2">Delivery address<textarea id="jb_da" rows="2" placeholder="Full address / terminal gate and postcode">${esc(SEA(m) ? '' : s.delivery_address || '')}</textarea></label><label>Deliver by / window<input id="jb_dw" placeholder="${s.etd ? 'e.g. by ' + fd(s.etd) : 'e.g. 9am–4pm Tue 6 Jan'}"></label>
+        <label>Contact at the drop<input id="jb_dc"></label><label>Their phone<input id="jb_dp"></label><label>Drop notes<input id="jb_dx" placeholder="e.g. book in at reception, cut-off 2pm"></label>
+        <label>Collection contact (all units)<input id="jb_cc" placeholder="optional"></label><label>Collection phone<input id="jb_cp" placeholder="optional"></label><label>Collection notes<input id="jb_cx" placeholder="e.g. keys in the office"></label>
+        <label class="w3">Instructions for the driver<textarea id="jb_in" rows="2" placeholder="e.g. tanks are empty and clean, no hazard plates; drop with legs down; RoRo booking ${esc(s.booking_ref || '')}"></textarea></label>
+        <label>Our contact<input id="jb_on" value="${esc(who ? who.replace(/^\w/, (c) => c.toUpperCase()) : '')}"></label><label>Our phone<input id="jb_op" value="01525 371 707"></label><span></span>
+        <label class="w3">Documents the haulier can open<span style="display:flex;flex-direction:column;gap:2px;color:#0B2A66">${files.map((f, n) => `<label class="sh-ck"><input type="checkbox" data-jd="${n}" ${DEF.includes(f.k) ? 'checked' : ''}> ${esc(f.label)} – ${esc(f.name)}</label>`).join('') || '<span class="muted">No files attached to the shipment yet – drop them in Paperwork first if the driver needs them.</span>'}</span></label></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="pri2" id="jb_go">Create the jobs</button><button id="jb_x">Cancel</button><span id="jb_say" class="small"></span></div></div>`;
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('jb_x').onclick = () => { box.innerHTML = ''; };
+    $('jb_go').onclick = async () => {
+      const pick = [...box.querySelectorAll('[data-ji]:checked')].map((c) => +c.dataset.ji); if (!pick.length) { $('jb_say').textContent = 'Tick at least one unit.'; return; }
+      const g = (id) => ($(id).value || '').trim(); if (!g('jb_dn') && !g('jb_da')) { $('jb_say').textContent = 'Where is it going? Fill in the delivery place.'; return; }
+      $('jb_go').disabled = true; $('jb_say').textContent = 'Creating…';
+      const docs = [...box.querySelectorAll('[data-jd]:checked')].map((c) => { const f = files[+c.dataset.jd]; return { name: f.label + ' – ' + f.name, path: f.path, kind: f.k }; });
+      const units = U.map((u) => Object.assign({}, u, { uid: u.uid || Math.random().toString(36).slice(2, 10) }));
+      const used = JB.length;
+      const rows = pick.map((i, n) => { const u = units[i], k = stk(u), loc = u.collect_location_id && X.tax ? X.tax.locs().find((l) => l.id === u.collect_location_id) : null;
+        const ct = String(u.collect_text || ''), cName = loc ? loc.name : ct.split(',')[0], cAddr = loc ? loc.address || '' : ct.split(',').slice(1).join(',').trim();
+        return { status: 'issued', shipment_id: s.id, unit_uid: u.uid, stock_id: u.stock_id || null, ref: s.ref + '-' + (used + n + 1), haulier: g('jb_h') || u.haulier || null, haulier_email: g('jb_he') || null, haulier_ref: g('jb_hr') || u.haulier_ref || null, docs, created_by: who,
+          info: { unit: { fleet: uShort(u), title: k ? String(k.reg).split(/\s+[-–]\s+/).slice(1).join(' – ') : '', notes: '' },
+            collect: { name: cName, address: cAddr, when: u.collect_date ? fd(u.collect_date) : '', contact: g('jb_cc'), phone: g('jb_cp'), notes: g('jb_cx') },
+            deliver: { kind: $('jb_k').value, name: g('jb_dn'), address: g('jb_da'), when: g('jb_dw'), contact: g('jb_dc'), phone: g('jb_dp'), notes: g('jb_dx') },
+            ship: $('jb_k').value === 'port' ? { ref: s.ref, booking: s.booking_ref || '', vessel: s.vessel || '', line: s.shipping_line || '', etd: s.etd || '' } : { ref: s.ref },
+            contact: { name: g('jb_on'), phone: g('jb_op') }, instructions: g('jb_in') }, events: [{ at: new Date().toISOString(), what: 'Job issued by ' + who }] }; });
+      try {
+        const made = await api('ship_jobs', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(rows) });
+        (Array.isArray(made) ? made : []).forEach((j) => { const u = units.find((x) => x.uid === j.unit_uid); if (u) Object.assign(u, { job_id: j.id, job_token: j.token, haulier: u.haulier || j.haulier, status: ['waiting', '', null, undefined].includes(u.status) ? 'booked' : u.status }); });
+        const ex = { units }; if (!at(s, 'booked') && idx(s, 'booked') >= 0) { ex.stage = 'booked'; ex.steps = Object.assign({}, s.steps); stagesFor(m).forEach(([x], i2) => { if (i2 <= idx(s, 'booked') && !ex.steps[x]) ex.steps[x] = { date: today(), by: who }; }); }
+        LAST = { jobs: made, email: g('jb_he'), haulier: rows[0].haulier };
+        await save2(s, ex, 'Issued ' + made.length + ' haulier job' + (made.length > 1 ? 's' : '') + ' to ' + (rows[0].haulier || 'haulier'));
+      } catch (e) { $('jb_go').disabled = false; $('jb_say').textContent = 'Could not create: ' + e.message; }
+    };
+  }
+  let LAST = null, save2 = null;
+  function linksBox(s) {
+    if (!LAST || !LAST.jobs || !LAST.jobs.length) return ''; const L = LAST; LAST = null;
+    const lines = L.jobs.map((j) => `${(j.info.unit || {}).fleet} – collect from ${(j.info.collect || {}).name || ''}: ${jobLink(j)}`).join('\n');
+    const body = `Hello,\n\nPlease find the transport jobs for ${s.ref} below. Each link has the collection and delivery details and documents, and is where your driver takes photos on collection and on delivery.\n\n${lines}\n\nThank you,\nCompton Tankers\n01525 371 707`;
+    return `<div class="box2" style="padding:12px;margin-top:10px;border:2px solid #15803D;border-radius:10px"><b>${L.jobs.length} job link${L.jobs.length > 1 ? 's' : ''} ready</b><textarea id="jl_t" rows="${Math.min(10, L.jobs.length + 6)}" style="width:100%;margin-top:6px;font-size:12px">${esc(body)}</textarea>
+      <div style="display:flex;gap:8px;margin-top:6px"><button class="pri2 mini" id="jl_c">Copy message</button><a class="mini" style="border:1px solid #CBD5E1;border-radius:6px;padding:4px 10px;text-decoration:none" href="mailto:${esc(L.email || '')}?subject=${encodeURIComponent('Transport jobs ' + s.ref + ' – Compton Tankers')}&body=${encodeURIComponent(body)}">Open in email</a></div></div>`;
+  }
+
   async function openShip(id, el) {
     const s = SH.find((x) => String(x.id) === String(id)); if (!s) return; OPEN = s.id;
     document.querySelectorAll('.sh-dw,.sh-bg').forEach((x) => x.remove());
-    const files = Object.values(s.docs || {}).flatMap((d) => d.files || []).map((f) => f.path); await sign(files);
+    const JB = await api('ship_jobs?shipment_id=eq.' + s.id + '&select=*&order=id').catch(() => []);
+    const files = Object.values(s.docs || {}).flatMap((d) => d.files || []).map((f) => f.path); await sign([...files, ...JB.flatMap((j) => [...((j.collect || {}).photos || []), ...((j.deliver || {}).photos || [])].map((p) => p.path))]);
     const bg = document.createElement('div'); bg.className = 'sh-bg'; const dw = document.createElement('div'); dw.className = 'sh-dw'; document.body.append(bg, dw);
     const close = () => { bg.remove(); dw.remove(); OPEN = null; draw(el); }; bg.onclick = close;
     const m = s.mode || 'roro', U = unitsOf(s), ST = stagesFor(m), cur = idx(s, s.stage || 'sold');
@@ -201,7 +278,7 @@
         ${SEA(m) ? f('departure_port', 'Departure port') + f('arrival_port', 'Arrival port') + f('shipping_line', 'Shipping line / forwarder') + f('vessel', 'Vessel name') + f('voyage', 'Voyage no.') + f('booking_ref', 'Booking ref') + f('bl_no', 'Bill of lading no.') + f('mrn', 'Export declaration (MRN)') : ''}</div></div>
       <div class="sh-sec"><h4>Units & transport jobs <span class="small muted" style="font-weight:400">${U.length} unit${U.length === 1 ? '' : 's'}${U.length > 1 ? ' · ' + goneN(s) + ' collected' : ''}</span></h4>
         <div class="small muted" style="margin-bottom:6px">One line per unit – each is its own transport job${m === 'collect' ? ' (customer collects)' : ''}. The sea leg above is shared.</div>
-        <div style="overflow-x:auto"><table class="t sh-units"><thead><tr><th>Unit</th><th>Collected from</th>${m === 'collect' ? '' : '<th>Haulier</th><th>Job ref</th>'}<th>${m === 'collect' ? 'Collects on' : 'Collection'}</th>${SEA(m) && m !== 'roro' ? '<th>Container</th>' : ''}<th>Status</th><th></th></tr></thead><tbody>
+        <div style="overflow-x:auto"><table class="t sh-units"><thead><tr><th>Unit</th><th>Collected from</th>${m === 'collect' ? '' : '<th>Haulier</th><th>Job ref</th>'}<th>${m === 'collect' ? 'Collects on' : 'Collection'}</th>${SEA(m) && m !== 'roro' ? '<th>Container</th>' : ''}<th>Status</th><th>Haulier job</th><th></th></tr></thead><tbody>
         ${U.map((u, i) => { const k = stk(u); return `<tr>
           <td style="min-width:150px">${k ? `<b>${esc(uShort(u))}</b><div class="small muted">${esc(String(k.reg).split(/\s+[-–]\s+/).slice(1).join(' – '))}</div>` : `<input data-u="${i}" data-uk="unit_text" value="${esc(u.unit_text || '')}" placeholder="Unit / description">`}</td>
           <td style="min-width:170px"><select data-u="${i}" data-uk="collect_location_id"><option value="">Other…</option>${locs.map((l) => `<option value="${l.id}" ${u.collect_location_id === l.id ? 'selected' : ''}>${esc(l.short || l.name)}</option>`).join('')}</select>
@@ -210,10 +287,12 @@
           <td><input type="date" data-u="${i}" data-uk="collect_date" value="${esc(u.collect_date || '')}"></td>
           ${SEA(m) && m !== 'roro' ? `<td><input data-u="${i}" data-uk="container_no" value="${esc(u.container_no || '')}" style="width:110px"></td>` : ''}
           <td><select data-u="${i}" data-uk="status">${USTAT.filter(([v]) => SEA(m) || !['port', 'shipped'].includes(v)).map(([v, t]) => `<option value="${v}" ${(u.status || 'waiting') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+          <td style="min-width:120px">${jobCell(u, JB) || (m !== 'collect' ? `<button class="mini" data-jissue="${i}">Issue job</button>` : '')}</td>
           <td><a href="#" data-urm="${i}" style="color:#B91C1C" title="Take this unit off the shipment">✕</a></td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">No units yet.</td></tr>'}</tbody></table></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
           <select id="sd_uadd" style="width:auto;max-width:360px"><option value="">+ Add a unit from stock…</option>${STK.filter((x) => ['sold', 'reserved', 'for_sale'].includes(x.status) && !SH.some((o) => unitsOf(o).some((u) => u.stock_id === x.id))).map((x) => `<option value="${x.id}">${esc(x.reg)} (${x.status})</option>`).join('')}</select>
-          <button class="mini" id="sd_uaddt">+ Unit not in stock</button>${U.length > 1 && m !== 'collect' ? '<button class="mini" id="sd_ucopy" title="Copy the first line’s haulier and collection date into the empty lines">Same haulier & date for all</button>' : ''}</div></div>
+          ${m !== 'collect' && U.some((u) => !jobOf(u, JB)) ? '<button class="mini pri2" id="sd_jall">Issue haulier jobs…</button>' : ''}<button class="mini" id="sd_uaddt">+ Unit not in stock</button>${U.length > 1 && m !== 'collect' ? '<button class="mini" id="sd_ucopy" title="Copy the first line’s haulier and collection date into the empty lines">Same haulier & date for all</button>' : ''}</div></div>
+      <div id="sd_jobbox">${linksBox(s)}</div>${JB.length ? `<div class="sh-sec"><h4>Haulier jobs</h4>${JB.map((j) => jobCard(j)).join('')}</div>` : ''}
       <div class="sh-sec"><h4>Dates</h4><div class="sh-g">
         ${f('receive_from', 'Customer can receive from', 'date')}${f('receive_to', '… until', 'date')}<span></span>
         ${SEA(m) ? f('etd', 'ETD – estimated departure', 'date') + f('eta', 'ETA – estimated arrival', 'date') + '<span></span>' + f('atd', 'Actually sailed', 'date') + f('ata', 'Actually arrived', 'date') : ''}
@@ -242,6 +321,8 @@
       b.costs = (s.costs || []).map((c, i) => { const g = (kk) => dw.querySelector(`[data-c="${i}"][data-ck="${kk}"]`); return { desc: g('desc').value.trim(), supplier: g('supplier').value.trim(), amount: g('amount').value === '' ? null : +g('amount').value, recharge: g('recharge').checked }; }); return b; };
     const save = async (extra, what) => {
       const b = Object.assign(read(), extra || {}); b.updated_at = new Date().toISOString();
+      if (b.units && b.units.some((u) => u.job_id)) { try { const [cur] = await api('shipments?id=eq.' + s.id + '&select=units'); const SU = (cur && cur.units) || [];   // the haulier may have moved a unit on while this was open
+        b.units = b.units.map((u) => { const v = u.job_id && SU.find((x) => x.uid && x.uid === u.uid); return v && v.job_status && GONE.includes(v.status) && !GONE.includes(u.status) ? Object.assign({}, u, { status: v.status, job_status: v.job_status }) : u; }); } catch (e) { /* keep ours */ } }
       const who = await me(); if (what) b.history = [...(s.history || []), { at: b.updated_at, by: who, what }];
       // actual dates move the tracker on
       const autos = [['atd', 'shipped'], ['ata', 'arrived'], ['delivered_date', 'delivered']];
@@ -290,6 +371,13 @@
     $('sd_uaddt').onclick = () => { const b = read(); b.units.push(unitFor(null, '')); s.units = b.units; Object.assign(s, b); openShip(s.id, el); };
     if ($('sd_ucopy')) $('sd_ucopy').onclick = () => { const b = read(), f0 = b.units[0]; b.units.forEach((u, i) => { if (i && !u.haulier) u.haulier = f0.haulier; if (i && !u.collect_date) u.collect_date = f0.collect_date; }); save({ units: b.units }, 'Copied haulier and date to all units'); };
     dw.querySelectorAll('[data-urm]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const b = read(), gone = b.units.splice(+a.dataset.urm, 1)[0]; save({ units: b.units, stock_id: (b.units.find((u) => u.stock_id) || {}).stock_id || null }, 'Took ' + uShort(gone) + ' off the shipment'); }));
+    save2 = (s2, ex, what) => save(ex, what); if ($('jl_c')) $('jl_c').onclick = async () => { try { await navigator.clipboard.writeText($('jl_t').value); $('jl_c').textContent = 'Copied ✓'; } catch (e) { $('jl_t').select(); } };
+    if ($('sd_jall')) $('sd_jall').onclick = () => issueBox(s, el, JB, null);
+    dw.querySelectorAll('[data-jissue]').forEach((b) => (b.onclick = () => issueBox(s, el, JB, +b.dataset.jissue)));
+    dw.querySelectorAll('[data-jcopy]').forEach((b) => (b.onclick = async () => { const j = JB.find((x) => String(x.id) === b.dataset.jcopy); try { await navigator.clipboard.writeText(jobLink(j)); b.textContent = 'Copied ✓'; } catch (e) { prompt('Copy this link:', jobLink(j)); } }));
+    dw.querySelectorAll('[data-jcancel]').forEach((b) => (b.onclick = async () => { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Click again to cancel the link'; return; }
+      const j = JB.find((x) => String(x.id) === b.dataset.jcancel); await api('ship_jobs?id=eq.' + j.id, { method: 'PATCH', body: JSON.stringify({ status: 'cancelled', updated_at: new Date().toISOString() }) });
+      const b2 = read(); b2.units = b2.units.map((u) => (u.job_id === j.id ? Object.assign({}, u, { job_id: null, job_token: null }) : u)); save({ units: b2.units }, 'Cancelled haulier job ' + j.ref); }));
     $('sd_cadd').onclick = () => { const b = read(); s.costs = [...b.costs, { desc: '', supplier: '', amount: null, recharge: false }]; Object.assign(s, b, { costs: s.costs }); openShip(s.id, el); };
     dw.querySelectorAll('[data-cx]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const b = read(); b.costs.splice(+a.dataset.cx, 1); s.costs = b.costs; save({ costs: b.costs }, 'Cost removed'); }));
     if ($('sd_close')) $('sd_close').onclick = () => save({ closed: true }, 'Marked finished');

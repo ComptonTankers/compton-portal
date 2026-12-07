@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<title>Transport job – Compton Tankers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#0B2A66;--orange:#F15C16;--grey:#6B7280;--line:#E3E7EE;--green:#15803D}
+  *{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:var(--navy);background:#F3F5F8;-webkit-text-size-adjust:100%}
+  header{background:#fff;border-bottom:3px solid var(--orange);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;z-index:5}header img{height:36px}header span{color:var(--grey);font-size:13px;text-align:right}
+  main{max-width:760px;margin:0 auto;padding:12px}
+  .card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(8,41,86,.08);padding:16px;margin-bottom:12px}
+  h1{font-size:22px;margin:0;line-height:1.2}h2{font-size:17px;margin:0 0 10px;display:flex;align-items:center;gap:8px}.muted{color:var(--grey);font-size:13.5px}
+  .tag{display:inline-block;border-radius:20px;padding:3px 11px;font-size:12px;font-weight:700;color:#fff;background:var(--orange)}.tag.g{background:var(--green)}.tag.n{background:var(--navy)}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #EEF0F4;font-size:14px}.kv:last-child{border-bottom:0}.kv span{color:var(--grey);flex:none}.kv b{text-align:right;word-break:break-word}
+  .place{border:1px solid var(--line);border-left:5px solid var(--orange);border-radius:10px;padding:12px 14px;margin-bottom:10px}.place.d{border-left-color:var(--navy)}
+  .place .h{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--orange)}.place.d .h{color:var(--navy)}
+  .place .n{font-size:17px;font-weight:700;margin:2px 0}.place .a{font-size:14px;line-height:1.5;white-space:pre-line}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.acts a{display:inline-flex;gap:6px;align-items:center;text-decoration:none;border:2px solid var(--navy);color:var(--navy);border-radius:9px;padding:7px 12px;font-weight:600;font-size:14px}
+  .docs a{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;margin-bottom:6px;text-decoration:none;color:var(--navy);font-weight:600;font-size:14px}.docs a:after{content:'Open ›';color:var(--orange);font-size:13px;flex:none;white-space:nowrap}
+  .step{border:2px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:#fff}.step.on{border-color:var(--orange)}.step.done{border-color:#9AD3AE;background:#F3FBF6}.step.lock{opacity:.55}
+  .step .t{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700}.step .num{width:30px;height:30px;border-radius:50%;background:var(--orange);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;flex:none}.step.done .num{background:var(--green)}.step.lock .num{background:#9AA7BA}
+  .ph{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}@media(max-width:420px){.ph{grid-template-columns:repeat(2,1fr)}}
+  .ph .s{position:relative;aspect-ratio:4/3;border:2px dashed #B6C0CE;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:12.5px;color:var(--grey);cursor:pointer;overflow:hidden;background:#FAFBFD}
+  .ph .s b{font-size:26px;color:var(--orange);line-height:1}.ph .s.f{border:0}.ph .s img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.ph .s .l{position:absolute;left:0;right:0;bottom:0;background:rgba(8,25,60,.65);color:#fff;font-size:11px;padding:3px 6px;text-align:left}
+  .ph .s .x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;border:0;font-size:15px;line-height:1;padding:0;cursor:pointer}.ph .s.busy:after{content:'Uploading…';position:absolute;inset:0;background:rgba(255,255,255,.75);display:flex;align-items:center;justify-content:center;color:var(--navy);font-weight:600}
+  label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}input[type=text],textarea{width:100%;padding:11px 12px;border:1px solid #CBD2DC;border-radius:9px;font:16px Poppins,Arial,sans-serif;color:var(--navy)}textarea{min-height:70px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.grid{grid-template-columns:1fr}}
+  button{font:600 15px Poppins,Arial,sans-serif;border-radius:10px;border:2px solid var(--navy);background:#fff;color:var(--navy);padding:10px 16px;cursor:pointer}
+  button.go{background:var(--orange);border-color:var(--orange);color:#fff;font-size:17px;padding:14px 20px;width:100%;margin-top:14px}button:disabled{opacity:.5;cursor:not-allowed}
+  .err{color:#B91C1C;font-size:14px;margin-top:8px}.okm{color:var(--green);font-weight:600;margin-top:6px}
+  footer{color:var(--grey);font-size:11px;text-align:center;padding:16px}
+</style></head>
+<body>
+<header><img src="../pack/brand-kit/compton-logo.png" alt="Compton Tankers"><span>Transport job<br><b id="hdr"></b></span></header>
+<main id="app"><div class="card muted" style="text-align:center">Loading the job…</div></main>
+<footer>Compton Tankers · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
+<input type="file" id="cam" accept="image/*" capture="environment" style="display:none">
+<script>
+(function(){
+  const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
+  const token=((location.hash||'').replace(/^#/,'').match(/^[0-9a-f-]{36}/i)||[''])[0], app=document.getElementById('app');
+  const esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fd=(d)=>d?new Date(d+(String(d).length===10?'T12:00:00':'')).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):'';
+  const ft=(d)=>d?new Date(d).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+  const call=(body)=>fetch(CFG.url+'/functions/v1/haul-job',{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(Object.assign({t:token},body))}).then(async(r)=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||'Something went wrong – please try again.');return j;});
+  const SHOTS={collect:['Front','Rear','Driver side','Passenger side','Plates & paperwork','Any damage'],deliver:['Front','Rear','Driver side','Passenger side','Where it was left','Any damage']};
+  let J=null, busy={collect:0,deliver:0}, pick=null;
+  const mem=(k,v)=>{try{if(v===undefined)return localStorage.getItem('hj_'+k)||'';localStorage.setItem('hj_'+k,v)}catch(e){return ''}};
+
+  async function load(){
+    if(!token){app.innerHTML='<div class="card">This link is not complete. Please use the full link you were sent, or call 01525 371 707.</div>';return}
+    try{J=(await call({action:'get'})).job;draw()}catch(e){app.innerHTML='<div class="card"><h2>Job not found</h2><div class="muted">'+esc(e.message)+'</div></div>'}
+  }
+  const maps=(p)=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([p.name,p.address].filter(Boolean).join(', '));
+  const place=(p,h,cls)=>!p||!(p.name||p.address)?'':`<div class="place ${cls||''}"><div class="h">${h}</div><div class="n">${esc(p.name||'')}</div><div class="a">${esc(p.address||'')}</div>
+    ${p.when?`<div class="kv"><span>When</span><b>${esc(p.when)}</b></div>`:''}${p.contact?`<div class="kv"><span>Contact on site</span><b>${esc(p.contact)}</b></div>`:''}${p.notes?`<div class="kv"><span>Notes</span><b>${esc(p.notes)}</b></div>`:''}
+    <div class="acts">${p.address||p.name?`<a href="${maps(p)}" target="_blank" rel="noopener">📍 Map</a>`:''}${p.phone?`<a href="tel:${esc(String(p.phone).replace(/[^\d+]/g,''))}">📞 ${esc(p.phone)}</a>`:''}</div></div>`;
+
+  function draw(){
+    const I=J.info||{},U=I.unit||{},S=I.ship||{},C=I.contact||{};document.getElementById('hdr').textContent=J.ref||'';
+    const st=J.delivered_at?['Delivered','g']:J.collected_at?['Collected – on the way','n']:['To collect',''];
+    app.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><div class="muted">${esc(J.haulier||'')}${J.haulier_ref?' · your ref '+esc(J.haulier_ref):''}</div><h1>${esc(U.fleet||U.title||'Unit')}</h1><div class="muted">${esc(U.title&&U.fleet?U.title:'')}</div></div><span class="tag ${st[1]}">${st[0]}</span></div>
+      <div style="margin-top:10px">${U.type?`<div class="kv"><span>Type</span><b>${esc(U.type)}</b></div>`:''}${U.reg?`<div class="kv"><span>Registration</span><b>${esc(U.reg)}</b></div>`:''}${U.vin?`<div class="kv"><span>VIN / chassis</span><b>${esc(U.vin)}</b></div>`:''}${U.notes?`<div class="kv"><span>Unit notes</span><b>${esc(U.notes)}</b></div>`:''}</div></div>
+      <div class="card"><h2>Route</h2>${place(I.collect,'1 · Collect from')}${place(I.deliver,'2 · Deliver to','d')}
+        ${S.booking||S.vessel||S.etd?`<div style="margin-top:6px">${S.booking?`<div class="kv"><span>Shipping booking</span><b>${esc(S.booking)}</b></div>`:''}${S.line?`<div class="kv"><span>Shipping line</span><b>${esc(S.line)}</b></div>`:''}${S.vessel?`<div class="kv"><span>Vessel</span><b>${esc(S.vessel)}</b></div>`:''}${S.etd?`<div class="kv"><span>Vessel sails</span><b>${fd(S.etd)}</b></div>`:''}${S.ref?`<div class="kv"><span>Our reference</span><b>${esc(S.ref)}</b></div>`:''}</div>`:''}
+        ${I.instructions?`<div class="place" style="border-left-color:#B45309;margin-top:10px"><div class="h" style="color:#B45309">Instructions</div><div class="a">${esc(I.instructions)}</div></div>`:''}</div>
+      ${(J.docs||[]).length?`<div class="card docs"><h2>Documents</h2>${J.docs.map((d)=>d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener">📄 ${esc(d.name)}</a>`:'').join('')}<div class="muted" style="margin-top:4px">Have these with you. Links last 24 hours – reopen this page for fresh ones.</div></div>`:''}
+      ${stepHtml('collect')}${stepHtml('deliver')}
+      <div class="card"><h2>Problem or delay?</h2><div class="muted">Tell us here and we’ll see it straight away – or call ${esc(C.name?C.name+' on ':'')}<a href="tel:${esc(String(C.phone||'01525371707').replace(/[^\d+]/g,''))}">${esc(C.phone||'01525 371 707')}</a>.</div>
+        <textarea id="pb_t" placeholder="e.g. running 2 hours late, gate closed, damage found…"></textarea><button id="pb_go" style="margin-top:8px">Send to Compton Tankers</button><div id="pb_m"></div></div>`;
+    wire();
+  }
+  function stepHtml(k){
+    const done=k==='collect'?J.collected_at:J.delivered_at, lock=k==='deliver'&&!J.collected_at, d=J[k]||{}, n=k==='collect'?1:2;
+    const title=k==='collect'?'Collection':'Delivery', P=d.photos||[];
+    if(done)return `<div class="step done"><div class="t"><span class="num">✓</span>${title} confirmed</div><div class="muted" style="margin-top:4px">${ft(done)} · ${esc(d.name||'')}${d.vehicle?' · '+esc(d.vehicle):''}${d.receiver?' · received by '+esc(d.receiver):''}</div>
+      <div class="ph">${P.map((p)=>`<a class="s f" href="${esc(p.url||'#')}" target="_blank" rel="noopener">${p.url?`<img src="${esc(p.url)}" alt="">`:''}<span class="l">${esc(p.label||'Photo')}</span></a>`).join('')}</div>${d.notes?`<div class="muted">Notes: ${esc(d.notes)}</div>`:''}</div>`;
+    if(lock)return `<div class="step lock"><div class="t"><span class="num">${n}</span>${title}</div><div class="muted" style="margin-top:4px">Opens once the collection is confirmed.</div></div>`;
+    const want=SHOTS[k], have=new Set(P.map((p)=>p.label));
+    return `<div class="step on"><div class="t"><span class="num">${n}</span>${title}${k==='collect'?' – on arrival at the unit':' – at the drop'}</div>
+      <div class="muted" style="margin-top:4px">${k==='collect'?'Before you move it, take photos all round. Tap a box to open the camera.':'Once it is dropped, take photos of it where it was left.'}</div>
+      <div class="ph" id="ph_${k}">${P.map((p)=>`<div class="s f"><img src="${esc(p.url||'')}" alt=""><span class="l">${esc(p.label||'Photo')}</span><button class="x" data-rm="${k}|${esc(p.path)}" title="Remove">×</button></div>`).join('')}
+        ${want.filter((w)=>!have.has(w)).map((w)=>`<div class="s" data-shot="${k}|${esc(w)}"><b>＋</b>${esc(w)}</div>`).join('')}<div class="s" data-shot="${k}|Extra photo"><b>＋</b>Extra photo</div></div>
+      <div class="grid"><div><label>Your name</label><input type="text" id="${k}_name" value="${esc(mem('name'))}" autocomplete="name"></div><div><label>${k==='collect'?'Your vehicle reg':'Received by (name at the drop)'}</label><input type="text" id="${k}_${k==='collect'?'veh':'rcv'}" value="${k==='collect'?esc(mem('veh')):''}"></div></div>
+      <label>Notes (optional)</label><textarea id="${k}_notes" placeholder="${k==='collect'?'Anything we should know – damage, missing items, fuel…':'Where exactly it was left, anything to note…'}"></textarea>
+      <button class="go" id="${k}_go">${k==='collect'?'Confirm collected':'Confirm delivered'}</button><div class="err" id="${k}_err"></div></div>`;
+  }
+  function wire(){
+    document.querySelectorAll('[data-shot]').forEach((s)=>s.onclick=()=>{pick=s.dataset.shot.split('|');const c=document.getElementById('cam');c.value='';c.click()});
+    document.querySelectorAll('[data-rm]').forEach((b)=>b.onclick=async(e)=>{e.stopPropagation();const [k,path]=b.dataset.rm.split('|');b.disabled=true;try{await call({action:'photo_remove',stage:k,path});J[k].photos=J[k].photos.filter((p)=>p.path!==path);draw()}catch(x){alert(x.message)}});
+    ['collect','deliver'].forEach((k)=>{const g=document.getElementById(k+'_go');if(g)g.onclick=()=>complete(k)});
+    const pb=document.getElementById('pb_go');pb.onclick=async()=>{const t=document.getElementById('pb_t').value.trim();if(!t)return;pb.disabled=true;try{await call({action:'problem',text:t,name:mem('name')});document.getElementById('pb_m').innerHTML='<div class="okm">Sent – thank you. We’ll be in touch.</div>';document.getElementById('pb_t').value=''}catch(e){document.getElementById('pb_m').innerHTML='<div class="err">'+esc(e.message)+'</div>'}pb.disabled=false};
+  }
+  // shrink the photo on the phone before sending: quicker on a weak signal, still plenty for evidence
+  const shrink=(file)=>new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const m=1600,s=Math.min(1,m/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);res(c.toDataURL('image/jpeg',.82))};img.onerror=()=>rej(new Error('That file is not a photo.'));img.src=URL.createObjectURL(file)});
+  document.getElementById('cam').onchange=async(e)=>{
+    const f=e.target.files&&e.target.files[0];if(!f||!pick)return;const [k,label]=pick;const box=document.querySelector(`[data-shot="${k}|${label}"]`);if(box)box.classList.add('busy');busy[k]++;
+    try{const data=await shrink(f);const r=await call({action:'photo',stage:k,label,data});J[k]=J[k]||{};J[k].photos=[...(J[k].photos||[]),r.photo];keep(k);draw();restore(k)}
+    catch(x){if(box)box.classList.remove('busy');alert(x.message)}finally{busy[k]--}
+  };
+  let saved={};const keep=(k)=>{saved[k]={};['name','veh','rcv','notes'].forEach((f)=>{const el=document.getElementById(k+'_'+f);if(el)saved[k][f]=el.value})};
+  const restore=(k)=>{Object.entries(saved[k]||{}).forEach(([f,v])=>{const el=document.getElementById(k+'_'+f);if(el)el.value=v})};
+  const where=()=>new Promise((res)=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition((p)=>res({lat:p.coords.latitude,lng:p.coords.longitude}),()=>res(null),{timeout:6000,maximumAge:60000})});
+  async function complete(k){
+    const g=document.getElementById(k+'_go'),er=document.getElementById(k+'_err');er.textContent='';
+    const name=document.getElementById(k+'_name').value.trim();if(busy[k]){er.textContent='Wait for the photos to finish uploading.';return}
+    if(!(J[k]&&J[k].photos&&J[k].photos.length)){er.textContent='Please take at least one photo first.';return}if(!name){er.textContent='Please enter your name.';return}
+    mem('name',name);const v=document.getElementById(k+'_veh');if(v)mem('veh',v.value.trim());
+    g.disabled=true;g.textContent='Saving…';const pos=await where();
+    try{const r=await call(Object.assign({action:'complete',stage:k,name,vehicle:v?v.value.trim():'',receiver:(document.getElementById(k+'_rcv')||{}).value||'',notes:document.getElementById(k+'_notes').value.trim()},pos||{}));J=r.job;draw();window.scrollTo({top:0,behavior:'smooth'})}
+    catch(x){er.textContent=x.message;g.disabled=false;g.textContent=k==='collect'?'Confirm collected':'Confirm delivered'}
+  }
+  load();
+})();
+</script>
+</body></html>
