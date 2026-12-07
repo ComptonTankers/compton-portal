@@ -125,11 +125,12 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <a href="#/p-fleet" data-r="p-fleet">Fleet performance</a>
 <a href="#/p-assets" data-r="p-assets">Asset summary</a>
 </div></div>
-<div class="ng" data-g="sales"><button type="button" class="nh">Sales<span class="nc">6</span></button><div class="nb">
+<div class="ng" data-g="sales"><button type="button" class="nh">Sales<span class="nc">7</span></button><div class="nb">
 <a href="#/p-salesov" data-r="p-salesov">Sales overview</a>
 <a href="#/p-quotes?div=sales" data-r="p-quotes">Sales quotes</a>
 <a href="#/p-pipeline?div=sales" data-r="p-pipeline">Sales pipeline</a>
 <a href="#/p-sales" data-r="p-sales">Dealership stock</a>
+<a href="#/p-shipments" data-r="p-shipments">Shipments</a>
 <a href="#/p-stock" data-r="p-stock">Inspections</a>
 <a href="#/p-invoices" data-r="p-invoices">Invoices</a>
 </div></div>
@@ -437,7 +438,7 @@ const routes={fleet:el=>embed(el,'dashboard/'),analyser:pageAnalyser,hp:pageHP,h
 window.CT.routes=routes;
 /* ---------- areas: some people only use Hire, Sales or Parking (Admin › Users) ---------- */
 const AREA_HOME={hire:'p-availability',sales:'p-salesov',parking:'p-parkov'};
-function areasFor(r,q){if(/^p-park|^p-yard$/.test(r))return['parking'];if(['p-salesov','p-sales','p-stock','inspections'].includes(r))return['sales'];if(r==='p-invoices')return['sales','parking'];
+function areasFor(r,q){if(/^p-park|^p-yard$/.test(r))return['parking'];if(['p-salesov','p-sales','p-stock','inspections','p-shipments'].includes(r))return['sales'];if(r==='p-invoices')return['sales','parking'];
  if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets'].includes(r))return['hire'];return null}
 function allowed(r,q){const me=window.CT.me;if(!me||!me.areas||!me.areas.length||me.role==='admin')return true;const a=areasFor(r,q);return !!a&&a.some(x=>me.areas.includes(x))}
 function applyAreas(){const me=window.CT.me,lim=me&&me.areas&&me.areas.length&&me.role!=='admin';
@@ -496,6 +497,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="parking.js?v=5"></script>
 <script src="parkmap.js?v=18"></script>
 <script src="fleetreg.js?v=9"></script>
+<script src="shipments.js?v=1"></script>
 <script src="availability.js?v=3"></script>
 <script src="terms.js?v=1"></script>
 <script src="doc-foot.js?v=1"></script>

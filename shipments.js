@@ -1,0 +1,234 @@
+/* SHIPMENTS – the transport and export manager for sold units. One record per movement: who, where, how
+   (RoRo / container / road / customer collects), the vessel and ports, every reference, the dates (receiving window,
+   ETD / ETA and actuals), a progress tracker, the paperwork checklist with the files attached, and the costs. */
+(function () {
+  const X = window.CT; if (!X || !X.routes) return;
+  const { api, esc, gbp } = X;
+  const $ = (id) => document.getElementById(id);
+
+  const MODES = [['roro', 'RoRo – driven / towed on'], ['container', 'Container'], ['flatrack', 'Flat rack / break bulk'], ['road', 'Road delivery – no sea leg'], ['collect', 'Customer collects (ex works)']];
+  const SEA = (m) => ['roro', 'container', 'flatrack'].includes(m);
+  const ALLSTAGES = [['sold', 'Sold'], ['paid', 'Paid'], ['prep', 'Preparing'], ['booked', 'Booked'], ['collected', 'Collected'], ['port', 'At port'], ['shipped', 'Shipped'], ['arrived', 'Arrived'], ['delivered', 'Delivered']];
+  const stagesFor = (m) => ALLSTAGES.filter(([k]) => (SEA(m) ? true : m === 'collect' ? ['sold', 'paid', 'prep', 'booked', 'collected'].includes(k) : !['port', 'shipped', 'arrived'].includes(k)))
+    .map(([k, t]) => [k, m === 'collect' && k === 'collected' ? 'Collected by customer' : m === 'collect' && k === 'booked' ? 'Collection booked' : t]);
+  const INCOTERMS = ['', 'EXW – ex works', 'FCA – free carrier', 'FOB – free on board', 'CFR – cost & freight', 'CIF – cost, insurance & freight', 'DAP – delivered at place', 'DDP – delivered duty paid'];
+  // paperwork: [key, label, needed before this stage, which modes]
+  const DOCS = [['invoice', 'Sales invoice', 'paid', 'all'], ['payment', 'Payment received (remittance)', 'collected', 'all'], ['v5c', 'V5C / registration document (or export V5C/4)', 'shipped', 'all'],
+    ['certs', 'Tank / ADR certificates', 'collected', 'all'], ['handover', 'Handover photos & condition', 'collected', 'all'],
+    ['booking', 'Shipping booking confirmation', 'port', 'sea'], ['mrn', 'Export declaration (MRN)', 'shipped', 'sea'], ['bl', 'Bill of lading', 'arrived', 'sea'],
+    ['coo', 'Certificate of origin', 'arrived', 'sea'], ['insurance', 'Marine insurance certificate', 'shipped', 'sea'], ['pod', 'Proof of delivery (signed)', 'delivered', 'notcollect']];
+  const docsFor = (m) => DOCS.filter(([, , , w]) => w === 'all' || (w === 'sea' && SEA(m)) || (w === 'notcollect' && m !== 'collect'));
+  const COSTS = ['Haulage to port', 'Port / terminal charges', 'Sea freight', 'Marine insurance', 'Customs / export clearance', 'Workshop prep', 'Delivery at destination', 'Other'];
+
+  let SH = [], STK = [], QS = [], V = { view: 'board', show: 'open', q: '' }, OPEN = null, URLS = {};
+  const today = () => new Date().toISOString().slice(0, 10);
+  const fd = (d) => (d ? new Date(d + (d.length === 10 ? 'T12:00:00' : '')).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
+  const days = (d) => (d ? Math.round((new Date(d + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5) : null);
+  const idx = (s, k) => stagesFor(s.mode || 'roro').findIndex(([x]) => x === k);
+  const at = (s, k) => idx(s, s.stage || 'sold') >= idx(s, k) && idx(s, k) >= 0;
+  const stageName = (s) => (stagesFor(s.mode || 'roro').find(([k]) => k === s.stage) || [, 'Sold'])[1];
+  const stockOf = (s) => STK.find((x) => x.id === s.stock_id);
+  const unitName = (s) => { const k = stockOf(s); return s.unit_text || (k ? k.reg : '') || 'Unit to be confirmed'; };
+  const me = async () => { try { const ss = await X.session(); return (ss.user && ss.user.email || '').split('@')[0]; } catch (e) { return ''; } };
+
+  async function load() {
+    [SH, STK, QS] = await Promise.all([api('shipments?select=*&order=created_at.desc'), api('stock?select=id,reg,status,buyer,sold_at,paid_at,sale_price,asking_price,location,location_id,quote_id,invoice_no&order=id.desc').catch(() => []),
+      api("quotes?select=id,ref,version,status,division,customer,contact_name,contact_email,contact_phone,customer_address,site,lines,handover,quote_date&division=eq.sales&order=id.desc").catch(() => [])]);
+    if (X.tax) await X.tax.load().catch(() => {});
+  }
+
+  // what needs a look: late, missing paperwork for the next step, window coming up and nothing booked
+  function issues(s) {
+    const out = [], st = s.stage || 'sold', m = s.mode || 'roro', done = (k) => s.docs && s.docs[k] && s.docs[k].done;
+    if (s.closed) return out;
+    if (SEA(m) && s.etd && days(s.etd) < 0 && !at(s, 'shipped')) out.push(['late', 'Should have sailed ' + fd(s.etd)]);
+    if (SEA(m) && s.eta && days(s.eta) < 0 && !at(s, 'arrived')) out.push(['late', 'Due to arrive ' + fd(s.eta)]);
+    if (s.receive_to && days(s.receive_to) < 0 && !at(s, m === 'collect' ? 'collected' : 'delivered')) out.push(['late', 'Receiving window closed ' + fd(s.receive_to)]);
+    if (s.receive_from && days(s.receive_from) <= 14 && days(s.receive_from) >= 0 && !at(s, 'booked')) out.push(['warn', 'Window opens ' + fd(s.receive_from) + ' – not booked']);
+    if (at(s, 'collected') && !done('payment') && !(stockOf(s) || {}).paid_at) out.push(['late', 'Left us without payment recorded']);
+    const st2 = stagesFor(m), nx = st2[idx(s, st) + 1];
+    if (nx) { const need = docsFor(m).filter(([k, , before]) => idx(s, before) <= idx(s, nx[0]) && idx(s, before) >= 0 && !done(k)).map(([, l]) => l.split(' (')[0]);
+      if (need.length) out.push(['warn', 'Before “' + nx[1] + '”: ' + need.join(', ')]); }
+    return out;
+  }
+  const flag = (s) => { const i = issues(s); return i.some((x) => x[0] === 'late') ? 'late' : i.length ? 'warn' : ''; };
+
+  const CSS = `.sh-board{display:flex;gap:10px;overflow-x:auto;padding-bottom:8px}.sh-col{min-width:210px;flex:1;background:#F1F5F9;border-radius:10px;padding:8px}.sh-col h4{margin:2px 4px 8px;font-size:12px;color:#082956;text-transform:uppercase;letter-spacing:.04em;display:flex;justify-content:space-between}
+    .sh-card{background:#fff;border:1px solid #E3E7EE;border-left:4px solid #164698;border-radius:8px;padding:8px 10px;margin-bottom:8px;cursor:pointer;font-size:12.5px}.sh-card:hover{box-shadow:0 3px 12px rgba(8,41,86,.12)}.sh-card.late{border-left-color:#DC2626}.sh-card.warn{border-left-color:#F15C16}
+    .sh-card .t{font-weight:700;color:#082956}.sh-card .m{color:#64748B;font-size:11.5px;margin-top:2px}.sh-card .f{margin-top:5px;font-size:11px;color:#B91C1C}
+    .sh-prog{display:flex;gap:3px;margin:10px 0 4px}.sh-prog button{flex:1;border:0;border-radius:6px;padding:7px 2px;font-size:11px;font-weight:600;background:#E2E8F0;color:#475569;cursor:pointer;line-height:1.2}.sh-prog button.d{background:#164698;color:#fff}.sh-prog button.c{background:#F15C16;color:#fff}.sh-prog button small{display:block;font-weight:400;font-size:10px;opacity:.85}
+    .sh-dw{position:fixed;top:0;right:0;bottom:0;width:min(860px,100vw);background:#fff;box-shadow:-8px 0 30px rgba(8,41,86,.2);z-index:90;overflow:auto;padding:18px 22px}.sh-bg{position:fixed;inset:0;background:rgba(8,41,86,.25);z-index:89}
+    .sh-sec{margin-top:16px}.sh-sec h4{margin:0 0 8px;color:#082956;border-bottom:2px solid #F15C16;display:inline-block}.sh-g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 12px}.sh-g label{font-size:12px;color:#64748B;display:flex;flex-direction:column;gap:3px}.sh-g label.w2{grid-column:span 2}.sh-g label.w3{grid-column:1/-1}
+    .sh-iss{margin:8px 0;padding:0;list-style:none}.sh-iss li{padding:5px 9px;border-radius:6px;margin-bottom:4px;font-size:12.5px}.sh-iss .late{background:#FEE2E2;color:#991B1B}.sh-iss .warn{background:#FFF1E6;color:#9A3412}
+    .sh-doc td{padding:5px 6px;font-size:12.5px;border-bottom:1px solid #EEF2F6}.sh-doc .ok{color:#15803D;font-weight:700}.sh-mut{color:#94A3B8}
+    @media(max-width:700px){.sh-g{grid-template-columns:1fr 1fr}}`;
+  const style = () => { if (!$('sh-css')) { const c = document.createElement('style'); c.id = 'sh-css'; c.textContent = CSS; document.head.appendChild(c); } };
+
+  X.routes['p-shipments'] = async function (el) {
+    style(); el.innerHTML = X.head('Shipments', '') + '<div class="empty">Loading…</div>';
+    try { await load(); } catch (e) { el.innerHTML = X.head('Shipments', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
+    draw(el);
+    const want = new URLSearchParams((location.hash.split('?')[1]) || '').get('id'); if (want && SH.find((s) => String(s.id) === want)) openShip(want, el);
+  };
+
+  function draw(el) {
+    const live = SH.filter((s) => !s.closed), q = V.q.toLowerCase();
+    const rows = SH.filter((s) => (V.show === 'all' || (V.show === 'open' ? !s.closed : s.closed)) && (!q || [s.ref, unitName(s), s.customer, s.vessel, s.booking_ref, s.bl_no, s.mrn, s.container_no, s.destination_country, s.arrival_port, s.departure_port, s.haulier].join(' ').toLowerCase().includes(q)));
+    const wk = live.filter((s) => SEA(s.mode) && s.etd && days(s.etd) >= 0 && days(s.etd) <= 7 && !at(s, 'shipped')).length;
+    const sea = live.filter((s) => at(s, 'shipped') && !at(s, 'arrived')).length;
+    el.innerHTML = X.head('Shipments', 'Every sold unit on its way to the customer – export and UK. Vessel, ports, references, dates, paperwork and costs in one place.') +
+      X.tiles([{ l: 'Live movements', v: live.length, s: live.filter((s) => !at(s, 'collected')).length + ' still with us' }, { l: 'Sailing in the next 7 days', v: wk, c: 'o' }, { l: 'At sea', v: sea },
+        { l: 'Need attention', v: live.filter((s) => flag(s)).length, s: live.filter((s) => flag(s) === 'late').length + ' late', c: live.some((s) => flag(s) === 'late') ? 'r' : '' }]) +
+      `<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
+        ${[['board', 'Board'], ['list', 'List']].map(([k, t]) => `<button class="${V.view === k ? 'pri2' : ''}" data-v="${k}">${t}</button>`).join('')}
+        <label class="small">Show <select id="sh_show">${[['open', 'Live'], ['closed', 'Finished'], ['all', 'All']].map(([k, t]) => `<option value="${k}" ${V.show === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="small">Search <input id="sh_q" value="${esc(V.q)}" placeholder="Unit, customer, vessel, B/L, MRN…" style="width:240px"></label>
+        <button class="pri2" id="sh_new" style="margin-left:auto">+ New shipment</button></div><div id="sh_newbox"></div><div id="sh_body"></div></div>`;
+    el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { V.view = b.dataset.v; draw(el); }));
+    $('sh_show').onchange = (e) => { V.show = e.target.value; draw(el); };
+    $('sh_q').oninput = (e) => { V.q = e.target.value; clearTimeout(V.t); V.t = setTimeout(() => { draw(el); const i = $('sh_q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
+    $('sh_new').onclick = () => newBox(el);
+    const body = $('sh_body');
+    if (!rows.length) { body.innerHTML = '<div class="empty">No shipments yet. “+ New shipment” starts one from a sold unit or an accepted sales quote.</div>'; return; }
+    const card = (s) => { const i = issues(s); return `<div class="sh-card ${flag(s)}" data-open="${s.id}"><div class="t">${esc(s.ref)} · ${esc(unitName(s))}</div><div class="m">${esc(s.customer || 'Customer to be confirmed')}${s.destination_country ? ' · ' + esc(s.destination_country) : ''}</div>
+      <div class="m">${SEA(s.mode) ? (s.vessel ? '🚢 ' + esc(s.vessel) + ' · ' : '') + (s.etd ? 'ETD ' + fd(s.etd) : 'no ETD') + (s.eta ? ' · ETA ' + fd(s.eta) : '') : esc((MODES.find((x) => x[0] === s.mode) || [, ''])[1]) + (s.collect_date ? ' · ' + fd(s.collect_date) : '')}</div>${i.length ? `<div class="f">${esc(i[0][1])}${i.length > 1 ? ' +' + (i.length - 1) : ''}</div>` : ''}</div>`; };
+    if (V.view === 'board') {
+      body.innerHTML = `<div class="sh-board">${ALLSTAGES.map(([k, t]) => { const c = rows.filter((s) => (s.stage || 'sold') === k); return `<div class="sh-col"><h4>${t}<span>${c.length}</span></h4>${c.map(card).join('')}</div>`; }).join('')}</div>`;
+    } else {
+      body.innerHTML = `<table class="t"><thead><tr><th>Ref</th><th>Unit</th><th>Customer</th><th>Route</th><th>Vessel</th><th>Window</th><th>ETD</th><th>ETA</th><th>Stage</th><th></th></tr></thead><tbody>${rows.map((s) => `<tr class="r" data-open="${s.id}" style="cursor:pointer"><td><b>${esc(s.ref)}</b></td><td>${esc(unitName(s))}</td><td>${esc(s.customer || '')}</td>
+        <td class="small">${esc([s.departure_port, s.arrival_port].filter(Boolean).join(' → ') || s.destination_country || '')}</td><td class="small">${esc(s.vessel || '')}</td><td class="small">${s.receive_from || s.receive_to ? fd(s.receive_from) + ' – ' + fd(s.receive_to) : ''}</td>
+        <td>${s.atd ? '<b>' + fd(s.atd) + '</b>' : fd(s.etd)}</td><td>${s.ata ? '<b>' + fd(s.ata) + '</b>' : fd(s.eta)}</td><td>${esc(stageName(s))}</td><td class="small" style="color:${flag(s) === 'late' ? '#B91C1C' : '#9A3412'}">${esc((issues(s)[0] || [, ''])[1])}</td></tr>`).join('')}</tbody></table>`;
+    }
+    body.querySelectorAll('[data-open]').forEach((c) => (c.onclick = () => openShip(c.dataset.open, el)));
+  }
+
+  // ---- start a shipment from a sold / reserved unit, an accepted sales quote, or blank ----
+  function newBox(el) {
+    const box = $('sh_newbox'); if (box.innerHTML) { box.innerHTML = ''; return; }
+    const used = new Set(SH.map((s) => s.stock_id).filter(Boolean)), usedQ = new Set(SH.map((s) => s.quote_id).filter(Boolean));
+    const st = STK.filter((k) => ['sold', 'reserved'].includes(k.status) && !used.has(k.id));
+    const qs = QS.filter((q) => /accepted/i.test(q.status || '') && !usedQ.has(q.id));
+    box.innerHTML = `<div class="box2" style="padding:12px;margin-bottom:12px"><b>Start a shipment</b><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:8px">
+      <label class="small">Sold or reserved unit<select id="sn_st"><option value="">–</option>${st.map((k) => `<option value="${k.id}">${esc(k.reg)}${k.buyer ? ' – ' + esc(k.buyer) : ''} (${k.status})</option>`).join('')}</select></label>
+      <label class="small">or an accepted sales quote<select id="sn_q"><option value="">–</option>${qs.map((q) => `<option value="${q.id}">${esc(q.ref)} v${q.version || 1} – ${esc(q.customer || '')}</option>`).join('')}</select></label>
+      <label class="small">How it goes<select id="sn_m">${MODES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+      <button class="pri2" id="sn_go">Create</button><button id="sn_blank" class="mini">Blank shipment</button></div>
+      <div class="hint">A quote fills in the customer and contact; a unit fills in where it is collected from.</div></div>`;
+    const go = async (blank) => {
+      const k = !blank && $('sn_st').value ? STK.find((x) => String(x.id) === $('sn_st').value) : null;
+      let q = !blank && $('sn_q').value ? QS.find((x) => String(x.id) === $('sn_q').value) : null;
+      if (!q && k && k.quote_id) q = QS.find((x) => x.id === k.quote_id) || null;
+      const sl = q ? (q.lines || []).find((l) => l.stock_id) : null, kk = k || (sl ? STK.find((x) => x.id === sl.stock_id) : null);
+      const loc = kk && kk.location_id && X.tax ? X.tax.locs().find((l) => l.id === kk.location_id) : null;
+      const who = await me();
+      const body = { stock_id: kk ? kk.id : null, quote_id: q ? q.id : null, unit_text: kk ? null : sl ? String(sl.desc || '').split('\n')[0] : null, mode: $('sn_m').value,
+        customer: (q && q.customer) || (kk && kk.buyer) || null, contact_name: q && q.contact_name || null, contact_email: q && q.contact_email || null, contact_phone: q && q.contact_phone || null,
+        delivery_address: q && (q.site || q.customer_address) || null, collect_location_id: loc ? loc.id : null, collect_text: loc ? (loc.name + (loc.address ? ', ' + loc.address : '')) : kk && kk.location || null,
+        stage: kk && kk.paid_at ? 'paid' : 'sold', steps: { sold: { date: (kk && kk.sold_at) || today(), by: who } }, created_by: who, history: [{ at: new Date().toISOString(), by: who, what: 'Shipment started' }] };
+      if (kk && kk.paid_at) body.steps.paid = { date: kk.paid_at, by: 'invoice' };
+      try { const [s] = await api('shipments', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); SH.unshift(s); draw(el); openShip(s.id, el); }
+      catch (e) { alertBox('Could not create: ' + e.message); }
+    };
+    $('sn_go').onclick = () => go(false); $('sn_blank').onclick = () => go(true);
+  }
+  const alertBox = (t) => { const b = $('sh_newbox'); if (b) b.insertAdjacentHTML('afterbegin', `<div class="hint" style="color:#B91C1C">${esc(t)}</div>`); };
+
+  // ---- the shipment drawer ----
+  async function sign(paths) {
+    const need = [...new Set(paths.filter((p) => p && !URLS[p]))]; if (!need.length) return;
+    try { const cfg = window.SUPABASE_CONFIG, ss = await X.session();
+      const r = await fetch(cfg.url + '/storage/v1/object/sign/inspections', { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600, paths: need }) });
+      const j = await r.json(); (Array.isArray(j) ? j : []).forEach((x) => { if (x.signedURL) URLS[x.path] = cfg.url + '/storage/v1' + x.signedURL; }); } catch (e) { /* links unavailable */ }
+  }
+  async function upload(file, s, key) {
+    const cfg = window.SUPABASE_CONFIG, ss = await X.session();
+    const path = 'shipments/' + s.id + '/' + key + '-' + Date.now() + '-' + String(file.name || 'file').replace(/[^\w.\-]+/g, '_').slice(-60);
+    const r = await fetch(cfg.url + '/storage/v1/object/inspections/' + path, { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+    if (!r.ok) throw new Error('upload failed (' + r.status + ')'); return path;
+  }
+
+  async function openShip(id, el) {
+    const s = SH.find((x) => String(x.id) === String(id)); if (!s) return; OPEN = s.id;
+    document.querySelectorAll('.sh-dw,.sh-bg').forEach((x) => x.remove());
+    const files = Object.values(s.docs || {}).flatMap((d) => d.files || []).map((f) => f.path); await sign(files);
+    const bg = document.createElement('div'); bg.className = 'sh-bg'; const dw = document.createElement('div'); dw.className = 'sh-dw'; document.body.append(bg, dw);
+    const close = () => { bg.remove(); dw.remove(); OPEN = null; draw(el); }; bg.onclick = close;
+    const k = stockOf(s), m = s.mode || 'roro', ST = stagesFor(m), cur = idx(s, s.stage || 'sold');
+    const f = (key, label, type, cls, extra) => `<label class="${cls || ''}">${label}<input data-f="${key}" type="${type || 'text'}" value="${esc(s[key] == null ? '' : s[key])}" ${extra || ''}></label>`;
+    const sel = (key, label, opts, cls) => `<label class="${cls || ''}">${label}<select data-f="${key}">${opts.map((o) => { const [v, t] = Array.isArray(o) ? o : [o.split(' – ')[0], o]; return `<option value="${esc(v)}" ${String(s[key] || '') === v ? 'selected' : ''}>${esc(t || '–')}</option>`; }).join('')}</select></label>`;
+    const locs = X.tax ? X.tax.locs() : [];
+    const costs = (s.costs || []), ctot = costs.reduce((a, c) => a + (+c.amount || 0), 0), crec = costs.filter((c) => c.recharge).reduce((a, c) => a + (+c.amount || 0), 0);
+    const sale = k && (k.sale_price != null ? +k.sale_price : null);
+    const iss = issues(s);
+    dw.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:start;gap:10px"><div><div class="small muted">${esc(s.ref)}${s.created_by ? ' · started by ' + esc(s.created_by) : ''}</div><h2 style="margin:2px 0;color:#082956">${esc(unitName(s))}</h2>
+        <div>${esc(s.customer || 'Customer to be confirmed')}${s.destination_country ? ' · ' + esc(s.destination_country) : ''}</div></div><button id="sd_x">Close</button></div>
+      <div class="sh-prog">${ST.map(([key, t], i) => `<button data-stage="${key}" class="${i < cur ? 'd' : i === cur ? 'c' : ''}" title="Set the shipment to “${t}”">${t}<small>${s.steps && s.steps[key] && s.steps[key].date ? fd(s.steps[key].date) : '&nbsp;'}</small></button>`).join('')}</div>
+      <div class="small muted">Click a step to move the shipment on (or back). Each step keeps its date.</div>
+      ${iss.length ? `<ul class="sh-iss">${iss.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('')}</ul>` : '<div class="small" style="color:#15803D;margin-top:8px">✓ Nothing outstanding</div>'}
+      <div class="sh-sec"><h4>Customer & destination</h4><div class="sh-g">
+        ${f('customer', 'Customer', '', 'w2')}${f('customer_po', 'Customer PO / reference')}
+        ${f('contact_name', 'Contact')}${f('contact_phone', 'Phone')}${f('contact_email', 'Email')}
+        ${f('destination_country', 'Destination country')}${f('delivery_address', 'Delivery address', '', 'w2')}
+        ${f('unit_text', 'Unit (if not from dealership stock)', '', 'w2', k ? 'placeholder="' + esc(k.reg) + '"' : '')}${sel('incoterm', 'Incoterm', INCOTERMS)}</div></div>
+      <div class="sh-sec"><h4>How it travels</h4><div class="sh-g">
+        ${sel('mode', 'Method', MODES)}<label class="w2">Collected from<select data-f="collect_location_id"><option value="">Other – type below</option>${locs.map((l) => `<option value="${l.id}" ${s.collect_location_id === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+        ${f('collect_text', 'Collection address / notes', '', 'w3')}
+        ${m === 'collect' ? '' : f('haulier', 'Haulier') + f('haulier_ref', 'Haulier job ref')}${f('collect_date', m === 'collect' ? 'Customer collects on' : 'Collection date', 'date')}
+        ${SEA(m) ? f('departure_port', 'Departure port') + f('arrival_port', 'Arrival port') + f('shipping_line', 'Shipping line / forwarder') + f('vessel', 'Vessel name') + f('voyage', 'Voyage no.') + f('booking_ref', 'Booking ref') + (m === 'roro' ? '' : f('container_no', 'Container no.')) + f('bl_no', 'Bill of lading no.') + f('mrn', 'Export declaration (MRN)') : ''}</div></div>
+      <div class="sh-sec"><h4>Dates</h4><div class="sh-g">
+        ${f('receive_from', 'Customer can receive from', 'date')}${f('receive_to', '… until', 'date')}<span></span>
+        ${SEA(m) ? f('etd', 'ETD – estimated departure', 'date') + f('eta', 'ETA – estimated arrival', 'date') + '<span></span>' + f('atd', 'Actually sailed', 'date') + f('ata', 'Actually arrived', 'date') : ''}
+        ${m === 'collect' ? '' : f('delivered_date', 'Delivered', 'date')}</div></div>
+      <div class="sh-sec"><h4>Paperwork</h4><table class="sh-doc" style="width:100%;border-collapse:collapse"><tbody>${docsFor(m).map(([key, label, before]) => { const d = (s.docs || {})[key] || {}, need = (ST.find((x) => x[0] === before) || [, ''])[1];
+          return `<tr><td style="width:26px"><input type="checkbox" data-doc="${key}" ${d.done ? 'checked' : ''}></td><td><span class="${d.done ? 'ok' : ''}">${esc(label)}</span>${need ? `<div class="small sh-mut">needed before “${esc(need)}”</div>` : ''}</td>
+          <td class="small">${(d.files || []).map((x, j) => `<a href="${esc(URLS[x.path] || '#')}" target="_blank" rel="noopener">${esc(x.name)}</a> <a href="#" data-rmf="${key}:${j}" style="color:#B91C1C" title="Remove this file">✕</a>`).join('<br>')}</td>
+          <td style="text-align:right;white-space:nowrap"><label class="mini" style="cursor:pointer;border:1px solid #CBD5E1;border-radius:6px;padding:3px 8px;font-size:11.5px">Attach<input type="file" data-up="${key}" style="display:none" multiple></label></td></tr>`; }).join('')}</tbody></table>
+        <div class="small muted" style="margin-top:4px">Attaching a file ticks the line. Files are private to staff.</div></div>
+      <div class="sh-sec"><h4>Costs</h4><table class="t"><thead><tr><th>What</th><th>Supplier</th><th style="text-align:right">Amount (ex VAT)</th><th>Recharged to customer</th><th></th></tr></thead><tbody>
+        ${costs.map((c, i) => `<tr><td><input data-c="${i}" data-ck="desc" value="${esc(c.desc || '')}" list="sh_cl"></td><td><input data-c="${i}" data-ck="supplier" value="${esc(c.supplier || '')}"></td><td><input data-c="${i}" data-ck="amount" type="number" step="0.01" value="${c.amount == null ? '' : c.amount}" style="text-align:right;width:110px"></td><td style="text-align:center"><input type="checkbox" data-c="${i}" data-ck="recharge" ${c.recharge ? 'checked' : ''}></td><td><a href="#" data-cx="${i}" style="color:#B91C1C">✕</a></td></tr>`).join('')}
+        </tbody></table><datalist id="sh_cl">${COSTS.map((c) => `<option value="${c}">`).join('')}</datalist>
+        <div style="display:flex;gap:14px;align-items:center;margin-top:6px;flex-wrap:wrap"><button class="mini" id="sd_cadd">+ Add a cost</button><span class="small">Total <b>${gbp(ctot)}</b>${crec ? ' · recharged ' + gbp(crec) + ' · our cost <b>' + gbp(ctot - crec) + '</b>' : ''}${sale != null ? ' · sale price ' + gbp(sale) + ' → <b>' + gbp(sale - (ctot - crec)) + '</b> after shipping' : ''}</span></div></div>
+      <div class="sh-sec"><h4>Notes</h4><textarea data-f="notes" rows="3" style="width:100%">${esc(s.notes || '')}</textarea></div>
+      <div style="display:flex;gap:8px;margin:14px 0;align-items:center;flex-wrap:wrap"><button class="pri2" id="sd_save">Save</button><span id="sd_say" class="small"></span>
+        <span style="margin-left:auto"></span>${s.closed ? '<button id="sd_reopen">Reopen</button>' : '<button id="sd_close">Mark finished</button>'}<button id="sd_del" style="color:#B91C1C">Delete</button></div>
+      <div class="sh-sec"><h4>History</h4><div class="small">${(s.history || []).slice().reverse().map((h) => `<div>${new Date(h.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(h.by || '')} · ${esc(h.what)}</div>`).join('') || '–'}</div></div>`;
+    $('sd_x').onclick = close;
+    let dirty = false; dw.querySelectorAll('[data-f],[data-c]').forEach((i) => i.addEventListener('change', () => { dirty = true; $('sd_say').textContent = 'Unsaved changes'; }));
+    const read = () => { const b = {}; dw.querySelectorAll('[data-f]').forEach((i) => { const v = i.value.trim(); b[i.dataset.f] = v === '' ? null : i.dataset.f === 'collect_location_id' ? +v : v; });
+      b.costs = (s.costs || []).map((c, i) => { const g = (kk) => dw.querySelector(`[data-c="${i}"][data-ck="${kk}"]`); return { desc: g('desc').value.trim(), supplier: g('supplier').value.trim(), amount: g('amount').value === '' ? null : +g('amount').value, recharge: g('recharge').checked }; }); return b; };
+    const save = async (extra, what) => {
+      const b = Object.assign(read(), extra || {}); b.updated_at = new Date().toISOString();
+      const who = await me(); if (what) b.history = [...(s.history || []), { at: b.updated_at, by: who, what }];
+      // actual dates move the tracker on
+      const autos = [['atd', 'shipped'], ['ata', 'arrived'], ['delivered_date', 'delivered']];
+      autos.forEach(([d, st]) => { if (b[d] && !s[d] && idx(Object.assign({}, s, b), st) > idx(Object.assign({}, s, b), b.stage || s.stage || 'sold')) { b.stage = st; b.steps = Object.assign({}, s.steps, b.steps, { [st]: { date: b[d], by: who } }); b.history = [...(b.history || s.history || []), { at: b.updated_at, by: who, what: 'Moved to ' + st + ' (date entered)' }]; } });
+      try { const res = await api('shipments?id=eq.' + s.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(b) }); Object.assign(s, b, Array.isArray(res) && res[0] ? res[0] : {}); SH = SH.map((x) => (x.id === s.id ? s : x)); if (!SH.includes(s)) SH.unshift(s); dirty = false; openShip(s.id, el); }
+      catch (e) { $('sd_say').textContent = 'Could not save: ' + e.message; }
+    };
+    $('sd_save').onclick = () => save(null, 'Details updated');
+    dw.querySelector('[data-f="mode"]').onchange = () => save(null, 'Method changed');
+    dw.querySelectorAll('[data-stage]').forEach((b) => (b.onclick = async () => {
+      const key = b.dataset.stage, who = await me(), steps = Object.assign({}, s.steps); const t = ST.findIndex(([x]) => x === key);
+      ST.forEach(([x], i) => { if (i <= t && !steps[x]) steps[x] = { date: today(), by: who }; if (i > t) delete steps[x]; });
+      const ex = { stage: key, steps }; if (key === 'shipped' && !s.atd && !dw.querySelector('[data-f="atd"]')?.value) ex.atd = today(); if (key === 'arrived' && !s.ata && !dw.querySelector('[data-f="ata"]')?.value) ex.ata = today();
+      if (key === 'delivered' && !s.delivered_date && !dw.querySelector('[data-f="delivered_date"]')?.value) ex.delivered_date = today(); if (key === 'collected' && !s.collect_date && !dw.querySelector('[data-f="collect_date"]')?.value) ex.collect_date = today();
+      save(ex, 'Moved to “' + ST[t][1] + '”');
+    }));
+    dw.querySelectorAll('[data-doc]').forEach((c) => (c.onchange = () => { const docs = Object.assign({}, s.docs); docs[c.dataset.doc] = Object.assign({}, docs[c.dataset.doc], { done: c.checked, at: today() }); save({ docs }, (c.checked ? 'Ticked ' : 'Unticked ') + (DOCS.find((d) => d[0] === c.dataset.doc) || [, c.dataset.doc])[1]); }));
+    dw.querySelectorAll('[data-up]').forEach((u) => (u.onchange = async () => {
+      const key = u.dataset.up, docs = Object.assign({}, s.docs), d = Object.assign({ files: [] }, docs[key]); $('sd_say').textContent = 'Uploading…';
+      try { for (const file of u.files) d.files = [...(d.files || []), { path: await upload(file, s, key), name: file.name, at: today() }]; d.done = true; d.at = today(); docs[key] = d; save({ docs }, 'Attached ' + [...u.files].map((x) => x.name).join(', ')); }
+      catch (e) { $('sd_say').textContent = 'Could not upload: ' + e.message; }
+    }));
+    dw.querySelectorAll('[data-rmf]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [key, j] = a.dataset.rmf.split(':'); const docs = Object.assign({}, s.docs), d = Object.assign({}, docs[key]); const gone = (d.files || [])[+j]; d.files = (d.files || []).filter((_, i) => i !== +j); docs[key] = d; save({ docs }, 'Removed ' + (gone ? gone.name : 'a file')); }));
+    $('sd_cadd').onclick = () => { const b = read(); s.costs = [...b.costs, { desc: '', supplier: '', amount: null, recharge: false }]; Object.assign(s, b, { costs: s.costs }); openShip(s.id, el); };
+    dw.querySelectorAll('[data-cx]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const b = read(); b.costs.splice(+a.dataset.cx, 1); s.costs = b.costs; save({ costs: b.costs }, 'Cost removed'); }));
+    if ($('sd_close')) $('sd_close').onclick = () => save({ closed: true }, 'Marked finished');
+    if ($('sd_reopen')) $('sd_reopen').onclick = () => save({ closed: false }, 'Reopened');
+    $('sd_del').onclick = async () => { const y = $('sd_say'); if (y.dataset.sure !== '1') { y.dataset.sure = '1'; y.innerHTML = '<b style="color:#B91C1C">Click Delete again to remove ' + esc(s.ref) + ' for good.</b>'; return; }
+      await api('shipments?id=eq.' + s.id, { method: 'DELETE' }); SH = SH.filter((x) => x.id !== s.id); close(); };
+  }
+
+  // used elsewhere: the shipment for a stock unit
+  X.shipmentFor = async (stockId) => { const [s] = await api('shipments?stock_id=eq.' + stockId + '&select=id,ref,stage,closed&order=id.desc&limit=1').catch(() => []); return s || null; };
+})();
