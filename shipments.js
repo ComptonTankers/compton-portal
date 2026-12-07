@@ -16,7 +16,11 @@
   const DOCS = [['invoice', 'Sales invoice', 'paid', 'all'], ['payment', 'Payment received (remittance)', 'collected', 'all'], ['v5c', 'V5C / registration document (or export V5C/4)', 'shipped', 'all'],
     ['certs', 'Tank / ADR certificates', 'collected', 'all'], ['handover', 'Handover photos & condition', 'collected', 'all'],
     ['booking', 'Shipping booking confirmation', 'port', 'sea'], ['mrn', 'Export declaration (MRN)', 'shipped', 'sea'], ['bl', 'Bill of lading', 'arrived', 'sea'],
-    ['coo', 'Certificate of origin', 'arrived', 'sea'], ['insurance', 'Marine insurance certificate', 'shipped', 'sea'], ['pod', 'Proof of delivery (signed)', 'delivered', 'notcollect']];
+    ['coo', 'Certificate of origin', 'arrived', 'sea'], ['insurance', 'Marine insurance certificate', 'shipped', 'sea'], ['pod', 'Proof of delivery (signed)', 'delivered', 'notcollect'], ['other', 'Other documents', '', 'all']];
+  // which paperwork line a dropped file belongs to, from its name
+  const GUESS = [['bl', /\bb\/?l\b|bill.?of.?lading|\bbol\b|lading/i], ['mrn', /\bmrn\b|export.?dec|\bead\b|customs|c88|\bsad\b/i], ['coo', /origin|\bcoo\b|\beur.?1\b/i], ['insurance', /insur/i], ['booking', /booking|confirmation|\bbkg\b/i],
+    ['v5c', /v5c|logbook|log.?book|registration.?doc|v5c\/4/i], ['certs', /adr|tank.?test|certif|\bcert\b|calibrat|plating|vtg/i], ['pod', /\bpod\b|proof.?of.?del|delivery.?note|signed.?for/i], ['payment', /remit|payment|receipt|swift|transfer/i], ['invoice', /invoice|\binv\b/i], ['handover', /handover|photo|\.jpe?g$|\.png$|\.heic$/i]];
+  const guess = (name, m) => { const ok = docsFor(m).map((d) => d[0]); const g = GUESS.find(([k, re]) => ok.includes(k) && re.test(name)); return g ? g[0] : 'other'; };
   const docsFor = (m) => DOCS.filter(([, , , w]) => w === 'all' || (w === 'sea' && SEA(m)) || (w === 'notcollect' && m !== 'collect'));
   const COSTS = ['Haulage to port', 'Port / terminal charges', 'Sea freight', 'Marine insurance', 'Customs / export clearance', 'Workshop prep', 'Delivery at destination', 'Other'];
 
@@ -72,6 +76,8 @@
     .sh-sec{margin-top:16px}.sh-sec h4{margin:0 0 8px;color:#082956;border-bottom:2px solid #F15C16;display:inline-block}.sh-g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 12px}.sh-g label{font-size:12px;color:#64748B;display:flex;flex-direction:column;gap:3px}.sh-g label.w2{grid-column:span 2}.sh-g label.w3{grid-column:1/-1}
     .sh-iss{margin:8px 0;padding:0;list-style:none}.sh-iss li{padding:5px 9px;border-radius:6px;margin-bottom:4px;font-size:12.5px}.sh-iss .late{background:#FEE2E2;color:#991B1B}.sh-iss .warn{background:#FFF1E6;color:#9A3412}
     .sh-doc td{padding:5px 6px;font-size:12.5px;border-bottom:1px solid #EEF2F6}.sh-doc .ok{color:#15803D;font-weight:700}.sh-mut{color:#94A3B8}
+.sh-drop{border:2px dashed #CBD5E1;border-radius:10px;padding:14px;text-align:center;color:#64748B;font-size:12.5px;margin:4px 0 8px;transition:all .15s}.sh-drop.on{border-color:#F15C16;background:#FFF5EE;color:#9A3412}
+    .sh-doc tr.on td{background:#FFF5EE}.sh-doc tr.on{outline:2px dashed #F15C16}
     .sh-units{width:100%;font-size:12px}.sh-units td,.sh-units th{padding:4px 4px}.sh-units input,.sh-units select{width:100%!important;min-width:0;padding:5px 6px;font-size:12px;box-sizing:border-box}.sh-units td:nth-last-child(2){min-width:128px}.sh-units input[type=date]{min-width:128px}
     @media(max-width:700px){.sh-g{grid-template-columns:1fr 1fr}}`;
   const style = () => { if (!$('sh-css')) { const c = document.createElement('style'); c.id = 'sh-css'; c.textContent = CSS; document.head.appendChild(c); } };
@@ -212,11 +218,13 @@
         ${f('receive_from', 'Customer can receive from', 'date')}${f('receive_to', '… until', 'date')}<span></span>
         ${SEA(m) ? f('etd', 'ETD – estimated departure', 'date') + f('eta', 'ETA – estimated arrival', 'date') + '<span></span>' + f('atd', 'Actually sailed', 'date') + f('ata', 'Actually arrived', 'date') : ''}
         ${m === 'collect' ? '' : f('delivered_date', 'Delivered', 'date')}</div></div>
-      <div class="sh-sec"><h4>Paperwork</h4><table class="sh-doc" style="width:100%;border-collapse:collapse"><tbody>${docsFor(m).map(([key, label, before]) => { const d = (s.docs || {})[key] || {}, need = (ST.find((x) => x[0] === before) || [, ''])[1];
-          return `<tr><td style="width:26px"><input type="checkbox" data-doc="${key}" ${d.done ? 'checked' : ''}></td><td><span class="${d.done ? 'ok' : ''}">${esc(label)}</span>${need ? `<div class="small sh-mut">needed before “${esc(need)}”</div>` : ''}</td>
+      <div class="sh-sec"><h4>Paperwork</h4>
+        <div id="sd_drop" class="sh-drop">Drop PDFs or photos here – each is filed under the right line from its name (B/L, MRN, invoice, V5C…). Or drop onto a line below, or <label style="display:inline;color:#164698;text-decoration:underline;cursor:pointer">choose files<input type="file" id="sd_pick" multiple style="display:none"></label>.</div>
+        <table class="sh-doc" style="width:100%;border-collapse:collapse"><tbody>${docsFor(m).map(([key, label, before]) => { const d = (s.docs || {})[key] || {}, need = (ST.find((x) => x[0] === before) || [, ''])[1];
+          return `<tr data-drop="${key}"><td style="width:26px"><input type="checkbox" data-doc="${key}" ${d.done ? 'checked' : ''}></td><td><span class="${d.done ? 'ok' : ''}">${esc(label)}</span>${need ? `<div class="small sh-mut">needed before “${esc(need)}”</div>` : ''}</td>
           <td class="small">${(d.files || []).map((x, j) => `<a href="${esc(URLS[x.path] || '#')}" target="_blank" rel="noopener">${esc(x.name)}</a> <a href="#" data-rmf="${key}:${j}" style="color:#B91C1C" title="Remove this file">✕</a>`).join('<br>')}</td>
           <td style="text-align:right;white-space:nowrap"><label class="mini" style="cursor:pointer;border:1px solid #CBD5E1;border-radius:6px;padding:3px 8px;font-size:11.5px">Attach<input type="file" data-up="${key}" style="display:none" multiple></label></td></tr>`; }).join('')}</tbody></table>
-        <div class="small muted" style="margin-top:4px">Attaching a file ticks the line. Files are private to staff.</div></div>
+        <div class="small muted" style="margin-top:4px">Attaching a file ticks the line. Drop a file onto a line to file it there. Files are private to staff.</div></div>
       <div class="sh-sec"><h4>Costs</h4><table class="t"><thead><tr><th>What</th><th>Supplier</th><th style="text-align:right">Amount (ex VAT)</th><th>Recharged to customer</th><th></th></tr></thead><tbody>
         ${costs.map((c, i) => `<tr><td><input data-c="${i}" data-ck="desc" value="${esc(c.desc || '')}" list="sh_cl"></td><td><input data-c="${i}" data-ck="supplier" value="${esc(c.supplier || '')}"></td><td><input data-c="${i}" data-ck="amount" type="number" step="0.01" value="${c.amount == null ? '' : c.amount}" style="text-align:right;width:110px"></td><td style="text-align:center"><input type="checkbox" data-c="${i}" data-ck="recharge" ${c.recharge ? 'checked' : ''}></td><td><a href="#" data-cx="${i}" style="color:#B91C1C">✕</a></td></tr>`).join('')}
         </tbody></table><datalist id="sh_cl">${COSTS.map((c) => `<option value="${c}">`).join('')}</datalist>
@@ -251,11 +259,30 @@
       save(ex, 'Moved to “' + ST[t][1] + '”');
     }));
     dw.querySelectorAll('[data-doc]').forEach((c) => (c.onchange = () => { const docs = Object.assign({}, s.docs); docs[c.dataset.doc] = Object.assign({}, docs[c.dataset.doc], { done: c.checked, at: today() }); save({ docs }, (c.checked ? 'Ticked ' : 'Unticked ') + (DOCS.find((d) => d[0] === c.dataset.doc) || [, c.dataset.doc])[1]); }));
-    dw.querySelectorAll('[data-up]').forEach((u) => (u.onchange = async () => {
-      const key = u.dataset.up, docs = Object.assign({}, s.docs), d = Object.assign({ files: [] }, docs[key]); $('sd_say').textContent = 'Uploading…';
-      try { for (const file of u.files) d.files = [...(d.files || []), { path: await upload(file, s, key), name: file.name, at: today() }]; d.done = true; d.at = today(); docs[key] = d; save({ docs }, 'Attached ' + [...u.files].map((x) => x.name).join(', ')); }
+    // upload files to paperwork lines: { key: [files] } – one save for the lot
+    const addFiles = async (byKey) => {
+      const keys = Object.keys(byKey).filter((k) => byKey[k].length); if (!keys.length) return;
+      const docs = Object.assign({}, s.docs), names = []; $('sd_say').textContent = 'Uploading…';
+      try { for (const key of keys) { const d = Object.assign({ files: [] }, docs[key]);
+          for (const file of byKey[key]) { d.files = [...(d.files || []), { path: await upload(file, s, key), name: file.name, at: today() }]; names.push(file.name + ' → ' + (DOCS.find((x) => x[0] === key) || [, key])[1]); }
+          d.done = true; d.at = today(); docs[key] = d; }
+        save({ docs }, 'Attached ' + names.join('; ')); }
       catch (e) { $('sd_say').textContent = 'Could not upload: ' + e.message; }
-    }));
+    };
+    const sorted = (files) => { const o = {}; [...files].forEach((f) => { const k = guess(f.name, m); (o[k] = o[k] || []).push(f); }); return o; };
+    dw.querySelectorAll('[data-up]').forEach((u) => (u.onchange = () => addFiles({ [u.dataset.up]: [...u.files] })));
+    $('sd_pick').onchange = (e) => addFiles(sorted(e.target.files));
+    const hasFiles = (e) => [...(e.dataTransfer && e.dataTransfer.types || [])].includes('Files');
+    const zone = (el2, onDrop) => {
+      el2.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; el2.classList.add('on'); });
+      el2.addEventListener('dragleave', (e) => { if (!el2.contains(e.relatedTarget)) el2.classList.remove('on'); });
+      el2.addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); el2.classList.remove('on'); onDrop(e.dataTransfer.files); });
+    };
+    zone($('sd_drop'), (files) => addFiles(sorted(files)));
+    dw.querySelectorAll('[data-drop]').forEach((tr) => zone(tr, (files) => addFiles({ [tr.dataset.drop]: [...files] })));
+    // a file dropped anywhere else in the drawer: sort it, rather than the browser opening it
+    dw.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    dw.addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); addFiles(sorted(e.dataTransfer.files)); });
     dw.querySelectorAll('[data-rmf]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [key, j] = a.dataset.rmf.split(':'); const docs = Object.assign({}, s.docs), d = Object.assign({}, docs[key]); const gone = (d.files || [])[+j]; d.files = (d.files || []).filter((_, i) => i !== +j); docs[key] = d; save({ docs }, 'Removed ' + (gone ? gone.name : 'a file')); }));
     dw.querySelectorAll('[data-uk="collect_location_id"]').forEach((x) => (x.onchange = () => { const t = dw.querySelector(`[data-u="${x.dataset.u}"][data-uk="collect_text"]`); t.style.display = x.value ? 'none' : ''; }));
     dw.querySelectorAll('[data-uk="status"]').forEach((x) => (x.onchange = () => save(null, uShort(U[+x.dataset.u]) + ' → ' + (USTAT.find((z) => z[0] === x.value) || [, x.value])[1])));
