@@ -27,8 +27,17 @@
   const idx = (s, k) => stagesFor(s.mode || 'roro').findIndex(([x]) => x === k);
   const at = (s, k) => idx(s, s.stage || 'sold') >= idx(s, k) && idx(s, k) >= 0;
   const stageName = (s) => (stagesFor(s.mode || 'roro').find(([k]) => k === s.stage) || [, 'Sold'])[1];
-  const stockOf = (s) => STK.find((x) => x.id === s.stock_id);
-  const unitName = (s) => { const k = stockOf(s); return s.unit_text || (k ? k.reg : '') || 'Unit to be confirmed'; };
+  // a shipment carries one or more units; each has its own transport job (haulier, ref, collection, container, status)
+  const USTAT = [['waiting', 'Waiting'], ['booked', 'Transport booked'], ['collected', 'Collected'], ['port', 'At port'], ['shipped', 'Shipped'], ['delivered', 'Delivered']];
+  const GONE = ['collected', 'port', 'shipped', 'delivered'];
+  const unitsOf = (s) => (Array.isArray(s.units) ? s.units : []);
+  const stk = (u) => (u && u.stock_id ? STK.find((x) => x.id === u.stock_id) : null);
+  const uShort = (u) => { const k = stk(u); return u.unit_text || (k ? String(k.reg).split(/\s+[-–]\s+/)[0] : '') || 'Unit TBC'; };
+  const uLong = (u) => { const k = stk(u); return u.unit_text || (k ? k.reg : '') || 'Unit to be confirmed'; };
+  const unitName = (s) => { const U = unitsOf(s); return !U.length ? 'Units to be confirmed' : U.length === 1 ? uLong(U[0]) : U.length + ' units – ' + U.map(uShort).join(', '); };
+  const goneN = (s) => unitsOf(s).filter((u) => GONE.includes(u.status)).length;
+  const saleOf = (s) => { const v = unitsOf(s).map((u) => stk(u)).filter((k) => k && k.sale_price != null); return v.length ? v.reduce((a, k) => a + +k.sale_price, 0) : null; };
+  const allPaid = (s) => { const K = unitsOf(s).map(stk).filter(Boolean); return K.length > 0 && K.every((k) => k.paid_at); };
   const me = async () => { try { const ss = await X.session(); return (ss.user && ss.user.email || '').split('@')[0]; } catch (e) { return ''; } };
 
   async function load() {
@@ -45,7 +54,9 @@
     if (SEA(m) && s.eta && days(s.eta) < 0 && !at(s, 'arrived')) out.push(['late', 'Due to arrive ' + fd(s.eta)]);
     if (s.receive_to && days(s.receive_to) < 0 && !at(s, m === 'collect' ? 'collected' : 'delivered')) out.push(['late', 'Receiving window closed ' + fd(s.receive_to)]);
     if (s.receive_from && days(s.receive_from) <= 14 && days(s.receive_from) >= 0 && !at(s, 'booked')) out.push(['warn', 'Window opens ' + fd(s.receive_from) + ' – not booked']);
-    if (at(s, 'collected') && !done('payment') && !(stockOf(s) || {}).paid_at) out.push(['late', 'Left us without payment recorded']);
+    if (goneN(s) && !done('payment') && !allPaid(s)) out.push(['late', 'Left us without payment recorded']);
+    const U = unitsOf(s); if (U.length > 1 && at(s, 'collected') && goneN(s) < U.length) out.push(['warn', (U.length - goneN(s)) + ' of ' + U.length + ' units not collected yet']);
+    U.forEach((u) => { if (u.collect_date && days(u.collect_date) < 0 && !GONE.includes(u.status)) out.push(['late', uShort(u) + ': collection was due ' + fd(u.collect_date)]); });
     const st2 = stagesFor(m), nx = st2[idx(s, st) + 1];
     if (nx) { const need = docsFor(m).filter(([k, , before]) => idx(s, before) <= idx(s, nx[0]) && idx(s, before) >= 0 && !done(k)).map(([, l]) => l.split(' (')[0]);
       if (need.length) out.push(['warn', 'Before “' + nx[1] + '”: ' + need.join(', ')]); }
@@ -57,10 +68,11 @@
     .sh-card{background:#fff;border:1px solid #E3E7EE;border-left:4px solid #164698;border-radius:8px;padding:8px 10px;margin-bottom:8px;cursor:pointer;font-size:12.5px}.sh-card:hover{box-shadow:0 3px 12px rgba(8,41,86,.12)}.sh-card.late{border-left-color:#DC2626}.sh-card.warn{border-left-color:#F15C16}
     .sh-card .t{font-weight:700;color:#082956}.sh-card .m{color:#64748B;font-size:11.5px;margin-top:2px}.sh-card .f{margin-top:5px;font-size:11px;color:#B91C1C}
     .sh-prog{display:flex;gap:3px;margin:10px 0 4px}.sh-prog button{flex:1;border:0;border-radius:6px;padding:7px 2px;font-size:11px;font-weight:600;background:#E2E8F0;color:#475569;cursor:pointer;line-height:1.2}.sh-prog button.d{background:#164698;color:#fff}.sh-prog button.c{background:#F15C16;color:#fff}.sh-prog button small{display:block;font-weight:400;font-size:10px;opacity:.85}
-    .sh-dw{position:fixed;top:0;right:0;bottom:0;width:min(860px,100vw);background:#fff;box-shadow:-8px 0 30px rgba(8,41,86,.2);z-index:90;overflow:auto;padding:18px 22px}.sh-bg{position:fixed;inset:0;background:rgba(8,41,86,.25);z-index:89}
+    .sh-dw{position:fixed;top:0;right:0;bottom:0;width:min(1000px,100vw);background:#fff;box-shadow:-8px 0 30px rgba(8,41,86,.2);z-index:90;overflow:auto;padding:18px 22px}.sh-bg{position:fixed;inset:0;background:rgba(8,41,86,.25);z-index:89}
     .sh-sec{margin-top:16px}.sh-sec h4{margin:0 0 8px;color:#082956;border-bottom:2px solid #F15C16;display:inline-block}.sh-g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 12px}.sh-g label{font-size:12px;color:#64748B;display:flex;flex-direction:column;gap:3px}.sh-g label.w2{grid-column:span 2}.sh-g label.w3{grid-column:1/-1}
     .sh-iss{margin:8px 0;padding:0;list-style:none}.sh-iss li{padding:5px 9px;border-radius:6px;margin-bottom:4px;font-size:12.5px}.sh-iss .late{background:#FEE2E2;color:#991B1B}.sh-iss .warn{background:#FFF1E6;color:#9A3412}
     .sh-doc td{padding:5px 6px;font-size:12.5px;border-bottom:1px solid #EEF2F6}.sh-doc .ok{color:#15803D;font-weight:700}.sh-mut{color:#94A3B8}
+    .sh-units{width:100%;font-size:12px}.sh-units td,.sh-units th{padding:4px 4px}.sh-units input,.sh-units select{width:100%!important;min-width:0;padding:5px 6px;font-size:12px;box-sizing:border-box}.sh-units td:nth-last-child(2){min-width:128px}.sh-units input[type=date]{min-width:128px}
     @media(max-width:700px){.sh-g{grid-template-columns:1fr 1fr}}`;
   const style = () => { if (!$('sh-css')) { const c = document.createElement('style'); c.id = 'sh-css'; c.textContent = CSS; document.head.appendChild(c); } };
 
@@ -73,7 +85,7 @@
 
   function draw(el) {
     const live = SH.filter((s) => !s.closed), q = V.q.toLowerCase();
-    const rows = SH.filter((s) => (V.show === 'all' || (V.show === 'open' ? !s.closed : s.closed)) && (!q || [s.ref, unitName(s), s.customer, s.vessel, s.booking_ref, s.bl_no, s.mrn, s.container_no, s.destination_country, s.arrival_port, s.departure_port, s.haulier].join(' ').toLowerCase().includes(q)));
+    const rows = SH.filter((s) => (V.show === 'all' || (V.show === 'open' ? !s.closed : s.closed)) && (!q || [s.ref, unitName(s), unitsOf(s).map((u) => [u.haulier, u.haulier_ref, u.container_no].join(' ')).join(' '), s.customer, s.vessel, s.booking_ref, s.bl_no, s.mrn, s.container_no, s.destination_country, s.arrival_port, s.departure_port, s.haulier].join(' ').toLowerCase().includes(q)));
     const wk = live.filter((s) => SEA(s.mode) && s.etd && days(s.etd) >= 0 && days(s.etd) <= 7 && !at(s, 'shipped')).length;
     const sea = live.filter((s) => at(s, 'shipped') && !at(s, 'arrived')).length;
     el.innerHTML = X.head('Shipments', 'Every sold unit on its way to the customer – export and UK. Vessel, ports, references, dates, paperwork and costs in one place.') +
@@ -90,8 +102,8 @@
     $('sh_new').onclick = () => newBox(el);
     const body = $('sh_body');
     if (!rows.length) { body.innerHTML = '<div class="empty">No shipments yet. “+ New shipment” starts one from a sold unit or an accepted sales quote.</div>'; return; }
-    const card = (s) => { const i = issues(s); return `<div class="sh-card ${flag(s)}" data-open="${s.id}"><div class="t">${esc(s.ref)} · ${esc(unitName(s))}</div><div class="m">${esc(s.customer || 'Customer to be confirmed')}${s.destination_country ? ' · ' + esc(s.destination_country) : ''}</div>
-      <div class="m">${SEA(s.mode) ? (s.vessel ? '🚢 ' + esc(s.vessel) + ' · ' : '') + (s.etd ? 'ETD ' + fd(s.etd) : 'no ETD') + (s.eta ? ' · ETA ' + fd(s.eta) : '') : esc((MODES.find((x) => x[0] === s.mode) || [, ''])[1]) + (s.collect_date ? ' · ' + fd(s.collect_date) : '')}</div>${i.length ? `<div class="f">${esc(i[0][1])}${i.length > 1 ? ' +' + (i.length - 1) : ''}</div>` : ''}</div>`; };
+    const card = (s) => { const i = issues(s); return `<div class="sh-card ${flag(s)}" data-open="${s.id}"><div class="t">${esc(s.ref)} · ${esc(unitName(s))}</div><div class="m">${esc(s.customer || 'Customer to be confirmed')}${s.destination_country ? ' · ' + esc(s.destination_country) : ''}${unitsOf(s).length > 1 ? ' · <b>' + goneN(s) + '/' + unitsOf(s).length + ' collected</b>' : ''}</div>
+      <div class="m">${SEA(s.mode) ? (s.vessel ? '🚢 ' + esc(s.vessel) + ' · ' : '') + (s.etd ? 'ETD ' + fd(s.etd) : 'no ETD') + (s.eta ? ' · ETA ' + fd(s.eta) : '') : esc((MODES.find((x) => x[0] === s.mode) || [, ''])[1]) + ((unitsOf(s).map((u) => u.collect_date).filter(Boolean).sort()[0]) ? ' · ' + fd(unitsOf(s).map((u) => u.collect_date).filter(Boolean).sort()[0]) : '')}</div>${i.length ? `<div class="f">${esc(i[0][1])}${i.length > 1 ? ' +' + (i.length - 1) : ''}</div>` : ''}</div>`; };
     if (V.view === 'board') {
       body.innerHTML = `<div class="sh-board">${ALLSTAGES.map(([k, t]) => { const c = rows.filter((s) => (s.stage || 'sold') === k); return `<div class="sh-col"><h4>${t}<span>${c.length}</span></h4>${c.map(card).join('')}</div>`; }).join('')}</div>`;
     } else {
@@ -105,31 +117,39 @@
   // ---- start a shipment from a sold / reserved unit, an accepted sales quote, or blank ----
   function newBox(el) {
     const box = $('sh_newbox'); if (box.innerHTML) { box.innerHTML = ''; return; }
-    const used = new Set(SH.map((s) => s.stock_id).filter(Boolean)), usedQ = new Set(SH.map((s) => s.quote_id).filter(Boolean));
+    const used = new Set(SH.flatMap((x) => unitsOf(x).map((u) => u.stock_id)).filter(Boolean)), usedQ = new Set(SH.map((x) => x.quote_id).filter(Boolean));
     const st = STK.filter((k) => ['sold', 'reserved'].includes(k.status) && !used.has(k.id));
     const qs = QS.filter((q) => /accepted/i.test(q.status || '') && !usedQ.has(q.id));
-    box.innerHTML = `<div class="box2" style="padding:12px;margin-bottom:12px"><b>Start a shipment</b><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:8px">
-      <label class="small">Sold or reserved unit<select id="sn_st"><option value="">–</option>${st.map((k) => `<option value="${k.id}">${esc(k.reg)}${k.buyer ? ' – ' + esc(k.buyer) : ''} (${k.status})</option>`).join('')}</select></label>
-      <label class="small">or an accepted sales quote<select id="sn_q"><option value="">–</option>${qs.map((q) => `<option value="${q.id}">${esc(q.ref)} v${q.version || 1} – ${esc(q.customer || '')}</option>`).join('')}</select></label>
-      <label class="small">How it goes<select id="sn_m">${MODES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-      <button class="pri2" id="sn_go">Create</button><button id="sn_blank" class="mini">Blank shipment</button></div>
-      <div class="hint">A quote fills in the customer and contact; a unit fills in where it is collected from.</div></div>`;
+    box.innerHTML = `<div class="box2" style="padding:12px;margin-bottom:12px"><b>Start a shipment</b>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:8px">
+      <label class="small">From an accepted sales quote (brings every unit on it)<select id="sn_q"><option value="">–</option>${qs.map((q) => `<option value="${q.id}">${esc(q.ref)} v${q.version || 1} – ${esc(q.customer || '')}</option>`).join('')}</select></label>
+      <label class="small">How it goes<select id="sn_m">${MODES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label></div>
+      <div class="small" style="margin-top:8px">and / or tick the sold or reserved units going together:</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0;max-height:160px;overflow:auto">${st.map((k) => `<label class="small" style="display:flex;gap:5px;align-items:center"><input type="checkbox" data-pick="${k.id}">${esc(k.reg)}${k.buyer ? ' – ' + esc(k.buyer) : ''} <span class="muted">(${k.status})</span></label>`).join('') || '<span class="small muted">No sold or reserved units without a shipment.</span>'}</div>
+      <div style="display:flex;gap:8px;margin-top:6px"><button class="pri2" id="sn_go">Create</button><button id="sn_blank" class="mini">Blank shipment</button></div>
+      <div class="hint">The quote fills in the customer and contact; each unit gets its own transport line, collected from where it is now. Add more units later in the shipment.</div></div>`;
     const go = async (blank) => {
-      const k = !blank && $('sn_st').value ? STK.find((x) => String(x.id) === $('sn_st').value) : null;
       let q = !blank && $('sn_q').value ? QS.find((x) => String(x.id) === $('sn_q').value) : null;
-      if (!q && k && k.quote_id) q = QS.find((x) => x.id === k.quote_id) || null;
-      const sl = q ? (q.lines || []).find((l) => l.stock_id) : null, kk = k || (sl ? STK.find((x) => x.id === sl.stock_id) : null);
-      const loc = kk && kk.location_id && X.tax ? X.tax.locs().find((l) => l.id === kk.location_id) : null;
-      const who = await me();
-      const body = { stock_id: kk ? kk.id : null, quote_id: q ? q.id : null, unit_text: kk ? null : sl ? String(sl.desc || '').split('\n')[0] : null, mode: $('sn_m').value,
-        customer: (q && q.customer) || (kk && kk.buyer) || null, contact_name: q && q.contact_name || null, contact_email: q && q.contact_email || null, contact_phone: q && q.contact_phone || null,
-        delivery_address: q && (q.site || q.customer_address) || null, collect_location_id: loc ? loc.id : null, collect_text: loc ? (loc.name + (loc.address ? ', ' + loc.address : '')) : kk && kk.location || null,
-        stage: kk && kk.paid_at ? 'paid' : 'sold', steps: { sold: { date: (kk && kk.sold_at) || today(), by: who } }, created_by: who, history: [{ at: new Date().toISOString(), by: who, what: 'Shipment started' }] };
-      if (kk && kk.paid_at) body.steps.paid = { date: kk.paid_at, by: 'invoice' };
-      try { const [s] = await api('shipments', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); SH.unshift(s); draw(el); openShip(s.id, el); }
+      const ids = blank ? [] : [...box.querySelectorAll('[data-pick]:checked')].map((c) => +c.dataset.pick);
+      const qLines = q ? (q.lines || []).filter((l) => l.stock_id || /sale/i.test(l.type || '')) : [];
+      qLines.forEach((l) => { if (l.stock_id && !ids.includes(l.stock_id)) ids.push(l.stock_id); });
+      const units = ids.map((id) => unitFor(STK.find((x) => x.id === id), null));
+      qLines.filter((l) => !l.stock_id && l.desc).forEach((l) => { for (let n = 0; n < Math.max(1, +l.qty || 1); n++) units.push(unitFor(null, String(l.desc).split('\n')[0])); });
+      const ks = units.map(stk).filter(Boolean);
+      if (!q && ks.length) { const kq = ks.find((k) => k.quote_id); q = (kq && QS.find((x) => x.id === kq.quote_id)) || null; }
+      const cust = (q && q.customer) || (ks.find((k) => k.buyer) || {}).buyer || null; const who = await me(), first = ks[0], paid = ks.length && ks.every((k) => k.paid_at);
+      const body = { units, stock_id: first ? first.id : null, quote_id: q ? q.id : null, mode: $('sn_m').value, customer: cust,
+        contact_name: q && q.contact_name || null, contact_email: q && q.contact_email || null, contact_phone: q && q.contact_phone || null, delivery_address: q && (q.site || q.customer_address) || null,
+        stage: paid ? 'paid' : 'sold', steps: { sold: { date: (first && first.sold_at) || today(), by: who } }, created_by: who, history: [{ at: new Date().toISOString(), by: who, what: 'Shipment started' + (units.length ? ' with ' + units.length + ' unit' + (units.length > 1 ? 's' : '') : '') }] };
+      if (paid) body.steps.paid = { date: ks.map((k) => k.paid_at).sort().pop(), by: 'invoice' };
+      try { const res = await api('shipments', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); const n = Array.isArray(res) ? res[0] : res; SH.unshift(n); draw(el); openShip(n.id, el); }
       catch (e) { alertBox('Could not create: ' + e.message); }
     };
     $('sn_go').onclick = () => go(false); $('sn_blank').onclick = () => go(true);
+  }
+  function unitFor(k, text) {
+    const loc = k && k.location_id && X.tax ? X.tax.locs().find((l) => l.id === k.location_id) : null;
+    return { stock_id: k ? k.id : null, unit_text: k ? null : text || null, collect_location_id: loc ? loc.id : null, collect_text: loc ? loc.name + (loc.address ? ', ' + loc.address : '') : (k && k.location) || null, haulier: null, haulier_ref: null, collect_date: null, container_no: null, status: 'waiting' };
   }
   const alertBox = (t) => { const b = $('sh_newbox'); if (b) b.insertAdjacentHTML('afterbegin', `<div class="hint" style="color:#B91C1C">${esc(t)}</div>`); };
 
@@ -153,12 +173,12 @@
     const files = Object.values(s.docs || {}).flatMap((d) => d.files || []).map((f) => f.path); await sign(files);
     const bg = document.createElement('div'); bg.className = 'sh-bg'; const dw = document.createElement('div'); dw.className = 'sh-dw'; document.body.append(bg, dw);
     const close = () => { bg.remove(); dw.remove(); OPEN = null; draw(el); }; bg.onclick = close;
-    const k = stockOf(s), m = s.mode || 'roro', ST = stagesFor(m), cur = idx(s, s.stage || 'sold');
+    const m = s.mode || 'roro', U = unitsOf(s), ST = stagesFor(m), cur = idx(s, s.stage || 'sold');
     const f = (key, label, type, cls, extra) => `<label class="${cls || ''}">${label}<input data-f="${key}" type="${type || 'text'}" value="${esc(s[key] == null ? '' : s[key])}" ${extra || ''}></label>`;
     const sel = (key, label, opts, cls) => `<label class="${cls || ''}">${label}<select data-f="${key}">${opts.map((o) => { const [v, t] = Array.isArray(o) ? o : [o.split(' – ')[0], o]; return `<option value="${esc(v)}" ${String(s[key] || '') === v ? 'selected' : ''}>${esc(t || '–')}</option>`; }).join('')}</select></label>`;
     const locs = X.tax ? X.tax.locs() : [];
     const costs = (s.costs || []), ctot = costs.reduce((a, c) => a + (+c.amount || 0), 0), crec = costs.filter((c) => c.recharge).reduce((a, c) => a + (+c.amount || 0), 0);
-    const sale = k && (k.sale_price != null ? +k.sale_price : null);
+    const sale = saleOf(s);
     const iss = issues(s);
     dw.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:start;gap:10px"><div><div class="small muted">${esc(s.ref)}${s.created_by ? ' · started by ' + esc(s.created_by) : ''}</div><h2 style="margin:2px 0;color:#082956">${esc(unitName(s))}</h2>
         <div>${esc(s.customer || 'Customer to be confirmed')}${s.destination_country ? ' · ' + esc(s.destination_country) : ''}</div></div><button id="sd_x">Close</button></div>
@@ -169,12 +189,25 @@
         ${f('customer', 'Customer', '', 'w2')}${f('customer_po', 'Customer PO / reference')}
         ${f('contact_name', 'Contact')}${f('contact_phone', 'Phone')}${f('contact_email', 'Email')}
         ${f('destination_country', 'Destination country')}${f('delivery_address', 'Delivery address', '', 'w2')}
-        ${f('unit_text', 'Unit (if not from dealership stock)', '', 'w2', k ? 'placeholder="' + esc(k.reg) + '"' : '')}${sel('incoterm', 'Incoterm', INCOTERMS)}</div></div>
+        ${sel('incoterm', 'Incoterm', INCOTERMS)}</div></div>
       <div class="sh-sec"><h4>How it travels</h4><div class="sh-g">
-        ${sel('mode', 'Method', MODES)}<label class="w2">Collected from<select data-f="collect_location_id"><option value="">Other – type below</option>${locs.map((l) => `<option value="${l.id}" ${s.collect_location_id === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
-        ${f('collect_text', 'Collection address / notes', '', 'w3')}
-        ${m === 'collect' ? '' : f('haulier', 'Haulier') + f('haulier_ref', 'Haulier job ref')}${f('collect_date', m === 'collect' ? 'Customer collects on' : 'Collection date', 'date')}
-        ${SEA(m) ? f('departure_port', 'Departure port') + f('arrival_port', 'Arrival port') + f('shipping_line', 'Shipping line / forwarder') + f('vessel', 'Vessel name') + f('voyage', 'Voyage no.') + f('booking_ref', 'Booking ref') + (m === 'roro' ? '' : f('container_no', 'Container no.')) + f('bl_no', 'Bill of lading no.') + f('mrn', 'Export declaration (MRN)') : ''}</div></div>
+        ${sel('mode', 'Method', MODES)}
+        ${SEA(m) ? f('departure_port', 'Departure port') + f('arrival_port', 'Arrival port') + f('shipping_line', 'Shipping line / forwarder') + f('vessel', 'Vessel name') + f('voyage', 'Voyage no.') + f('booking_ref', 'Booking ref') + f('bl_no', 'Bill of lading no.') + f('mrn', 'Export declaration (MRN)') : ''}</div></div>
+      <div class="sh-sec"><h4>Units & transport jobs <span class="small muted" style="font-weight:400">${U.length} unit${U.length === 1 ? '' : 's'}${U.length > 1 ? ' · ' + goneN(s) + ' collected' : ''}</span></h4>
+        <div class="small muted" style="margin-bottom:6px">One line per unit – each is its own transport job${m === 'collect' ? ' (customer collects)' : ''}. The sea leg above is shared.</div>
+        <div style="overflow-x:auto"><table class="t sh-units"><thead><tr><th>Unit</th><th>Collected from</th>${m === 'collect' ? '' : '<th>Haulier</th><th>Job ref</th>'}<th>${m === 'collect' ? 'Collects on' : 'Collection'}</th>${SEA(m) && m !== 'roro' ? '<th>Container</th>' : ''}<th>Status</th><th></th></tr></thead><tbody>
+        ${U.map((u, i) => { const k = stk(u); return `<tr>
+          <td style="min-width:150px">${k ? `<b>${esc(uShort(u))}</b><div class="small muted">${esc(String(k.reg).split(/\s+[-–]\s+/).slice(1).join(' – '))}</div>` : `<input data-u="${i}" data-uk="unit_text" value="${esc(u.unit_text || '')}" placeholder="Unit / description">`}</td>
+          <td style="min-width:170px"><select data-u="${i}" data-uk="collect_location_id"><option value="">Other…</option>${locs.map((l) => `<option value="${l.id}" ${u.collect_location_id === l.id ? 'selected' : ''}>${esc(l.short || l.name)}</option>`).join('')}</select>
+            <input data-u="${i}" data-uk="collect_text" value="${esc(u.collect_location_id ? '' : u.collect_text || '')}" placeholder="Address" style="margin-top:3px;${u.collect_location_id ? 'display:none' : ''}"></td>
+          ${m === 'collect' ? '' : `<td><input data-u="${i}" data-uk="haulier" value="${esc(u.haulier || '')}" style="width:120px"></td><td><input data-u="${i}" data-uk="haulier_ref" value="${esc(u.haulier_ref || '')}" style="width:100px"></td>`}
+          <td><input type="date" data-u="${i}" data-uk="collect_date" value="${esc(u.collect_date || '')}"></td>
+          ${SEA(m) && m !== 'roro' ? `<td><input data-u="${i}" data-uk="container_no" value="${esc(u.container_no || '')}" style="width:110px"></td>` : ''}
+          <td><select data-u="${i}" data-uk="status">${USTAT.filter(([v]) => SEA(m) || !['port', 'shipped'].includes(v)).map(([v, t]) => `<option value="${v}" ${(u.status || 'waiting') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+          <td><a href="#" data-urm="${i}" style="color:#B91C1C" title="Take this unit off the shipment">✕</a></td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">No units yet.</td></tr>'}</tbody></table></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+          <select id="sd_uadd" style="width:auto;max-width:360px"><option value="">+ Add a unit from stock…</option>${STK.filter((x) => ['sold', 'reserved', 'for_sale'].includes(x.status) && !SH.some((o) => unitsOf(o).some((u) => u.stock_id === x.id))).map((x) => `<option value="${x.id}">${esc(x.reg)} (${x.status})</option>`).join('')}</select>
+          <button class="mini" id="sd_uaddt">+ Unit not in stock</button>${U.length > 1 && m !== 'collect' ? '<button class="mini" id="sd_ucopy" title="Copy the first line’s haulier and collection date into the empty lines">Same haulier & date for all</button>' : ''}</div></div>
       <div class="sh-sec"><h4>Dates</h4><div class="sh-g">
         ${f('receive_from', 'Customer can receive from', 'date')}${f('receive_to', '… until', 'date')}<span></span>
         ${SEA(m) ? f('etd', 'ETD – estimated departure', 'date') + f('eta', 'ETA – estimated arrival', 'date') + '<span></span>' + f('atd', 'Actually sailed', 'date') + f('ata', 'Actually arrived', 'date') : ''}
@@ -193,8 +226,11 @@
         <span style="margin-left:auto"></span>${s.closed ? '<button id="sd_reopen">Reopen</button>' : '<button id="sd_close">Mark finished</button>'}<button id="sd_del" style="color:#B91C1C">Delete</button></div>
       <div class="sh-sec"><h4>History</h4><div class="small">${(s.history || []).slice().reverse().map((h) => `<div>${new Date(h.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(h.by || '')} · ${esc(h.what)}</div>`).join('') || '–'}</div></div>`;
     $('sd_x').onclick = close;
-    let dirty = false; dw.querySelectorAll('[data-f],[data-c]').forEach((i) => i.addEventListener('change', () => { dirty = true; $('sd_say').textContent = 'Unsaved changes'; }));
+    let dirty = false; dw.querySelectorAll('[data-f],[data-c],[data-u]').forEach((i) => i.addEventListener('change', () => { dirty = true; $('sd_say').textContent = 'Unsaved changes'; }));
     const read = () => { const b = {}; dw.querySelectorAll('[data-f]').forEach((i) => { const v = i.value.trim(); b[i.dataset.f] = v === '' ? null : i.dataset.f === 'collect_location_id' ? +v : v; });
+      b.units = U.map((u, i) => { const o = Object.assign({}, u); dw.querySelectorAll(`[data-u="${i}"]`).forEach((x) => { const v = x.value.trim(); o[x.dataset.uk] = v === '' ? null : x.dataset.uk === 'collect_location_id' ? +v : v; });
+        if (o.collect_location_id) { const l = locs.find((z) => z.id === o.collect_location_id); o.collect_text = l ? l.name + (l.address ? ', ' + l.address : '') : o.collect_text; } return o; });
+      b.stock_id = (b.units.find((u) => u.stock_id) || {}).stock_id || null;
       b.costs = (s.costs || []).map((c, i) => { const g = (kk) => dw.querySelector(`[data-c="${i}"][data-ck="${kk}"]`); return { desc: g('desc').value.trim(), supplier: g('supplier').value.trim(), amount: g('amount').value === '' ? null : +g('amount').value, recharge: g('recharge').checked }; }); return b; };
     const save = async (extra, what) => {
       const b = Object.assign(read(), extra || {}); b.updated_at = new Date().toISOString();
@@ -211,7 +247,7 @@
       const key = b.dataset.stage, who = await me(), steps = Object.assign({}, s.steps); const t = ST.findIndex(([x]) => x === key);
       ST.forEach(([x], i) => { if (i <= t && !steps[x]) steps[x] = { date: today(), by: who }; if (i > t) delete steps[x]; });
       const ex = { stage: key, steps }; if (key === 'shipped' && !s.atd && !dw.querySelector('[data-f="atd"]')?.value) ex.atd = today(); if (key === 'arrived' && !s.ata && !dw.querySelector('[data-f="ata"]')?.value) ex.ata = today();
-      if (key === 'delivered' && !s.delivered_date && !dw.querySelector('[data-f="delivered_date"]')?.value) ex.delivered_date = today(); if (key === 'collected' && !s.collect_date && !dw.querySelector('[data-f="collect_date"]')?.value) ex.collect_date = today();
+      if (key === 'delivered' && !s.delivered_date && !dw.querySelector('[data-f="delivered_date"]')?.value) ex.delivered_date = today(); 
       save(ex, 'Moved to “' + ST[t][1] + '”');
     }));
     dw.querySelectorAll('[data-doc]').forEach((c) => (c.onchange = () => { const docs = Object.assign({}, s.docs); docs[c.dataset.doc] = Object.assign({}, docs[c.dataset.doc], { done: c.checked, at: today() }); save({ docs }, (c.checked ? 'Ticked ' : 'Unticked ') + (DOCS.find((d) => d[0] === c.dataset.doc) || [, c.dataset.doc])[1]); }));
@@ -221,6 +257,12 @@
       catch (e) { $('sd_say').textContent = 'Could not upload: ' + e.message; }
     }));
     dw.querySelectorAll('[data-rmf]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [key, j] = a.dataset.rmf.split(':'); const docs = Object.assign({}, s.docs), d = Object.assign({}, docs[key]); const gone = (d.files || [])[+j]; d.files = (d.files || []).filter((_, i) => i !== +j); docs[key] = d; save({ docs }, 'Removed ' + (gone ? gone.name : 'a file')); }));
+    dw.querySelectorAll('[data-uk="collect_location_id"]').forEach((x) => (x.onchange = () => { const t = dw.querySelector(`[data-u="${x.dataset.u}"][data-uk="collect_text"]`); t.style.display = x.value ? 'none' : ''; }));
+    dw.querySelectorAll('[data-uk="status"]').forEach((x) => (x.onchange = () => save(null, uShort(U[+x.dataset.u]) + ' → ' + (USTAT.find((z) => z[0] === x.value) || [, x.value])[1])));
+    $('sd_uadd').onchange = (e) => { if (!e.target.value) return; const b = read(); b.units.push(unitFor(STK.find((x) => String(x.id) === e.target.value), null)); save({ units: b.units, stock_id: b.units[0].stock_id || b.stock_id }, 'Added ' + uShort(b.units[b.units.length - 1])); };
+    $('sd_uaddt').onclick = () => { const b = read(); b.units.push(unitFor(null, '')); s.units = b.units; Object.assign(s, b); openShip(s.id, el); };
+    if ($('sd_ucopy')) $('sd_ucopy').onclick = () => { const b = read(), f0 = b.units[0]; b.units.forEach((u, i) => { if (i && !u.haulier) u.haulier = f0.haulier; if (i && !u.collect_date) u.collect_date = f0.collect_date; }); save({ units: b.units }, 'Copied haulier and date to all units'); };
+    dw.querySelectorAll('[data-urm]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const b = read(), gone = b.units.splice(+a.dataset.urm, 1)[0]; save({ units: b.units, stock_id: (b.units.find((u) => u.stock_id) || {}).stock_id || null }, 'Took ' + uShort(gone) + ' off the shipment'); }));
     $('sd_cadd').onclick = () => { const b = read(); s.costs = [...b.costs, { desc: '', supplier: '', amount: null, recharge: false }]; Object.assign(s, b, { costs: s.costs }); openShip(s.id, el); };
     dw.querySelectorAll('[data-cx]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const b = read(); b.costs.splice(+a.dataset.cx, 1); s.costs = b.costs; save({ costs: b.costs }, 'Cost removed'); }));
     if ($('sd_close')) $('sd_close').onclick = () => save({ closed: true }, 'Marked finished');
@@ -230,5 +272,5 @@
   }
 
   // used elsewhere: the shipment for a stock unit
-  X.shipmentFor = async (stockId) => { const [s] = await api('shipments?stock_id=eq.' + stockId + '&select=id,ref,stage,closed&order=id.desc&limit=1').catch(() => []); return s || null; };
+  X.shipmentFor = async (stockId) => { const [s] = await api('shipments?units=cs.' + encodeURIComponent(JSON.stringify([{ stock_id: +stockId }])) + '&select=id,ref,stage,closed&order=id.desc&limit=1').catch(() => []); return s || null; };
 })();
