@@ -51,10 +51,39 @@
       return { l: '<span style="color:' + DCOL[d] + '">●</span> ' + d, v: us.length + ' units', s: hire.length ? on + ' on hire · ' + Math.round(on / hire.length * 100) + '% utilised · ' + hire.filter((u) => status(u) === 'Available').length + ' available' : 'not hire fleet' }; };
     el.innerHTML = X.head('Fleet register', 'Every unit and category. “On hire” comes from live contracts; quotes use the standard rates and available units from here.') +
       X.tiles([...DIVS.map(divTile), { l: 'Workshop / reserved', v: n('Workshop') + n('Reserved'), s: n('For sale') + ' for sale · ' + n('On order') + ' on order' }]) +
-      `<div class="card"><div style="display:flex;gap:8px;margin-bottom:10px">${[['units', 'Units'], ['cats', 'Groups & subgroups']].map(([k, t]) => `<button class="${TAB === k ? 'pri2' : ''}" data-tab="${k}">${t}</button>`).join('')}</div><div id="fr_body"></div></div>`;
+      `<div class="card"><div style="display:flex;gap:8px;margin-bottom:10px">${[['units', 'Units'], ['serials', 'Serial numbers'], ['cats', 'Groups & subgroups']].map(([k, t]) => `<button class="${TAB === k ? 'pri2' : ''}" data-tab="${k}">${t}</button>`).join('')}</div><div id="fr_body"></div></div>`;
     el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { TAB = b.dataset.tab; EDIT = null; draw(el); }));
-    (TAB === 'units' ? units : cats)($('fr_body'), el);
+    (TAB === 'units' ? units : TAB === 'serials' ? serialGrid : cats)($('fr_body'), el);
   }
+
+  // ---------------- serial numbers: one grid to type them all in ----------------
+  let SMISS = true;
+  async function serialGrid(box, el) {
+    const FL = await api('asset_serial_flags?resolved_at=is.null&select=*&order=created_at.desc').catch(() => []);
+    const FN = { chassis_no: 'VIN', tank_serial: 'Tank serial', serial_no: 'Other serial' };
+    const live = UNITS.filter((u) => u.active !== false).sort((a, b) => String(a.unit).localeCompare(String(b.unit), undefined, { numeric: true }));
+    const has = (u) => u.chassis_no && u.tank_serial;
+    const rows = live.filter((u) => !SMISS || !u.chassis_no);
+    const cnt = (k) => live.filter((u) => u[k]).length;
+    box.innerHTML = `${FL.length ? `<div class="box2" style="padding:10px;margin-bottom:10px;border-left:4px solid #e8731c"><b>Inspections that disagree with the register</b><div class="hint">The asset keeps its number until you choose.</div><table class="t"><tbody>${FL.map((f) => { const u = UNITS.find((x) => x.id === f.asset_id) || {}; return `<tr><td><b>${esc(u.unit || '')}</b></td><td>${FN[f.field] || f.field}</td><td>Register: <b>${esc(f.asset_value || '')}</b></td><td>Inspection: <b>${esc(f.inspection_value || '')}</b></td><td><button class="mini" data-fl="${f.id}" data-use="1">Use inspection's</button> <button class="mini" data-fl="${f.id}">Keep register's</button></td></tr>`; }).join('')}</tbody></table></div>` : ''}
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="small">VIN ${cnt('chassis_no')} of ${live.length} · tank serial ${cnt('tank_serial')} · other serial ${cnt('serial_no')}</span>
+      <label class="small" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="sn_m" ${SMISS ? 'checked' : ''}> Only units missing a VIN</label><span class="small muted">Saves as you leave each box. Inspections fill blanks in automatically.</span><span id="sn_say" class="small" style="margin-left:auto"></span></div>
+      <table class="t"><thead><tr><th>Unit</th><th>Reg</th><th>Group</th><th>VIN / chassis no.</th><th>Tank / barrel serial</th><th>Other serial (pump, plant)</th></tr></thead><tbody>${rows.map((u) => `<tr><td><b>${esc(u.unit || '')}</b></td><td>${esc(u.reg && u.reg !== u.unit ? u.reg : '')}</td><td class="small">${esc(cat(u.category_id).name || '')}</td>${['chassis_no', 'tank_serial', 'serial_no'].map((k) => `<td><input data-sn="${u.id}" data-k="${k}" value="${esc(u[k] || '')}" style="width:100%;min-width:150px;font-family:monospace;text-transform:uppercase"></td>`).join('')}</tr>`).join('') || '<tr><td colspan="6" class="muted">Every unit has a VIN.</td></tr>'}</tbody></table>`;
+    $('sn_m').onchange = (e) => { SMISS = e.target.checked; serialGrid(box, el); };
+    box.querySelectorAll('[data-sn]').forEach((i) => (i.onchange = async () => {
+      const u = UNITS.find((x) => String(x.id) === i.dataset.sn), k = i.dataset.k, v = i.value.trim().toUpperCase() || null; i.value = v || '';
+      const dup = v && UNITS.find((o) => o.id !== u.id && [o.chassis_no, o.tank_serial, o.serial_no].some((x) => x && x.toUpperCase() === v));
+      if (dup && !confirmDup(dup, v)) { i.value = u[k] || ''; return; }
+      try { await api('assets?id=eq.' + u.id, { method: 'PATCH', body: JSON.stringify({ [k]: v, updated_at: new Date().toISOString() }) }); u[k] = v; $('sn_say').textContent = 'Saved ' + u.unit; i.style.background = '#e8f5ee'; }
+      catch (e) { $('sn_say').textContent = 'Could not save: ' + e.message; i.style.background = '#fde8e8'; }
+    }));
+    box.querySelectorAll('[data-fl]').forEach((b) => (b.onclick = async () => {
+      const f = FL.find((x) => String(x.id) === b.dataset.fl), u = UNITS.find((x) => x.id === f.asset_id);
+      if (b.dataset.use) { await api('assets?id=eq.' + f.asset_id, { method: 'PATCH', body: JSON.stringify({ [f.field]: f.inspection_value }) }); if (u) u[f.field] = f.inspection_value; }
+      await api('asset_serial_flags?id=eq.' + f.id, { method: 'PATCH', body: JSON.stringify({ resolved_at: new Date().toISOString() }) }); serialGrid(box, el);
+    }));
+  }
+  function confirmDup(dup, v) { const s = $('sn_say'); s.textContent = v + ' is already on ' + dup.unit + ' – not saved. Check the number.'; return false; }
 
   // ---------------- units ----------------
   function units(box, el) {
