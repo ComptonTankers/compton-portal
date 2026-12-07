@@ -116,11 +116,12 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <aside id="side"><div class="brand"><a href="#/home" data-r="" style="background:#fff;padding:10px 12px;margin:0;display:block"><img src="assets/compton-logo.png" alt="Compton Tankers" style="height:46px;display:block"></a></div>
 <a href="#/home" data-r="home">Overview</a>
 <input id="navq" class="navq" placeholder="Find a page…" autocomplete="off">
-<div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">7</span></button><div class="nb">
+<div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">8</span></button><div class="nb">
 <a href="#/p-availability" data-r="p-availability">Availability</a>
 <a href="#/p-register" data-r="p-register">Fleet register</a>
 <a href="#/p-quotes?div=hire" data-r="p-quotes">Hire quotes</a>
 <a href="#/p-pipeline?div=hire" data-r="p-pipeline">Hire pipeline</a>
+<a href="#/analyser" data-r="analyser">Deal analyser</a>
 <a href="#/p-agreements" data-r="p-agreements">Hire agreements</a>
 <a href="#/p-fleet" data-r="p-fleet">Fleet performance</a>
 <a href="#/p-assets" data-r="p-assets">Asset summary</a>
@@ -144,9 +145,8 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <a href="#/p-yard" data-r="p-yard">Yard maintenance &amp; compliance</a>
 <a href="#/p-parkset" data-r="p-parkset">Agreement &amp; induction setup</a>
 </div></div>
-<div class="ng" data-g="deals"><button type="button" class="nh">Customers &amp; deals<span class="nc">2</span></button><div class="nb">
+<div class="ng" data-g="deals"><button type="button" class="nh">Customers &amp; deals<span class="nc">1</span></button><div class="nb">
 <a href="#/p-crm" data-r="p-crm">Customers</a>
-<a href="#/analyser" data-r="analyser">Deal analyser</a>
 </div></div>
 <div class="ng" data-g="finance"><button type="button" class="nh">Finance<span class="nc">8</span></button><div class="nb">
 <a href="#/p-cash" data-r="p-cash">Cash</a>
@@ -439,7 +439,7 @@ window.CT.routes=routes;
 /* ---------- areas: some people only use Hire, Sales or Parking (Admin › Users) ---------- */
 const AREA_HOME={hire:'p-availability',sales:'p-salesov',parking:'p-parkov'};
 function areasFor(r,q){if(/^p-park|^p-yard$/.test(r))return['parking'];if(['p-salesov','p-sales','p-stock','inspections','p-shipments'].includes(r))return['sales'];if(r==='p-invoices')return['sales','parking'];
- if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets'].includes(r))return['hire'];return null}
+ if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets','analyser'].includes(r))return['hire'];return null}
 function allowed(r,q){const me=window.CT.me;if(!me||!me.areas||!me.areas.length||me.role==='admin')return true;const a=areasFor(r,q);return !!a&&a.some(x=>me.areas.includes(x))}
 function applyAreas(){const me=window.CT.me,lim=me&&me.areas&&me.areas.length&&me.role!=='admin';
  document.querySelectorAll('aside .ng').forEach(g=>{g.style.display=!lim||me.areas.includes(g.dataset.g)?'':'none'});
