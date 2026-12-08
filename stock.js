@@ -299,8 +299,8 @@ Keep the same camera angle and framing. Photorealistic, professional dealer-qual
   async function uploadPic(file, jobId, wm) {
     const im = await loadImg(URL.createObjectURL(file)); const sc = Math.min(1, 2000 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
     if (wm === 'house') { try { const lg = await loadImg('assets/compton-logo-white.png'); const lw = c.width * .2, lh = lw * lg.height / lg.width, m = c.width * .025;   // house style: white logo bottom-left over a soft shade
-        const g = x.createLinearGradient(0, c.height - lh - m * 3, 0, c.height); g.addColorStop(0, 'rgba(8,25,60,0)'); g.addColorStop(1, 'rgba(8,25,60,.45)'); x.fillStyle = g; x.fillRect(0, c.height - lh - m * 3, lw + m * 4, lh + m * 3);
-        x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = c.width * .006; x.drawImage(lg, m, c.height - lh - m, lw, lh); x.shadowBlur = 0; } catch (e) { } }
+        x.save(); x.globalAlpha = .9; x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = c.width * .008; x.shadowOffsetY = c.width * .0015;   // just the logo, no panel behind it
+        x.drawImage(lg, m, c.height - lh - m, lw, lh); x.restore(); } catch (e) { } }
     else if (wm) { try { const lg = await loadImg('assets/compton-logo.png'); const lw = c.width * .18, lh = lw * lg.height / lg.width; x.save(); x.globalAlpha = .65; x.drawImage(lg, c.width - lw - c.width * .02, c.height - lh - c.width * .02, lw, lh); x.restore(); } catch (e) { } }
     const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92)); const path = 'enhanced/' + jobId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '.jpg'; const sess = JSON.parse(localStorage.getItem('compton-dash-session') || 'null');
     const r = await fetch(window.SUPABASE_CONFIG.url + '/storage/v1/object/inspections/' + path, { method: 'POST', headers: { apikey: window.SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + sess.access_token, 'Content-Type': 'image/jpeg' }, body: blob });
@@ -464,6 +464,8 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     /* keep each section together – questions added to the inspection later (e.g. compartments) land at the end and would otherwise start a second 'Tank & equipment' section */
     const order = []; R.forEach((x) => { if (!order.includes(x[0])) order.push(x[0]); }); return order.flatMap((g) => R.filter((x) => x[0] === g)); };
   const isDateLbl = (l) => /expiry date|due date/i.test(l);
+  /* shared with the Hire range page: the questions for each vehicle type */
+  X.specQs = { TYPES, async list(type) { if (!TPLS) await loadTpls(); return sdFor(type).map((f) => [f[0], f[1], f[2]]); }, upload: (file, folder) => uploadPic(file, folder, false) };
   const missingSD = (rows, type) => sdFor(type).filter((f) => isReq(f, type) && !okVal(rowVal(rows, f[1]))).map((f) => f[1]);
 
   async function salesPhotos(box, reg, j, d, refresh) {
@@ -478,7 +480,7 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
       <div class="hint">Enhanced pictures <b>replace</b> the originals in this report. The originals are moved to an archive (shown under the photos) and can be restored or downloaded any time.</div>
       <div style="margin:10px 0;padding:12px;border:2px solid #F15C16;border-radius:10px;background:#FFF7F2"><b>Convert pictures automatically</b> <span id="ss_ai" class="small muted">checking the connection…</span>
         <div class="hint" style="margin-top:4px">Tick the pictures you want for sales (walkaround shots are ticked to start with) and press <b>Convert pictures</b>. Walkaround shots get the approved yard background and the logo; any other ticked picture gets the logo only. You check each one before it is saved, and every original is kept in the archive. Each background change costs roughly 5–15p.</div>
-        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="ss_cv">Convert pictures</button><a href="#" id="ss_all" class="small">tick all</a> <a href="#" id="ss_none" class="small">untick all</a> <span id="ss_cvm" class="small"></span></div></div>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="ss_cv">Convert pictures</button><a href="#" id="ss_rules" class="small">photo rules</a><a href="#" id="ss_all" class="small">tick all</a> <a href="#" id="ss_none" class="small">untick all</a> <span id="ss_cvm" class="small"></span></div></div>
       <div class="small muted" style="margin:10px 0 4px">Or do it by hand in ChatGPT:</div>
       <div style="margin:10px 0"><b>1.</b> <button class="mini" id="ss_dl">Download all ${slots.length} photos (zip)</button> <span class="small muted">(numbered 1–${slots.length} – keep the number in the name. The zip has two folders: <b>1-background-and-logo</b> (${nW}) and <b>2-logo-only</b> (${nL}).)</span></div>
       <div style="margin:10px 0"><b>2.</b> In ChatGPT attach a photo <b>and the logo</b> (<a href="assets/compton-logo-white.png" download="compton-logo.png">download logo</a>), then paste the prompt for its folder. <a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://chatgpt.com/">Open ChatGPT</a>
@@ -529,6 +531,15 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
       q('#ss_keep').onclick = async () => { const keep = REV.filter((it) => it.blob && it.use !== false), km = q('#ss_km'); if (!keep.length) { km.textContent = 'Nothing ticked.'; return; }
         try { for (let k = 0; k < keep.length; k++) { km.textContent = `Saving ${k + 1} of ${keep.length}…`; const path = await uploadPic(new File([keep[k].blob], 'photo.png', { type: keep[k].blob.type }), j.id, 'house'); putEnhanced(d, keep[k].o.i, path); }
           await saveJob(j, d); REV = []; await refresh(); } catch (er) { km.innerHTML = '<span style="color:#b3261e">' + esc((er && er.message) || 'could not save') + '</span>'; } };
+    };
+    q('#ss_rules').onclick = async (e) => { e.preventDefault(); let bx = q('#ss_rbox'); if (bx) { bx.remove(); return; }
+      const [st] = await api('photo_settings?id=eq.1&select=rules').catch(() => [null]);
+      q('#ss_cv').closest('div[style*="F15C16"]').insertAdjacentHTML('beforeend', `<div id="ss_rbox" style="margin-top:10px;padding:10px;background:#fff;border:1px solid #F3C3A6;border-radius:8px"><b>Photo rules</b>
+        <div class="small muted">Extra instructions added to every conversion, on top of the fixed rules (keep the tanker exactly as it is, don't crop, approved yard background, natural shadow). One rule per line – be specific, e.g. “Keep the writing on the tank sharp and unchanged.” The next conversion uses them.</div>
+        <textarea id="ss_rtx" rows="9" style="width:100%;margin-top:6px;font-size:12.5px">${esc((st && st.rules) || '')}</textarea>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="mini pri2" id="ss_rsv">Save rules</button><span id="ss_rsm" class="small"></span></div></div>`);
+      q('#ss_rsv').onclick = async () => { try { await api('photo_settings?id=eq.1', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ rules: q('#ss_rtx').value.trim() || null }) }); q('#ss_rsm').textContent = 'Saved ✓ – used from the next conversion'; q('#ss_rsm').style.color = '#15803D'; }
+        catch (er) { q('#ss_rsm').textContent = 'Could not save: ' + er.message; } };
     };
     q('#ss_cv').onclick = async () => {
       const pick = [...sl.querySelectorAll('[data-cv]:checked')].map((c) => slots[+c.dataset.cv]); const cm = q('#ss_cvm');
