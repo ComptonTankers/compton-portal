@@ -51,9 +51,9 @@
       return { l: '<span style="color:' + DCOL[d] + '">●</span> ' + d, v: us.length + ' units', s: hire.length ? on + ' on hire · ' + Math.round(on / hire.length * 100) + '% utilised · ' + hire.filter((u) => status(u) === 'Available').length + ' available' : 'not hire fleet' }; };
     el.innerHTML = X.head('Fleet register', 'Every unit and category. “On hire” comes from live contracts; quotes use the standard rates and available units from here.') +
       X.tiles([...DIVS.map(divTile), { l: 'Workshop / reserved', v: n('Workshop') + n('Reserved'), s: n('For sale') + ' for sale · ' + n('On order') + ' on order' }]) +
-      `<div class="card"><div style="display:flex;gap:8px;margin-bottom:10px">${[['units', 'Units'], ['serials', 'Serial numbers'], ['cats', 'Groups & subgroups']].map(([k, t]) => `<button class="${TAB === k ? 'pri2' : ''}" data-tab="${k}">${t}</button>`).join('')}</div><div id="fr_body"></div></div>`;
+      `<div class="card"><div style="display:flex;gap:8px;margin-bottom:10px">${[['units', 'Units'], ['yards', 'Yards & locations'], ['serials', 'Serial numbers'], ['cats', 'Groups & subgroups']].map(([k, t]) => `<button class="${TAB === k ? 'pri2' : ''}" data-tab="${k}">${t}</button>`).join('')}</div><div id="fr_body"></div></div>`;
     el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { TAB = b.dataset.tab; EDIT = null; draw(el); }));
-    (TAB === 'units' ? units : TAB === 'serials' ? serialGrid : cats)($('fr_body'), el);
+    (TAB === 'units' ? units : TAB === 'yards' ? yards : TAB === 'serials' ? serialGrid : cats)($('fr_body'), el);
   }
 
   // ---------------- serial numbers: one grid to type them all in ----------------
@@ -85,10 +85,88 @@
   }
   function confirmDup(dup, v) { const s = $('sn_say'); s.textContent = v + ' is already on ' + dup.unit + ' – not saved. Check the number.'; return false; }
 
+  // ---------------- where units are: yard chips, the location cell, moving units ----------------
+  const SEL = new Set();
+  const YCOL = ['#164698', '#F15C16', '#0F766E', '#7C3AED', '#B45309', '#BE185D', '#0369A1', '#4D7C0F'];
+  const yColor = (id) => { const L = (X.tax ? X.tax.locs() : []); const i = L.findIndex((l) => l.id === id); return i < 0 ? '#94A3B8' : YCOL[i % YCOL.length]; };
+  function yardChips() {
+    const live = UNITS.filter((u) => u.active !== false), L = (X.tax ? X.tax.locs() : []).filter((l) => l.active !== false);
+    const n = (id) => live.filter((u) => (id === 'none' ? !u.location_id : u.location_id === id)).length;
+    const chip = (key, name, cnt, col) => `<button data-yf="${key}" style="border:2px solid ${col};background:${String(F.loc) === String(key) ? col : '#fff'};color:${String(F.loc) === String(key) ? '#fff' : col};border-radius:22px;padding:5px 12px;font-weight:600;font-size:12.5px;cursor:pointer">${esc(name)} <span style="opacity:.8">${cnt}</span></button>`;
+    return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px">${L.map((l) => chip(l.id, l.short || l.name, n(l.id), yColor(l.id))).join('')}${n('none') ? chip('none', 'No location', n('none'), '#94A3B8') : ''}</div>`;
+  }
+  function locCell(u) {
+    const l = X.tax && X.tax.loc(u.location_id);
+    return l ? `<span style="display:inline-block;border-left:4px solid ${yColor(l.id)};padding-left:6px;font-weight:600">${esc(l.short || l.name)}</span>${u.location && u.location !== l.name && u.location !== l.short ? `<div class="small muted">${esc(u.location)}</div>` : ''}`
+      : `<span class="small" style="color:#B45309">${esc(u.location || 'Not set')}</span>`;
+  }
+  function moveBar(box, el, rows) {
+    const b = $('fr_move'); if (!b) return; const ids = [...SEL].filter((id) => UNITS.some((u) => u.id === id));
+    if (!ids.length) { b.innerHTML = ''; return; }
+    const L = (X.tax ? X.tax.locs() : []).filter((l) => l.active !== false);
+    b.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;background:#FFF5EE;border:2px solid #F15C16;border-radius:10px;padding:10px 12px;margin-bottom:10px">
+      <b style="align-self:center">Move ${ids.length} unit${ids.length > 1 ? 's' : ''}</b>
+      <label class="small">to<select id="mv_to">${L.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}<option value="new">+ New yard…</option></select></label>
+      <label class="small" id="mv_newl" style="display:none">New yard name<input id="mv_new" placeholder="e.g. Milton Keynes yard"></label>
+      <label class="small">moved on<input type="date" id="mv_on" value="${new Date().toISOString().slice(0, 10)}"></label>
+      <label class="small">note (optional)<input id="mv_note" placeholder="e.g. moved by Collett"></label>
+      <button class="pri2" id="mv_go">Move</button><button id="mv_clr">Clear ticks</button><span id="mv_say" class="small"></span></div>`;
+    $('mv_to').onchange = () => { $('mv_newl').style.display = $('mv_to').value === 'new' ? '' : 'none'; if ($('mv_to').value === 'new') $('mv_new').focus(); };
+    $('mv_clr').onclick = () => { SEL.clear(); units(box, el); };
+    $('mv_go').onclick = async () => {
+      let to = $('mv_to').value; $('mv_go').disabled = true;
+      try {
+        if (to === 'new') { const name = $('mv_new').value.trim(); if (!name) { $('mv_say').textContent = 'Give the new yard a name.'; $('mv_go').disabled = false; return; }
+          const [l] = await api('locations', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ name, short: name, kind: 'Our yard', active: true }) }); await X.tax.load(true); to = l.id; }
+        to = +to; const who = await me(), on = $('mv_on').value || null, note = $('mv_note').value.trim() || null, l = X.tax.loc(to);
+        const go = ids.map((id) => UNITS.find((u) => u.id === id)).filter((u) => u && u.location_id !== to);
+        if (go.length) {
+          await api('assets?id=in.(' + go.map((u) => u.id).join(',') + ')', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ location_id: to, location: l ? l.name : null, updated_at: new Date().toISOString() }) });
+          await api('asset_moves', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(go.map((u) => ({ asset_id: u.id, from_location_id: u.location_id || null, to_location_id: to, moved_on: on, moved_by: who, note }))) }).catch(() => {});
+          go.forEach((u) => { u.location_id = to; u.location = l ? l.name : null; });
+        }
+        SEL.clear(); units(box, el); const m = $('fr_move'); if (m) m.innerHTML = `<div class="small" style="color:#15803D;margin-bottom:8px">✓ Moved ${go.length} unit${go.length === 1 ? '' : 's'} to ${esc(l ? l.name : '')}.</div>`;
+      } catch (e) { $('mv_say').textContent = 'Could not move: ' + e.message; $('mv_go').disabled = false; }
+    };
+  }
+  const me = async () => { try { const ss = await X.session(); return (ss.user && ss.user.email || '').split('@')[0]; } catch (e) { return ''; } };
+
+  // ---------------- yards & locations ----------------
+  const KINDS = ['Our yard', 'Partner yard / workshop', 'Customer site', 'Port / terminal', 'Other site'];
+  async function yards(box, el) {
+    await X.tax.load(true); const L = X.tax.locs(), live = UNITS.filter((u) => u.active !== false);
+    const MV = await api('asset_moves?select=*&order=created_at.desc&limit=40').catch(() => []);
+    const ln = (id) => { const l = X.tax.loc(id); return l ? l.short || l.name : '–'; };
+    box.innerHTML = `<div class="small muted" style="margin-bottom:8px">Every place kit is kept. Add a new yard here, then move units to it from the Units tab (tick them → Move). Changes show everywhere straight away.</div>
+      <table><thead><tr><th></th><th>Name</th><th>Short name</th><th>Type</th><th>Address</th><th class="n">Units here</th><th>In use</th><th></th></tr></thead><tbody>
+      ${L.map((l) => `<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${yColor(l.id)}"></span></td>
+        <td><input data-y="${l.id}" data-k="name" value="${esc(l.name || '')}" style="min-width:170px"></td><td><input data-y="${l.id}" data-k="short" value="${esc(l.short || '')}" style="width:110px"></td>
+        <td><select data-y="${l.id}" data-k="kind">${[...new Set([...KINDS, l.kind || ''])].filter(Boolean).map((k) => `<option ${k === l.kind ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></td>
+        <td><input data-y="${l.id}" data-k="address" value="${esc(l.address || '')}" style="min-width:240px"></td>
+        <td class="n"><a href="#" data-yshow="${l.id}"><b>${live.filter((u) => u.location_id === l.id).length}</b></a></td>
+        <td><input type="checkbox" data-y="${l.id}" data-k="active" ${l.active !== false ? 'checked' : ''}></td><td class="small" id="ys_${l.id}"></td></tr>`).join('')}
+      <tr><td></td><td><input id="ny_name" placeholder="New yard name" style="min-width:170px"></td><td><input id="ny_short" placeholder="Short" style="width:110px"></td><td><select id="ny_kind">${KINDS.map((k) => `<option>${k}</option>`).join('')}</select></td>
+        <td><input id="ny_addr" placeholder="Address and postcode" style="min-width:240px"></td><td></td><td></td><td><button class="pri2 mini" id="ny_add">+ Add yard</button></td></tr></tbody></table>
+      <div id="ny_say" class="small" style="margin-top:6px"></div>
+      <h3 style="margin:18px 0 6px">Recent moves</h3>${MV.length ? `<table><thead><tr><th>Date</th><th>Unit</th><th>From</th><th>To</th><th>By</th><th>Note</th></tr></thead><tbody>${MV.map((m) => { const u = UNITS.find((x) => x.id === m.asset_id) || {}; return `<tr><td>${m.moved_on ? new Date(m.moved_on + 'T12:00:00').toLocaleDateString('en-GB') : ''}</td><td><b>${esc(u.unit || '')}</b></td><td>${esc(ln(m.from_location_id))}</td><td>${esc(ln(m.to_location_id))}</td><td>${esc(m.moved_by || '')}</td><td class="small">${esc(m.note || '')}</td></tr>`; }).join('')}</tbody></table>` : '<div class="small muted">No moves recorded yet.</div>'}`;
+    box.querySelectorAll('[data-y]').forEach((i) => (i.onchange = async () => {
+      const v = i.type === 'checkbox' ? i.checked : i.value.trim() || null, say = $('ys_' + i.dataset.y);
+      try { await api('locations?id=eq.' + i.dataset.y, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ [i.dataset.k]: v }) }); await X.tax.load(true); say.textContent = 'Saved ✓'; say.style.color = '#15803D'; }
+      catch (e) { say.textContent = 'Not saved'; say.style.color = '#B91C1C'; }
+    }));
+    box.querySelectorAll('[data-yshow]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); F.loc = a.dataset.yshow; TAB = 'units'; draw(el); }));
+    $('ny_add').onclick = async () => {
+      const name = $('ny_name').value.trim(); if (!name) { $('ny_say').textContent = 'Give the yard a name.'; return; }
+      if (L.some((l) => (l.name || '').toLowerCase() === name.toLowerCase())) { $('ny_say').textContent = name + ' is already on the list.'; return; }
+      try { await api('locations', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ name, short: $('ny_short').value.trim() || name, kind: $('ny_kind').value, address: $('ny_addr').value.trim() || null, active: true }) }); yards(box, el); }
+      catch (e) { $('ny_say').textContent = 'Could not add: ' + e.message; }
+    };
+  }
+
   // ---------------- units ----------------
   function units(box, el) {
     const q = F.q.toLowerCase();
-    const rows = UNITS.filter((u) => (F.removed ? u.active === false : u.active !== false) && (!F.div || division(u) === F.div) && (!F.cat || String(u.category_id) === F.cat) && (!F.sub || String(u.subgroup_id) === F.sub) && (!F.loc || String(u.location_id) === F.loc) && (!F.status || status(u) === F.status)
+    const rows = UNITS.filter((u) => (F.removed ? u.active === false : u.active !== false) && (!F.div || division(u) === F.div) && (!F.cat || String(u.category_id) === F.cat) && (!F.sub || String(u.subgroup_id) === F.sub) && (!F.loc || (F.loc === 'none' ? !u.location_id : String(u.location_id) === F.loc)) && (!F.status || status(u) === F.status)
       && (!q || [u.unit, u.reg, u.make, u.model, locName(u), (con(u) || {}).customer, cat(u.category_id).name, sub(u.subgroup_id).name, sub(u.subgroup_id).code, u.serial_no, u.chassis_no, u.tank_serial].join(' ').toLowerCase().includes(q) || [u.serial_no, u.chassis_no, u.tank_serial].some((x) => x && norm(x).includes(norm(q)))));
     box.innerHTML = `<div class="form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
         <label>Division <select id="fr_d"><option value="">All</option>${DIVS.map((d) => `<option ${d === F.div ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
@@ -99,15 +177,18 @@
         <label>Search <input id="fr_q" value="${esc(F.q)}" placeholder="Unit, reg, serial no., customer…"></label>
         <label class="small" style="align-self:center"><input type="checkbox" id="fr_r" ${F.removed ? 'checked' : ''}> Show removed units</label>
         <button class="pri2" id="fr_add" style="margin-left:auto">+ Add unit</button></div><div id="fr_form"></div>
-      <div class="small muted" style="margin-bottom:6px">${rows.length} units</div>
-      <table><thead><tr><th>Unit</th><th>Division / group / subgroup</th><th>Serial numbers</th><th>Status</th><th>Customer</th><th class="n">On-hire £/wk</th><th class="n">Standard £/wk</th><th></th></tr></thead><tbody>
+      ${yardChips()}
+      <div id="fr_move"></div>
+      <div class="small muted" style="margin-bottom:6px">${rows.length} units · tick units to move them to another yard</div>
+      <table><thead><tr><th style="width:26px"><input type="checkbox" id="fr_all" title="Tick all shown"></th><th>Unit</th><th>Location</th><th>Division / group / subgroup</th><th>Serial numbers</th><th>Status</th><th>Customer</th><th class="n">On-hire £/wk</th><th class="n">Standard £/wk</th><th></th></tr></thead><tbody>
       ${rows.map((u) => { const c = con(u), st = status(u);
         const ij = inspFor(u);
-        return `<tr><td><b>${esc(u.unit)}</b>${u.reg && u.reg !== u.unit ? `<div class="small muted">${esc(u.reg)}</div>` : ''}${ij ? `<div class="small"><a href="#/p-stock" style="color:#15803D" title="Inspection on Stock & inspections">✓ Inspected ${new Date(ij.reviewed_at || ij.submitted_at).toLocaleDateString('en-GB')} · ${photoCount(ij)} photos</a></div>` : ''}${u.make || u.model ? `<div class="small muted">${esc([u.make, u.model, u.year].filter(Boolean).join(' '))}</div>` : ''}</td>
+        return `<tr><td><input type="checkbox" data-mv="${u.id}" ${SEL.has(u.id) ? 'checked' : ''}></td><td><b>${esc(u.unit)}</b>${u.reg && u.reg !== u.unit ? `<div class="small muted">${esc(u.reg)}</div>` : ''}${ij ? `<div class="small"><a href="#/p-stock" style="color:#15803D" title="Inspection on Stock & inspections">✓ Inspected ${new Date(ij.reviewed_at || ij.submitted_at).toLocaleDateString('en-GB')} · ${photoCount(ij)} photos</a></div>` : ''}${u.make || u.model ? `<div class="small muted">${esc([u.make, u.model, u.year].filter(Boolean).join(' '))}</div>` : ''}</td>
+          <td>${locCell(u)}</td>
           <td><span class="small" style="color:${DCOL[division(u)]};font-weight:600">${esc(division(u))}</span><br>${esc(cat(u.category_id).name || '–')}${u.subgroup_id ? `<div class="small muted">› ${esc(sub(u.subgroup_id).name || '')}</div>` : (X.tax && X.tax.subsOf(u.category_id).length ? '<div class="small" style="color:#B45309">subgroup not set</div>' : '')}</td>
           <td class="small">${serials(u).map(([k, x]) => `<div><span class="muted">${k}</span> ${esc(x)}</div>`).join('') || '<span class="muted">none recorded</span>'}</td><td><span style="color:${st === 'On hire' ? '#164698' : st === 'Available' ? '#16A34A' : st === 'Removed' ? '#94A3B8' : st === 'Booked' ? '#7C3AED' : '#B45309'};font-weight:600">${esc(st)}</span>${u.removed_reason ? `<div class="small muted">${esc(u.removed_reason)} ${u.removed_at ? new Date(u.removed_at).toLocaleDateString('en-GB') : ''}</div>` : ''}</td>
-          <td>${c ? esc(c.customer) : ''}</td><td class="n">${c ? gbp(c.monthly_rate * 12 / 52) : ''}</td><td class="n">${stdRate(u) != null ? gbp(stdRate(u)) : '<span class="muted">–</span>'}${locName(u) ? `<div class="small muted">${esc(locName(u))}</div>` : ''}</td>
-          <td><a href="#" data-ed="${u.id}">Edit</a></td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">No units match.</td></tr>'}</tbody></table>`;
+          <td>${c ? esc(c.customer) : ''}</td><td class="n">${c ? gbp(c.monthly_rate * 12 / 52) : ''}</td><td class="n">${stdRate(u) != null ? gbp(stdRate(u)) : '<span class="muted">–</span>'}</td>
+          <td><a href="#" data-ed="${u.id}">Edit</a></td></tr>`; }).join('') || '<tr><td colspan="10" class="muted">No units match.</td></tr>'}</tbody></table>`;
     $('fr_d').onchange = (e) => { F.div = e.target.value; if (F.cat && cat(+F.cat).division !== F.div && F.div) F.cat = ''; units(box, el); };
     $('fr_c').onchange = (e) => { F.cat = e.target.value; F.sub = ''; units(box, el); };
     if ($('fr_sg')) $('fr_sg').onchange = (e) => { F.sub = e.target.value; units(box, el); };
@@ -116,6 +197,11 @@
     $('fr_q').oninput = (e) => { F.q = e.target.value; const pos = e.target.selectionStart; units(box, el); const i = $('fr_q'); i.focus(); i.setSelectionRange(pos, pos); };
     $('fr_r').onchange = (e) => { F.removed = e.target.checked; units(box, el); };
     $('fr_add').onclick = () => unitForm(null, box, el);
+    box.querySelectorAll('[data-yf]').forEach((c) => (c.onclick = () => { F.loc = F.loc === c.dataset.yf ? '' : c.dataset.yf; units(box, el); }));
+    const bar = () => moveBar(box, el, rows);
+    box.querySelectorAll('[data-mv]').forEach((c) => (c.onchange = () => { c.checked ? SEL.add(+c.dataset.mv) : SEL.delete(+c.dataset.mv); bar(); }));
+    $('fr_all').onchange = (e) => { rows.forEach((u) => (e.target.checked ? SEL.add(u.id) : SEL.delete(u.id))); box.querySelectorAll('[data-mv]').forEach((c) => (c.checked = e.target.checked)); bar(); };
+    bar();
     box.querySelectorAll('[data-ed]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); unitForm(UNITS.find((u) => u.id === +a.dataset.ed), box, el); }));
   }
 
@@ -162,7 +248,10 @@
       if (!u && UNITS.some((x) => norm(x.unit) === norm(body.unit))) { $('fu_msg').textContent = body.unit + ' is already on the register.'; return; }
       const dup = [['chassis_no', 'chassis / VIN'], ['tank_serial', 'tank serial'], ['serial_no', 'serial no.']].map(([k, t]) => { const x = body[k] && UNITS.find((o) => o.id !== (u && u.id) && [o.chassis_no, o.tank_serial, o.serial_no].some((y) => y && norm(y) === norm(body[k]))); return x ? 'The ' + t + ' ' + body[k] + ' is already recorded on ' + x.unit : ''; }).filter(Boolean);
       if (dup.length && !confirm(dup.join('\n') + '\n\nSave anyway?')) return;
-      try { await api(u ? 'assets?id=eq.' + u.id : 'assets', { method: u ? 'PATCH' : 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) }); await done(); }
+      if (body.location_id) { const l = X.tax.loc(body.location_id); body.location = l ? l.name : body.location; }
+      try { await api(u ? 'assets?id=eq.' + u.id : 'assets', { method: u ? 'PATCH' : 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+        if (u && (u.location_id || null) !== body.location_id) await api('asset_moves', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ asset_id: u.id, from_location_id: u.location_id || null, to_location_id: body.location_id, moved_by: await me() }) }).catch(() => {});
+        await done(); }
       catch (e) { $('fu_msg').textContent = 'Could not save: ' + e.message; } };
     if ($('fu_rm')) $('fu_rm').onclick = async () => { if (con(u) && !confirm(u.unit + ' is on hire to ' + con(u).customer + '. Remove it from the fleet anyway?')) return;
       await api('assets?id=eq.' + u.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ active: false, removed_reason: $('fu_why').value, removed_at: $('fu_when').value || null, updated_at: new Date().toISOString() }) });
