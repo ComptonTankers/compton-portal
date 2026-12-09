@@ -116,21 +116,23 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <aside id="side"><div class="brand"><a href="#/home" data-r="" style="background:#fff;padding:10px 12px;margin:0;display:block"><img src="assets/compton-logo.png" alt="Compton Tankers" style="height:46px;display:block"></a></div>
 <a href="#/home" data-r="home">Overview</a>
 <input id="navq" class="navq" placeholder="Find a page…" autocomplete="off">
-<div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">8</span></button><div class="nb">
+<div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">9</span></button><div class="nb">
 <a href="#/p-availability" data-r="p-availability">Availability</a>
 <a href="#/p-register" data-r="p-register">Fleet register</a>
 <a href="#/p-quotes?div=hire" data-r="p-quotes">Hire quotes</a>
 <a href="#/p-pipeline?div=hire" data-r="p-pipeline">Hire pipeline</a>
 <a href="#/analyser" data-r="analyser">Deal analyser</a>
+<a href="#/p-specs" data-r="p-specs">Spec library</a>
 <a href="#/p-agreements" data-r="p-agreements">Hire agreements</a>
 <a href="#/p-fleet" data-r="p-fleet">Fleet performance</a>
 <a href="#/p-assets" data-r="p-assets">Asset summary</a>
 </div></div>
-<div class="ng" data-g="sales"><button type="button" class="nh">Sales<span class="nc">7</span></button><div class="nb">
+<div class="ng" data-g="sales"><button type="button" class="nh">Sales<span class="nc">8</span></button><div class="nb">
 <a href="#/p-salesov" data-r="p-salesov">Sales overview</a>
 <a href="#/p-quotes?div=sales" data-r="p-quotes">Sales quotes</a>
 <a href="#/p-pipeline?div=sales" data-r="p-pipeline">Sales pipeline</a>
 <a href="#/p-sales" data-r="p-sales">Dealership stock</a>
+<a href="#/p-specs" data-r="p-specs">Spec library</a>
 <a href="#/p-shipments" data-r="p-shipments">Shipments</a>
 <a href="#/p-stock" data-r="p-stock">Inspections</a>
 <a href="#/p-invoices" data-r="p-invoices">Invoices</a>
@@ -466,7 +468,7 @@ window.CT.routes=routes;
 /* ---------- areas: some people only use Hire, Sales or Parking (Admin › Users) ---------- */
 const AREA_HOME={hire:'p-availability',sales:'p-salesov',parking:'p-parkov'};
 function areasFor(r,q){if(/^p-park|^p-yard$/.test(r))return['parking'];if(['p-salesov','p-sales','p-stock','inspections','p-shipments'].includes(r))return['sales'];if(r==='p-invoices')return['sales','parking'];
- if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets','analyser'].includes(r))return['hire'];return null}
+ if(r==='p-specs')return['hire','sales'];if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets','analyser'].includes(r))return['hire'];return null}
 function allowed(r,q){const me=window.CT.me;if(!me||!me.areas||!me.areas.length||me.role==='admin')return true;const a=areasFor(r,q);return !!a&&a.some(x=>me.areas.includes(x))}
 function applyAreas(){const me=window.CT.me,lim=me&&me.areas&&me.areas.length&&me.role!=='admin';
  document.querySelectorAll('aside .ng').forEach(g=>{g.style.display=!lim||me.areas.includes(g.dataset.g)?'':'none'});
@@ -525,6 +527,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="parkmap.js?v=18"></script>
 <script src="fleetreg.js?v=10"></script>
 <script src="shipments.js?v=4"></script>
+<script src="specs.js?v=1"></script>
 <script src="availability.js?v=3"></script>
 <script src="terms.js?v=1"></script>
 <script src="doc-foot.js?v=1"></script>
@@ -532,7 +535,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="agreements.js?v=6"></script>
 <script src="quotes.js?v=21"></script>
 <script src="invoice-doc.js?v=4"></script>
-<script src="pack/quote-doc.js?v=18"></script>
+<script src="pack/quote-doc.js?v=19"></script>
 <script src="invoices.js?v=4"></script>
 <script src="park-doc.js?v=6"></script>
 <script src="parkcrm.js?v=4"></script>
