@@ -10,7 +10,33 @@
   const SAFE = () => X.PARK_SAFE || {}; let SAFEK = 'fire';
   const FEAT = { building: ['#164698', '#FFFFFF', 'Building'], nogo: ['rgba(248,113,113,.25)', '#F87171', 'No parking'], road: ['rgba(255,255,255,.07)', '#5B7FC4', 'Roadway'], area: ['rgba(250,204,21,.10)', '#FACC15', 'Area'] };
   const BG = '#0B2A66', DIM = '#FFB27A', HI = '#FACC15';   // drawing colours: navy sheet, orange dimensions, yellow selection
-  let SAT = false;
+  let SAT = false, SATSET = false;
+  // ---- live satellite map: a site placed on the map stores the lat/lng of its plan's top-left corner (plan.geo); tiles are drawn to true scale in metres
+  const TS = 256, D2R = Math.PI / 180;
+  const gx = (lng, z) => (lng + 180) / 360 * TS * 2 ** z;
+  const gy = (lat, z) => (1 - Math.log(Math.tan(lat * D2R) + 1 / Math.cos(lat * D2R)) / Math.PI) / 2 * TS * 2 ** z;
+  const glng = (x, z) => x / (TS * 2 ** z) * 360 - 180;
+  const glat = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / (TS * 2 ** z)))) / D2R;
+  const gmpp = (lat, z) => 156543.03392 * Math.cos(lat * D2R) / 2 ** z;
+  const geoOf = () => (PLAN && PLAN.geo) || (TEST && LIVE && LIVE.plan && LIVE.plan.geo) || null;
+  // where to put a site's top-left corner so that (lat, lng) sits at plan point (px, py) metres
+  const geoFor = (lat, lng, px, py) => { const z = 20, m = gmpp(lat, z); return { lat: glat(gy(lat, z) - py / m, z), lng: glng(gx(lng, z) - px / m, z) }; };
+  const satTiles = (G, W, H) => { const mx = Math.max(80, W * 0.6), my = Math.max(80, H * 0.6); let out = '';
+    for (let z = 19; z >= 14; z--) { const m = gmpp(G.lat, z), ox = gx(G.lng, z), oy = gy(G.lat, z), t = TS * m;
+      const x0 = Math.floor((ox + -mx / m) / TS), x1 = Math.floor((ox + (W + mx) / m) / TS), y0 = Math.floor((oy + -my / m) / TS), y1 = Math.floor((oy + (H + my) / m) / TS);
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 320 && z > 14) continue;
+      for (let tx = x0; tx <= x1; tx++) for (let ty = y0; ty <= y1; ty++) out += `<image href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}" x="${(tx * TS - ox) * m}" y="${(ty * TS - oy) * m}" width="${t + 0.05}" height="${t + 0.05}" preserveAspectRatio="none"/>`;
+      return `<g opacity="${G.opacity ?? 1}" pointer-events="none">${out}</g>`; } return ''; };
+  // a Google Maps link, "lat, lng", or an address / postcode
+  async function findPlace(q) {
+    q = q.trim(); let m = q.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || q.match(/[?&](?:q|query|ll|center)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || q.match(/^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
+    if (m) return { lat: +m[1], lng: +m[2], label: (+m[1]).toFixed(5) + ', ' + (+m[2]).toFixed(5) };
+    if (/goo\.gl|maps\.app/.test(q)) throw new Error('short share links can’t be read – in Google Maps, right-click the spot and click the numbers at the top to copy them, then paste here');
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q)).then((x) => x.json());
+    if (!r || !r.length) throw new Error('couldn’t find that – try a postcode, or paste the numbers from Google Maps');
+    return { lat: +r[0].lat, lng: +r[0].lon, label: r[0].display_name };
+  }
+  const polyArea = (P) => Math.abs(P.reduce((t, p, i) => { const q = P[(i + 1) % P.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
   const today = () => new Date().toISOString().slice(0, 10);
   const in60 = () => { const d = new Date(); d.setDate(d.getDate() + 60); return d.toISOString().slice(0, 10); };
   const r1 = (v) => Math.round(v * 4) / 4;
@@ -28,6 +54,7 @@
     PLAN.width_m = PLAN.width_m || 140; PLAN.height_m = PLAN.height_m || 90; PLAN.features = PLAN.features || []; PLAN.boundary = PLAN.boundary || []; PLAN.safety = PLAN.safety || [];
     PLAN.features = PLAN.features.map((f) => (f.pts ? f : f.type === 'gate' ? { type: 'gate', label: f.label, pts: [[f.x - 3, f.y], [f.x + 3, f.y]] } : { type: f.type, label: f.label, pts: [[f.x, f.y], [f.x + f.w, f.y], [f.x + f.w, f.y + f.h], [f.x, f.y + f.h]] }));
     DEL = []; DIRTY = false; SEL.clear();
+    if (!SATSET) SAT = !!((s && s.plan && s.plan.geo) || (s && s.plan && s.plan.bg && s.plan.bg.url && SAT));
     if (TEST) {
       LIVE = { bays: BAYS, plan: PLAN };
       SCNS = await api('park_scenarios?select=*&site_id=eq.' + SITE + '&order=updated_at.desc');
@@ -111,16 +138,16 @@
         <label class="small">Aisle: full <input id="pt_af" type="number" step="0.5" value="${AIS.full}" style="width:52px"> m · small <input id="pt_as" type="number" step="0.5" value="${AIS.small}" style="width:52px"> m</label>
         <button class="mini" id="pt_apply" style="margin-left:auto;border-color:#E4611D;color:#B4470F">Use this layout for the live yard…</button></div>`; }
     el.innerHTML = (TEST ? X.head('Layout planner', 'A sandbox copy of the yard – try anything here; the live parking map is not touched until you choose “Use this layout for the live yard”.') : X.head('Yard map', 'Drag a customer onto a bay to let it. Click a bay for details. Shift-click to pick several bays, then drop a customer on any of them.')) + testBar +
-      `<div class="pm-top"><label>Site <select id="pm_site">${SITES.map((s) => `<option value="${s.id}" ${s.id === SITE ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+      `<div class="pm-top"><label>Site <select id="pm_site">${SITES.map((s) => `<option value="${s.id}" ${s.id === SITE ? 'selected' : ''}>${esc(s.name)}${s.status !== 'Open' ? ' (' + esc(s.status || '') + ')' : ''}</option>`).join('')}</select></label><button class="mini" id="pm_newsite" title="Start a plan for a new or prospective yard – find it on the satellite map and draw it out">+ New site</button>
        <div class="pm-seg">${['view', 'edit'].map((m) => `<button data-mode="${m}" class="${MODE === m ? 'on' : ''}">${m === 'view' ? 'Manage bays' : 'Edit layout'}</button>`).join('')}</div>
-       ${PLAN.bg && PLAN.bg.url ? `<label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="pm_sat" ${SAT ? 'checked' : ''}> Satellite photo</label>` : ''}
+       ${(PLAN.bg && PLAN.bg.url) || geoOf() ? `<label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="pm_sat" ${SAT ? 'checked' : ''}> Satellite photo</label>` : ''}
        ${MODE === 'edit' ? '<button class="mini" id="pm_renum" title="Number the rows clockwise from the gate: full bays 1, 2, 3…, small bays S1, S2…">Renumber all</button>' : ''}
        <input id="pm_hl" placeholder="Find customer or bay…" value="${esc(HL)}" style="width:200px">
        <span class="pm-stat">${BAYS.length} bays · <b style="color:#16A34A">${cnt('free')} free</b> · ${cnt('let')} let · ${cnt('notice')} on notice · ${cnt('held')} held for enquiries · ${cnt('reserved')} reserved · ${cnt('out')} out of use${freeVal ? ' · free bays worth ' + gbp(freeVal) + '/week at list rate' : ''}</span>
        ${DIRTY ? `<button class="pri2" id="pm_save">${TEST ? 'Save test layout' : 'Save layout'}</button><button id="pm_undo">Discard changes</button>` : ''}<span id="pm_msg" class="small muted"></span></div>
       <div class="pm-wrap"><div class="pm-side" id="pm_side"></div>
        <div class="pm-mapbox"><svg id="pm_svg" class="pm-svg"></svg>
-        <div class="pm-pop" id="pm_pop"></div><div class="pm-zoom"><button id="pm_zi">+</button><button id="pm_zo">−</button><button id="pm_fit" title="Fit">⤢</button></div>
+        <div class="pm-pop" id="pm_pop"></div>${SAT && geoOf() ? '<div style="position:absolute;right:8px;bottom:6px;font-size:10px;color:#fff;background:rgba(0,0,0,.45);padding:1px 6px;border-radius:4px;pointer-events:none">Imagery © Esri, Maxar, Earthstar Geographics</div>' : ''}<div class="pm-zoom"><button id="pm_zi">+</button><button id="pm_zo">−</button><button id="pm_fit" title="Fit">⤢</button></div>
         <div class="pm-legend">${Object.entries(ST).map(([k, [f, s, t]]) => `<span><i style="background:${f};border-color:${s}"></i>${t}</span>`).join('')}<span><i style="background:#22C55E;border-color:#22C55E;height:4px;width:16px;vertical-align:2px"></i>Gate</span></div></div></div>
       <style>
        .pm-test{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#FFF7ED;border:1px solid #FED7AA;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px}.pt-sep{width:1px;height:22px;background:#FED7AA}.pt-cmp{white-space:nowrap}
@@ -152,7 +179,11 @@
       $('pt_af').onchange = (e) => { AIS.full = +e.target.value || 16; draw(); }; $('pt_as').onchange = (e) => { AIS.small = +e.target.value || 10; draw(); };
       $('pt_apply').onclick = applyLive; $('pt_clear').onclick = clearYard;
     }
-    if ($('pm_sat')) $('pm_sat').onchange = (e) => { SAT = e.target.checked; side(); render(); };
+    if ($('pm_sat')) $('pm_sat').onchange = (e) => { SAT = e.target.checked; SATSET = true; side(); render(); };
+    $('pm_newsite').onclick = async () => { if (DIRTY && !confirm('Discard unsaved layout changes?')) return;
+      const n = (prompt('Name for the new site (e.g. “Ellesmere Port – Hooton Road option”). It starts as a Planned site, so it doesn’t count towards parking capacity until you open it.') || '').trim(); if (!n) return;
+      try { const r = await api('park_sites', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ name: n, status: 'Planned', plan: { width_m: 300, height_m: 200, features: [], boundary: [], safety: [] } }) });
+        SITE = r[0].id; MODE = 'edit'; TOOL = 'select'; SCN = null; await load(); VB = null; draw(); const f = $('pg_q'); if (f) f.focus(); } catch (er) { alert('Could not add the site: ' + er.message); } };
     if ($('pm_renum')) $('pm_renum').onclick = () => { if (confirm('Renumber every bay?\n\nRows are numbered in order going clockwise from the gate – full bays 1, 2, 3…, small bays S1, S2…. Tenants stay in their bays.' + (TEST ? '' : '\nPress Save layout afterwards to keep it.'))) renumberAll(); };
     $('pm_hl').oninput = (e) => { HL = e.target.value; render(); };
     if ($('pm_save')) $('pm_save').onclick = save;
@@ -193,7 +224,11 @@
       return;
     }
     // edit mode
-    p.innerHTML = `<h4>Tools</h4><div class="pm-tools">${[['select', 'Select / move'], ['one', 'Add one bay'], ['row', 'Draw a row of bays'], ['building', 'Building'], ['nogo', 'No-parking area'], ['road', 'Roadway'], ['area', 'Labelled area'], ['gate', 'Gate'], ['safety', 'Safety point'], ['boundary', 'Redraw boundary'], ['scale', 'Measure / set scale']].map(([k, t]) => `<button data-tool="${k}" class="${TOOL === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    const SATB = `<h4>Satellite map</h4>${geoOf() ? '<div class="small muted">This site is on the satellite map at true scale.' + (TEST && !PLAN.geo ? ' (Placed on the live yard.)' : '') + '</div>' : '<div class="small muted">Find the site to put the satellite photo behind the plan at true scale – then draw the boundary round it.</div>'}
+      <label>Postcode, address, or paste a Google Maps link / “lat, lng”</label><div style="display:flex;gap:4px"><input id="pg_q" placeholder="e.g. CH65 4EH or 53.2861, -2.9083"><button class="mini" id="pg_go">Find</button></div><div id="pg_m" class="small muted"></div>
+      ${geoOf() ? `<div class="small" style="margin-top:6px">Line the photo up with the plan:</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px">${[['←', -1, 0], ['→', 1, 0], ['↑', 0, -1], ['↓', 0, 1]].map(([t, dx, dy]) => `<button class="mini" data-gn="${dx},${dy}" title="Move the photo 2 m (Shift-click 10 m)">${t}</button>`).join('')}</div>
+        <label>Photo strength <input type="range" id="pg_op" min="0.2" max="1" step="0.05" value="${geoOf().opacity ?? 1}"></label>` : ''}`;
+    p.innerHTML = `${geoOf() ? '' : SATB}<h4>Tools</h4><div class="pm-tools">${[['select', 'Select / move'], ['one', 'Add one bay'], ['row', 'Draw a row of bays'], ['building', 'Building'], ['nogo', 'No-parking area'], ['road', 'Roadway'], ['area', 'Labelled area'], ['gate', 'Gate'], ['safety', 'Safety point'], ['boundary', 'Redraw boundary'], ['scale', 'Measure / set scale']].map(([k, t]) => `<button data-tool="${k}" class="${TOOL === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${TOOL === 'one' ? `<div class="pm-tip">Move over the map – a ghost bay follows you (green = fits, red = it would overlap or leave the yard). Click to add it. It snaps next to the nearest bay with the gap set below. Keep clicking to add more. <b>R</b> turns it 90°, <b>[</b> and <b>]</b> 5°. Esc to stop.</div>
         <label>Bay</label><div class="pm-seg" style="display:flex">${[['HGV', 'Full 4 × 18 m'], ['Small bay', 'Small 4 × 7 m']].map(([k, t]) => `<button data-one="${k}" class="${ONE.kind === k ? 'on' : ''}" style="flex:1">${t}</button>`).join('')}</div>
         <label><input type="checkbox" id="po_auto" ${ONE.auto ? 'checked' : ''} style="width:auto"> Match the angle of the nearest bay or fence</label>
@@ -210,13 +245,15 @@
       ${TOOL === 'gate' ? '<div class="pm-tip">Click one gate post, then the other. The gate width shows as you draw.</div>' : ''}
       ${TOOL === 'safety' ? `<div class="pm-tip">Pick what it is, then click the map where it is. These show on the site map in the driver induction. Use Select to drag one or change it.</div><div class="pm-tools">${Object.entries(SAFE()).map(([k, v]) => `<button data-safek="${k}" class="${SAFEK === k ? 'on' : ''}">${X.parkSafeIcon ? X.parkSafeIcon(k, 14) : ''} ${v[0]}</button>`).join('')}</div>` : ''}
       ${TOOL === 'boundary' ? '<div class="pm-tip">Click each corner of the site in turn. Double-click to finish. This replaces the old boundary. (To adjust the existing one, use Select and drag the numbered corners instead.)</div>' : ''}
-      ${TOOL === 'scale' ? '<div class="pm-tip">Click one end of something you know the length of, then the other end. You\'ll see what the map measures it as, and can type the real distance to rescale the whole plan (image, boundary and everything on it).</div>' : ''}
+      ${TOOL === 'scale' ? '<div class="pm-tip">Click one end of something you know the length of, then the other end. You\'ll see what the map measures it as, and can type the real distance to rescale the whole plan (image, boundary and everything on it).' + (geoOf() ? ' <b>This site is on the satellite map, which is already to true scale – use this just to measure.</b>' : '') + '</div>' : ''}
       ${TOOL === 'select' && PLAN.boundary.length ? '<div class="small muted" style="margin-top:8px">Boundary: drag the numbered orange corners to move them. Double-click a corner to remove it; double-click the boundary line to add a corner there.</div>' : ''}
       ${TOOL === 'select' ? selPanel(sel) : ''}
       <div style="margin-top:10px"><button class="mini" id="pe_renum">Renumber all bays</button> <span class="small muted">Full bays 1, 2, 3… and small bays S1, S2… clockwise from the gate.</span></div>
       ${TEST ? trays() : ''}
       <h4>Site size</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><div><label>Width (m)</label><input id="pe_sw" type="number" value="${PLAN.width_m}"></div><div><label>Depth (m)</label><input id="pe_sh" type="number" value="${PLAN.height_m}"></div></div>
-      ${PLAN.bg && SAT ? `<h4>Satellite photo</h4><label>Strength <input type="range" id="pe_op" min="0" max="1" step="0.05" value="${PLAN.bg.opacity ?? 0.6}"></label>` : ''}
+      ${PLAN.boundary.length > 2 ? (() => { const a = polyArea(PLAN.boundary); return `<div class="small" style="margin-top:6px">Inside the boundary: <b>${Math.round(a).toLocaleString()} m²</b> · ${(a / 4046.86).toFixed(2)} acres · ${(a / 10000).toFixed(2)} ha</div>`; })() : ''}
+      ${geoOf() ? SATB : ''}
+      ${PLAN.bg && SAT && !geoOf() ? `<h4>Satellite photo</h4><label>Strength <input type="range" id="pe_op" min="0" max="1" step="0.05" value="${PLAN.bg.opacity ?? 0.6}"></label>` : ''}
       <div class="small muted" style="margin-top:12px">Keys: Delete removes · R turns 90° · [ and ] turn 5° · arrow keys nudge 0.25 m (Shift = 1 m). Drag empty map to pan, scroll to zoom.</div>`;
     p.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => { TOOL = b.dataset.tool; PEND = null; if (TOOL !== 'select') SEL.clear(); side(); render(); }));
     p.querySelectorAll('[data-one]').forEach((b) => (b.onclick = () => { ONE.kind = b.dataset.one; side(); }));
@@ -232,6 +269,15 @@
     $('pe_renum').onclick = () => { if (!confirm('Renumber every bay at this site? Full bays become 1, 2, 3… and small bays S1, S2…, going clockwise from the gate. Press Save layout afterwards to keep it.')) return; renumberAll(); };
     $('pe_sw').onchange = (e) => { PLAN.width_m = +e.target.value || PLAN.width_m; dirty(); };
     $('pe_sh').onchange = (e) => { PLAN.height_m = +e.target.value || PLAN.height_m; dirty(); };
+    if ($('pg_go')) { const go = async () => { const m = $('pg_m'); m.textContent = 'Finding…';
+        try { const f = await findPlace($('pg_q').value); const empty = !BAYS.length && !PLAN.boundary.length && !PLAN.features.length;
+          if (!empty && geoOf() && !confirm('Move the satellite photo so this spot is in the middle of the plan?')) { m.textContent = ''; return; }
+          const W = PLAN.width_m, H = PLAN.height_m, g = Object.assign(geoFor(f.lat, f.lng, W / 2, H / 2), { opacity: (geoOf() || {}).opacity ?? 1 });
+          await setGeo(g); SAT = true; SATSET = true; VB = null; draw(); const m2 = $('pg_m'); if (m2) m2.textContent = 'Found: ' + f.label + (empty ? '. Now use “Redraw boundary” to click round the site.' : ''); } catch (er) { m.textContent = 'Not found: ' + er.message; } };
+      $('pg_go').onclick = go; $('pg_q').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
+    p.querySelectorAll('[data-gn]').forEach((b) => (b.onclick = (e) => { const [dx, dy] = b.dataset.gn.split(',').map(Number), d = e.shiftKey ? 10 : 2, G = geoOf(), z = 20, m = gmpp(G.lat, z);
+      const g = { lat: glat(gy(G.lat, z) - dy * d / m, z), lng: glng(gx(G.lng, z) - dx * d / m, z), opacity: G.opacity }; setGeo(g, true); render(); }));
+    if ($('pg_op')) $('pg_op').oninput = (e) => { const G = geoOf(); G.opacity = +e.target.value; setGeo(G, true); render(); };
     if ($('pe_op')) $('pe_op').oninput = (e) => { PLAN.bg.opacity = +e.target.value; DIRTY = true; render(); };
     wireSelPanel(sel); if (TEST) wireTrays(p);
   }
@@ -402,7 +448,8 @@
       <pattern id="pmhatchR" width="1.5" height="1.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="1.5" stroke="#F87171" stroke-width="0.3"/></pattern>
       <pattern id="pmhatchW" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="1.2" stroke="#5B86D6" stroke-width="0.15"/></pattern></defs>
       <rect x="-500" y="-500" width="${W + 1000}" height="${H + 1000}" fill="${BG}" data-bg="1"/><rect x="-500" y="-500" width="${W + 1000}" height="${H + 1000}" fill="url(#pmgrid)" pointer-events="none"/><rect x="-500" y="-500" width="${W + 1000}" height="${H + 1000}" fill="url(#pmgrid2)" pointer-events="none"/>`;
-    if (SAT && PLAN.bg && PLAN.bg.url) s += `<image href="${esc(PLAN.bg.url)}" x="${PLAN.bg.x || 0}" y="${PLAN.bg.y || 0}" width="${PLAN.bg.w || W}" height="${PLAN.bg.h || H}" opacity="${PLAN.bg.opacity ?? 0.6}" preserveAspectRatio="none" pointer-events="none"/>`;
+    if (SAT && geoOf()) s += satTiles(geoOf(), W, H);
+    else if (SAT && PLAN.bg && PLAN.bg.url) s += `<image href="${esc(PLAN.bg.url)}" x="${PLAN.bg.x || 0}" y="${PLAN.bg.y || 0}" width="${PLAN.bg.w || W}" height="${PLAN.bg.h || H}" opacity="${PLAN.bg.opacity ?? 0.6}" preserveAspectRatio="none" pointer-events="none"/>`;
     s += `<rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="#1E4A9A" stroke-width="0.15" stroke-dasharray="1 1" pointer-events="none"/>`;
     if (PLAN.boundary.length > 2) s += `<polygon points="${PLAN.boundary.map((p) => p.join(',')).join(' ')}" fill="rgba(255,255,255,.035)" stroke="#E4611D" stroke-width="0.7" stroke-linejoin="round" pointer-events="none"/>`;
     if (MODE === 'edit' && PLAN.boundary.length > 1) {
@@ -695,6 +742,18 @@
 
 
   // ---------- saving ----------
+  // the map position belongs to the site, so it is saved straight away (and copied into the plan being edited)
+  let GEOT = null;
+  async function setGeo(g, later) {
+    PLAN.geo = g; if (LIVE && LIVE.plan) LIVE.plan.geo = g;
+    const put = async () => { try { const [cur] = await api('park_sites?select=plan&id=eq.' + SITE); const pl = Object.assign({}, cur.plan || {}, { geo: g });
+        if (!pl.width_m) { pl.width_m = PLAN.width_m; pl.height_m = PLAN.height_m; }
+        await api('park_sites?id=eq.' + SITE, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ plan: pl }) });
+        const [now] = await api('park_sites?select=plan&id=eq.' + SITE); if (!TEST) PLANRAW = JSON.stringify(now.plan); const st = SITES.find((x) => x.id === SITE); if (st) st.plan = now.plan;
+        if (TEST && SCN) { SCN.plan = Object.assign({}, SCN.plan || {}, { geo: g }); await api('park_scenarios?id=eq.' + SCN.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ plan: SCN.plan }) }); }
+      } catch (e) { msg('Could not save the map position: ' + e.message); } };
+    clearTimeout(GEOT); if (later) GEOT = setTimeout(put, 700); else await put();
+  }
   async function save() {
     if (TEST) { const codes = BAYS.map((b) => b.code), dup = codes.find((c, i) => codes.indexOf(c) !== i); if (dup) { msg('Two bays are numbered ' + dup + ' – renumber one first.'); return; }
       try { await api('park_scenarios?id=eq.' + SCN.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ plan: PLAN, bays: cleanBays(BAYS), updated_at: new Date().toISOString() }) });
