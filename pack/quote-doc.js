@@ -274,11 +274,13 @@
     // buy it or hire it: two cards – the price, the key terms and the reasons for each
     const glance = !G ? '' : (() => { const buy = SALE ? { p: sale, ho: HO } : { p: AQ.sale, ho: AQ.ho }, hr = SALE ? { rate: AQ.hire, wk: AQ.wk, term: AQ.term, ho: AQ.ho } : { rate: hireWk, wk: hireWk + wkx, term: (main.find((l) => l.type === 'hire') || {}).term, ho: HO };
       const NEW = ins && ins.status === 'spec', where = (h) => (!h ? '' : h.mode === 'delivery' ? 'delivered to your site' : 'collect from ' + esc(h.place || 'Compton’s Yard'));
-      const BUY = [NEW ? 'Built new to the manufacturer’s specification – yours from day one' : 'Inspected, photographed and documented by our team – you know exactly what you are buying',
-        'Yours outright once paid – an asset on your books with no monthly payments and no end date', 'Run it your way – your livery, your schedule, as long as you need it',
-        'Backed by our specialist tanker workshops – testing, ADR, resprays and repairs whenever you need them', 'UK delivery or worldwide export – we arrange the shipping and the documents'];
-      const HIRE = ['No big outlay – a fixed weekly cost that keeps your cash working in your business', 'Kept on the road by our own workshops – servicing, testing and certificate renewals',
-        'Backed by a fleet of over 250 waste, industrial and fuel tankers', 'Short or long term – hire for the contract, then hand it back', 'Rent to buy – or buy it outright later if it becomes a permanent part of your fleet'];
+      const hwm = hr.wk ? gbp(hr.wk * 52 / 12) : '', bp = buy.p ? gbp(buy.p) : '';
+      const BUY = ['No contract and no minimum term – it works for you for as long as you keep it', 'Once it’s paid for, there are no more monthly payments',
+        'The longer you keep it, the cheaper it gets – no hire charges eating into every job', 'Set it up exactly how you want it – the equipment, fit-out and livery are your choice',
+        'Capital allowances may let you offset the cost against tax – check with your accountant'];
+      const HIRE = ['No big outlay – a fixed weekly cost that keeps your cash working in your business', hwm && bp ? `Up and running for ${hwm} a month instead of ${bp} up front` : 'Up and running without the up-front cost of buying',
+        'Match your costs to the contract – hire for the job you have won, and stop paying when it finishes', 'A predictable cost that is easy to price into your own jobs',
+        'Hire it now – if you decide you would rather own it, it is always for sale'];
       const box = (hire) => { const col = hire ? 'var(--or)' : '#164698', L = hire ? HIRE : BUY;
         const price = hire ? (hr.rate ? `${gbp(hr.rate)}<span style="font-size:10px;color:var(--dk);font-weight:600"> a week + VAT</span>` : 'Rate on request') : (buy.p ? `${gbp(buy.p)}<span style="font-size:10px;color:var(--dk);font-weight:600"> + VAT</span>` : 'Price on request');
         const sub = hire ? [hr.term ? 'minimum ' + hr.term + ' months' : '', hr.wk ? gbp(hr.wk * 52 / 12) + ' a month' + (hr.wk !== hr.rate ? ' with extras' : '') : '', where(hr.ho)].filter(Boolean).join(' · ') : ['paid once', where(buy.ho)].filter(Boolean).join(' · ');
