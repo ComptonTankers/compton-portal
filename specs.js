@@ -5,7 +5,7 @@
   const X = window.CT; if (!X || !X.routes) return;
   const { api, esc } = X;
   const $ = (id) => document.getElementById(id);
-  let L = [], OPEN = null, Q = '';
+  let L = [], OPEN = null, Q = '', PENDHS = null;   // PENDHS: photo conversions waiting for a new spec to be saved first
   const NA = /^(|not available|skipped|skip|n\/a|none|-|available on request)$/i;
   const cfg = () => window.SUPABASE_CONFIG;
   const fileUrl = async (path) => { const ss = await X.session(); const r = await fetch(cfg().url + '/storage/v1/object/authenticated/inspections/' + path, { headers: { apikey: cfg().anonKey, Authorization: 'Bearer ' + ss.access_token } }); return r.ok ? URL.createObjectURL(await r.blob()) : ''; };
@@ -167,7 +167,7 @@
       box.querySelectorAll('[data-px]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); read(); p.photos.splice(+a.dataset.px, 1); render(); }));
       if ($('sl_hs')) $('sl_hs').onclick = async () => { read(); const out = $('sl_hsr'), pick = [...box.querySelectorAll('[data-hs]')].filter((c) => c.value).map((c) => ({ i: +c.dataset.hs, mode: c.value }));
         if (!pick.length) { out.innerHTML = '<div class="small" style="color:#b3261e;margin-top:6px">Choose “Make the cut-out” or “Make house style” under the photos first.</div>'; return; }
-        if (!id) { out.innerHTML = '<div class="small" style="color:#b3261e;margin-top:6px">Save the spec first, then convert the photos.</div>'; return; }
+        if (!id) { PENDHS = pick.map((x) => ({ path: p.photos[x.i].path, mode: x.mode })); out.innerHTML = '<div class="small" style="margin-top:6px">Saving the spec first…</div>'; $('sl_save').click(); return; }   // a new spec is saved automatically, then the conversion carries on
         // the saved entry must hold these photos before the photo tool will accept them
         await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: p.photos || [] }) });
         const res = []; for (let k = 0; k < pick.length; k++) { out.innerHTML = `<div class="small" style="margin-top:6px">Converting ${k + 1} of ${pick.length}… about 30–60 seconds each.</div>`;
@@ -183,6 +183,7 @@
               if (keep[k].mode === 'cut') { const at = p.photos.filter((y) => y.cut).length; p.photos.splice(at, 0, { path: np, label: 'Cut-out', cut: true, orig: x.orig || x.path }); }   // every cut-out is kept, after the ones already there; the original photo stays
               else { x.orig = x.orig || x.path; x.path = np; x.house = true; } }
             await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: p.photos }) }); render(); } catch (er) { $('sl_hsm').innerHTML = '<span style="color:#b3261e">' + esc(er.message) + '</span>'; } }; };
+      if (PENDHS && id && $('sl_hs')) { const todo = PENDHS; PENDHS = null; box.querySelectorAll('[data-hs]').forEach((sel) => { const x = p.photos[+sel.dataset.hs], t = x && todo.find((y) => y.path === x.path); if (t) sel.value = t.mode; }); setTimeout(() => $('sl_hs').click(), 50); }
       $('sl_up').onchange = async (e) => { read(); const fs = [...e.target.files]; for (let i = 0; i < fs.length; i++) { msg('Uploading ' + (i + 1) + ' of ' + fs.length + '…'); try { p.photos.push({ path: await upload(fs[i], 'lib-' + (id || 'new') + '-photos'), label: '' }); } catch (er) { msg('Could not upload: ' + er.message, true); return; } } render(); };
       $('sl_get').onclick = async () => { const reg = $('sl_reg').value.trim(), pk = $('sl_pick'); if (!reg) return; pk.innerHTML = '<div class="small">Looking…</div>';
         try { const [j] = await api('jobs?select=id,reg,vehicle_type,data&reg=ilike.' + encodeURIComponent('%' + reg + '%') + '&status=in.(submitted,reviewed)&order=created_at.desc&limit=1');
