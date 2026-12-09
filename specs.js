@@ -75,6 +75,7 @@
     const p = JSON.parse(JSON.stringify(src || { name: '', category_id: catId || null, subgroup_id: subId || null, typical: false, vehicle_type: '', description: '', spec: [], photos: [], files: [], notes: '' }));
     OPEN = { id }; const box = $('sl_ed'), TYPES = (X.specQs && X.specQs.TYPES) || [];
     const render = async () => {
+      if (p.category_id && X.tax.qset(p.category_id)) p.vehicle_type = X.tax.qset(p.category_id);   // the group decides the questions
       const qs = await questions(p.vehicle_type);
       const val = (lab) => { const r = (p.spec || []).find((x) => String(x[1]).toLowerCase() === lab.toLowerCase()); return r ? r[2] : ''; };
       const extra = (p.spec || []).filter((r) => !qs.some((q) => q[1].toLowerCase() === String(r[1]).toLowerCase()) && !NA.test(String(r[2] ?? '').trim()));
@@ -84,13 +85,13 @@
         <div class="fg" style="grid-template-columns:2fr 2fr 1.4fr">
           <label>Name <span class="small muted">– what it is, as you’d say it</span><input id="sl_nm" value="${esc(p.name || '')}" placeholder="e.g. Volvo FE320 / Whale Kilowhale combi – new build"></label>
           <label>Group › subgroup ${X.tax.pickHtml('sl_grp', p.category_id, p.subgroup_id)}</label>
-          <label>Type of tanker <span class="small muted">(picks the questions)</span><select id="sl_vt"><option value="">– choose –</option>${TYPES.map(([k, l]) => `<option value="${k}" ${p.vehicle_type === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>
+          <label>Questions <span class="small muted">(set by the group)</span><div class="small" style="padding:9px 0">${p.category_id ? (X.tax.qsetName(p.category_id) ? '<b>' + esc(X.tax.qsetName(p.category_id)) + '</b> questions' : '<span style="color:#B45309">this group has no questions linked yet</span>') : '<span class="muted">choose the group first</span>'}</div></label></div>
         <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="sl_typ" ${p.typical ? 'checked' : ''} style="width:auto"> Use as the <b>typical unit</b> for this subgroup – hire quotes “by category” show this spec, marked as a typical example</label>
 
         <h4 style="margin:16px 0 6px">Manufacturer / seller spec <span class="small muted">– optional: drop the PDF or photos of it and let the reader fill in the answers below</span></h4>
         <div id="sl_drop" style="border:2px dashed #9db0d3;border-radius:8px;padding:12px;text-align:center;background:#fff">Drop spec files here or <label style="display:inline;color:#164698;text-decoration:underline;cursor:pointer">choose files<input type="file" id="sl_sf" multiple accept=".pdf,application/pdf,image/*" style="display:none"></label></div>
         <div class="small" style="margin-top:4px">${(p.files || []).map((f, i) => `<span style="display:inline-block;margin:2px 8px 2px 0">📄 ${esc(f.name)} <a href="#" data-fx="${i}" style="color:#B91C1C">✕</a></span>`).join('') || '<span class="muted">No spec files yet.</span>'}</div>
-        ${(p.files || []).length ? `<div style="margin-top:6px"><button class="mini pri2" id="sl_fill" ${p.vehicle_type ? '' : 'disabled title="Choose the type of tanker first"'}>Fill in answers from the spec</button> <span class="small muted">You check every answer before it’s used.</span></div>` : ''}<div id="sl_rev"></div>
+        ${(p.files || []).length ? `<div style="margin-top:6px"><button class="mini pri2" id="sl_fill" ${p.vehicle_type ? '' : 'disabled title="Choose the group first"'}>Fill in answers from the spec</button> <span class="small muted">You check every answer before it’s used.</span></div>` : ''}<div id="sl_rev"></div>
 
         <h4 style="margin:16px 0 6px">Specification</h4>${!qs.length ? '<div class="hint">Choose the type of tanker to get its questions.</div>' : secs.map((sec) => `<div style="margin:8px 0 2px;font-weight:700;color:#082956;font-size:13px">${esc(sec)}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 18px">${qs.filter((q) => q[0] === sec).map(([s2, lab, kind]) => `<label style="display:flex;gap:8px;align-items:center;font-weight:500;margin:0"><span style="flex:0 0 46%;font-size:13px">${esc(lab)}</span>${Array.isArray(kind)
             ? `<select data-q="${esc(s2)}|${esc(lab)}" style="flex:1"><option value=""></option>${[...new Set([...kind, val(lab)].filter(Boolean))].map((o) => `<option ${o === val(lab) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
@@ -109,10 +110,10 @@
         <div style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri2" id="sl_save">Save spec</button><button class="mini" id="sl_close">Close</button>${id ? '<button class="mini" id="sl_dup">Duplicate</button><button class="mini" id="sl_del" style="color:#b3261e">Delete</button>' : ''}<span id="sl_m" class="small"></span></div></div>`;
 
       const read = () => { p.name = $('sl_nm').value.trim(); const g = X.tax.parse($('sl_grp').value); p.category_id = g.category_id || null; p.subgroup_id = g.subgroup_id || null; p.typical = $('sl_typ').checked;
-        p.vehicle_type = $('sl_vt').value; p.description = $('sl_ds').value.trim(); p.notes = $('sl_nt').value.trim(); box.querySelectorAll('[data-pl]').forEach((i) => { p.photos[+i.dataset.pl].label = i.value.trim(); });
+        p.vehicle_type = (p.category_id && X.tax.qset(p.category_id)) || p.vehicle_type || ''; p.description = $('sl_ds').value.trim(); p.notes = $('sl_nt').value.trim(); box.querySelectorAll('[data-pl]').forEach((i) => { p.photos[+i.dataset.pl].label = i.value.trim(); });
         if (box.querySelector('[data-q]')) { const ans = [...box.querySelectorAll('[data-q]')].map((i) => { const [sec, lab] = i.dataset.q.split('|'); return [sec, lab, i.value.trim()]; }).filter((r) => r[2]); p.spec = [...ans, ...extra]; } };
       const msg = (t, bad) => { const m = $('sl_m'); if (m) m.innerHTML = `<span style="color:${bad ? '#b3261e' : '#15803D'}">${esc(t)}</span>`; };
-      $('sl_vt').onchange = () => { read(); render(); };
+      $('sl_grp').onchange = () => { read(); render(); };
       $('sl_draft').onclick = () => { read(); const d = X.draftUnitDesc ? X.draftUnitDesc(p.spec || [], '', (typeName(p.vehicle_type) || '').replace(/^(artic|rigid) – /i, '$1 ').toLowerCase()) : '';
         $('sl_ds').value = d.replace(/ ?Sold as seen\.?/i, '').replace(/,? ?inspected by Compton Tankers on \S+/i, '').trim() + (p.typical ? ' Typical example – the unit supplied may differ in detail.' : ''); };
       // spec files and the reader

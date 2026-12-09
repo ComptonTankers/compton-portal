@@ -16,17 +16,26 @@
   X.routes['p-inspq'] = async function (el) {
     el.innerHTML = X.head('Inspection questions', 'The photos and questions the inspection app asks, for each vehicle type') + '<div class="empty">Loading…</div>';
     let list = [];
-    try { list = await api('inspection_templates?select=vehicle_type,label,version,updated_at,updated_by&order=vehicle_type'); } catch (e) { el.innerHTML = X.head('Inspection questions', '') + `<div class="card"><div class="hint">Could not load the question sets: ${esc(e.message)}</div></div>`; return; }
+    try { if (X.tax) await X.tax.load(); list = await api('inspection_templates?select=vehicle_type,label,version,updated_at,updated_by&order=vehicle_type'); } catch (e) { el.innerHTML = X.head('Inspection questions', '') + `<div class="card"><div class="hint">Could not load the question sets: ${esc(e.message)}</div></div>`; return; }
     const have = new Set(list.map((t) => t.vehicle_type));
     el.innerHTML = X.head('Inspection questions', 'The photos and questions the inspection app asks, for each vehicle type') +
-      `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Vehicle type</b> <select id="iq_type" style="padding:6px">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${k === typeSel ? 'selected' : ''}>${esc(v)}${have.has(k) ? '' : ' (not set up)'}</option>`).join('')}</select>
-        <span id="iq_meta" class="small muted"></span></div>
+      `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Question set</b> <select id="iq_type" style="padding:6px">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${k === typeSel ? 'selected' : ''}>${esc(v)}${have.has(k) ? '' : ' (not set up)'}</option>`).join('')}</select>
+        <span id="iq_meta" class="small muted"></span></div><div id="iq_used" class="small" style="margin-top:6px"></div>
         <div class="hint" style="margin-top:8px">Changes apply to inspection links opened <b>after</b> you save – including links already sent that haven't been started. Inspections already sent to the office keep the questions they were done with.</div></div>
       <div id="iq_body"></div>`;
     const typeEl = el.querySelector('#iq_type');
     typeEl.onchange = () => { if (dirty && !confirm('You have unsaved changes. Discard them?')) { typeEl.value = typeSel; return; } typeSel = typeEl.value; load(); };
+    // groups are the vehicle type everywhere: show which groups use this question set, and let a group be moved to another set
+    const QOPTS = Object.assign({}, TYPES, (X.tax && X.tax.QSET_NAME) ? Object.fromEntries(Object.entries(X.tax.QSET_NAME).filter(([k]) => !TYPES[k]).map(([k, v]) => [k, v + ' (being written – uses the nearest set for now)'])) : {});
+    const usedBy = () => { const u = el.querySelector('#iq_used'); if (!u || !X.tax) return; const gs = X.tax.groups().filter((g) => g.question_set === typeSel || (X.tax.qset(g.id) === typeSel && g.question_set !== typeSel));
+      u.innerHTML = gs.length ? 'Used by: ' + gs.map((g) => '<b>' + esc(g.name) + '</b>' + (g.question_set !== typeSel ? ' <span class="muted">(until ' + esc((X.tax.QSET_NAME || {})[g.question_set] || g.question_set) + ' is written)</span>' : '')).join(' · ') : '<span class="muted">No group uses this question set.</span>'; };
+    if (X.tax) { const gc = document.createElement('div'); gc.className = 'card'; el.appendChild(gc);
+      const drawG = () => { gc.innerHTML = `<details><summary><b>Groups and their questions</b> <span class="small muted">– every group (the vehicle type used across the portal) and the question set it uses</span></summary>
+        <table class="pv-tbl" style="margin-top:8px;width:100%"><thead><tr><th>Division</th><th>Group</th><th>Question set</th></tr></thead><tbody>${X.tax.groups().filter((g) => g.active !== false).map((g) => `<tr><td class="small">${esc(g.division || '')}</td><td>${esc(g.name)}</td><td><select data-gq="${g.id}" style="padding:4px"><option value="">– none –</option>${Object.entries(QOPTS).map(([k, v]) => `<option value="${k}" ${g.question_set === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table><span id="iq_gm" class="small muted"></span></details>`;
+        gc.querySelectorAll('[data-gq]').forEach((sel) => (sel.onchange = async () => { const m = gc.querySelector('#iq_gm'); try { await api('asset_categories?id=eq.' + sel.dataset.gq, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ question_set: sel.value || null }) }); const g = X.tax.group(+sel.dataset.gq); if (g) g.question_set = sel.value || null; m.textContent = 'Saved.'; usedBy(); } catch (e) { m.textContent = 'Could not save: ' + e.message; } })); };
+      drawG(); }
     async function load() {
-      dirty = false; const body = el.querySelector('#iq_body'); body.innerHTML = '<div class="empty">Loading…</div>';
+      dirty = false; usedBy(); const body = el.querySelector('#iq_body'); body.innerHTML = '<div class="empty">Loading…</div>';
       const r = await api('inspection_templates?select=*&vehicle_type=eq.' + typeSel);
       if (!r.length) { el.querySelector('#iq_meta').textContent = '';
         body.innerHTML = '<div class="card"><div class="hint">This vehicle type is still using the inspection app\'s original questions. Press the button to copy them here so you can change them – nothing changes for the inspector until you edit and save.</div><button class="mini pri2" id="iq_setup" style="margin-top:8px">Set up this vehicle type for editing</button> <span id="iq_sm" class="small"></span></div>';

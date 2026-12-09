@@ -27,7 +27,13 @@
   }
   const parse = (v) => { v = String(v || ''); if (v.startsWith('s:')) { const s = sub(+v.slice(2)); return { category_id: s ? s.category_id : null, subgroup_id: s ? s.id : null }; } if (v.startsWith('g:')) return { category_id: +v.slice(2), subgroup_id: null }; return { category_id: null, subgroup_id: null }; };
   const locHtml = (id, locId, attrs) => `<select id="${id}" ${attrs || ''}><option value="">–</option>${L.filter((l) => l.active !== false || l.id === locId).map((l) => `<option value="${l.id}" ${l.id === locId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
-  X.tax = { load, DIVS, groups: () => G, subs: () => S, locs: () => L, group, sub, loc, subsOf, label, pickHtml, parse, locHtml };
+  /* the group decides the questions (inspection, spec reader, quote layout). Sets still being written borrow the nearest one until they exist. */
+  const QSET_NAME = { artic_petroleum: 'Artic petroleum', artic_bitumen: 'Artic bitumen', artic_waste: 'Artic waste', artic_adr_waste: 'Artic waste + ADR', rigid_fuel: 'Rigid fuel', rigid_waste: 'Rigid waste', rigid_adr_waste: 'Rigid waste + ADR', rigid_combi: 'Combi (jetvac)', rigid_recycler: 'Combi + recycling', tractor_unit: 'Tractor unit', general: 'General' };
+  const QSET_USE = { artic_adr_waste: 'artic_waste', rigid_adr_waste: 'rigid_waste', rigid_recycler: 'rigid_combi', general: 'tractor_unit' };
+  const qsetOf = (catId) => { const g = group(catId); return (g && g.question_set) || ''; };
+  const qset = (catId) => { const k = qsetOf(catId); return QSET_USE[k] || k; };   // the question set to use today
+  const qsetName = (catId) => QSET_NAME[qsetOf(catId)] || '';
+  X.tax = { load, DIVS, groups: () => G, subs: () => S, locs: () => L, group, sub, loc, subsOf, label, pickHtml, parse, locHtml, qset, qsetOf, qsetName, QSET_NAME };
 
   // ---------------- Admin → Lists & prices ----------------
   const KINDS = ['Our yard', 'Partner yard / workshop', 'Customer site', 'Other site'];

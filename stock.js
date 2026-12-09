@@ -5,14 +5,17 @@
   const $ = (id) => document.getElementById(id);
   const TYPES = [['artic_petroleum', 'Artic – petroleum tanker'], ['artic_bitumen', 'Artic – bitumen tanker'], ['artic_waste', 'Artic – waste tanker'], ['tractor_unit', 'Tractor unit'], ['rigid_fuel', 'Rigid – fuel tanker'], ['rigid_waste', 'Rigid – waste tanker'], ['rigid_combi', 'Rigid – combination tanker (jetvac)']];
   const TLAB = Object.fromEntries(TYPES);
+  /* the group (and subgroup) is the vehicle type; the group decides which questions are asked */
+  const grpLab = (s) => (X.tax && s.category_id && X.tax.label(s.category_id, s.subgroup_id)) || TLAB[s.vehicle_type] || s.vehicle_type || '';
   const STAT = { awaiting_inspection: ['Awaiting inspection', 'a'], inspected: ['Inspected', 'b'], for_sale: ['For sale', 'g'], reserved: ['Reserved', 'a'], sold: ['Sold', 'r'], moved_to_hire: ['Moved to hire fleet', 'b'], written_off: ['Scrapped / written off', 'r'] };
   const JS = { assigned: ['Link sent', 'a'], in_progress: ['In progress', 'b'], submitted: ['Submitted', 'g'], reviewed: ['Reviewed', 'g'], cancelled: ['Cancelled', 'r'] };
   let ST = [], JOBS = {};
   const base = () => location.origin + location.pathname.replace(/[^/]*$/, '');
   const link = (jobId) => base() + 'inspect/#c=' + jobId;
-  const msg = (s, jobId) => `Vehicle inspection for ${s.reg} (${TLAB[s.vehicle_type] || 'vehicle'}). Open this link on your phone and follow the steps: ${link(jobId)}`;
+  const msg = (s, jobId) => `Vehicle inspection for ${s.reg} (${grpLab(s) || 'vehicle'}). Open this link on your phone and follow the steps: ${link(jobId)}`;
 
   async function load() {
+    if (X.tax) await X.tax.load();
     ST = await all('stock', 'created_at.desc');
     const jobs = await all('jobs', 'created_at.desc');
     JOBS = {}; jobs.forEach((j) => { if (j.stock_id && !JOBS[j.stock_id]) JOBS[j.stock_id] = j; });   // newest job per vehicle
@@ -35,7 +38,7 @@
     const toReview = ST.filter((s) => JOBS[s.id] && JOBS[s.id].status === 'submitted').length;
     const rows = ST.map((s) => {
       const j = JOBS[s.id], st = STAT[s.status] || [s.status, 'b'], js = j ? JS[j.status] : null;
-      return `<tr data-id="${s.id}"><td><b>${esc(s.reg)}</b><div class="small muted">${esc(s.stock_ref || '')}</div></td><td class="tcell" data-tc="${s.id}">${esc(TLAB[s.vehicle_type] || s.vehicle_type || '')} <a href="#" class="small" data-chtype="${s.id}">change</a></td>
+      return `<tr data-id="${s.id}"><td><b>${esc(s.reg)}</b><div class="small muted">${esc(s.stock_ref || '')}</div></td><td class="tcell" data-tc="${s.id}">${esc(grpLab(s))}${s.category_id ? '' : ' <span class="small" style="color:#B45309">group not set</span>'} <a href="#" class="small" data-chtype="${s.id}">change</a></td>
         <td><select data-st="${s.id}">${Object.entries(STAT).map(([k, v]) => `<option value="${k}" ${k === s.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></td>
         <td class="n"><input class="num" data-f="cost" data-id="${s.id}" value="${s.cost == null ? '' : Number(s.cost).toLocaleString('en-GB')}" placeholder="0"></td>
         <td class="n"><input class="num" data-f="asking_price" data-id="${s.id}" value="${s.asking_price == null ? '' : Number(s.asking_price).toLocaleString('en-GB')}" placeholder="0"></td>
@@ -53,7 +56,7 @@
         { l: 'Awaiting inspection', v: await_ }, { l: 'Inspections to review', v: toReview, c: toReview ? 'r' : '', s: ready + ' marked for sale' }]) +
       `<div class="card"><h3>Add a vehicle</h3><div class="hint">Creates the stock record and a link you can text or WhatsApp to someone in the yard. They open it on their phone, take the photos and answer the questions, and it comes straight back here.</div>
       <div class="form"><div><label>Registration / trailer ID</label><input id="s_reg" style="text-transform:uppercase"></div>
-      <div><label>Vehicle type</label><select id="s_type">${TYPES.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div><label>Group › subgroup <span class="small muted">(sets the questions)</span></label>${X.tax ? X.tax.pickHtml('s_grp', null, null) : ''}</div>
       <div><label>Stock ref (optional)</label><input id="s_ref"></div><div><label>Where is it?</label><input id="s_loc" placeholder="Yard / site"></div>
       <div><label>Cost £</label><input id="s_cost" type="number" step="0.01"></div><div><label>Asking price £</label><input id="s_ask" type="number" step="0.01"></div>
       <div><label>New or used</label><select id="s_cond"><option value="Used">Used</option><option value="New">New</option><option value="">Let the inspector choose</option></select></div>
@@ -70,9 +73,11 @@
     const err = (t) => { const e = $('s_err'); if (e) e.textContent = t || ''; };
     $('s_add').onclick = async () => {
       const reg = $('s_reg').value.trim().toUpperCase(); if (!reg) { err('Enter the registration or trailer ID.'); return; }
+      const grp = X.tax.parse($('s_grp').value), vt = grp.category_id ? X.tax.qset(grp.category_id) : '';
+      if (!grp.category_id) { err('Choose the group (and subgroup if you know it).'); return; } if (!vt) { err('That group has no inspection questions linked yet – tell Claude which questions it should use.'); return; }
       try {
         err('');
-        const [s] = await api('stock', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ reg, advert: { avail: $('s_av').value, cond: $('s_cond').value || null }, vehicle_type: $('s_type').value, stock_ref: $('s_ref').value.trim() || null, location: $('s_loc').value.trim() || null, cost: +$('s_cost').value || null, asking_price: +$('s_ask').value || null, notes: $('s_notes').value.trim() || null }) });
+        const [s] = await api('stock', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ reg, advert: { avail: $('s_av').value, cond: $('s_cond').value || null }, vehicle_type: vt, category_id: grp.category_id, subgroup_id: grp.subgroup_id, stock_ref: $('s_ref').value.trim() || null, location: $('s_loc').value.trim() || null, cost: +$('s_cost').value || null, asking_price: +$('s_ask').value || null, notes: $('s_notes').value.trim() || null }) });
         const j = await newJob(s, $('s_notes').value.trim());
         await load(); draw(el); showLink(s, j);
       } catch (e) { err('Could not save: ' + e.message); }
@@ -86,11 +91,14 @@
       try { await api('jobs?id=eq.' + j.id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); if (s.status === 'awaiting_inspection' && open) { } const v = $('s_view'); if (v) v.innerHTML = ''; await load(); draw(el); } catch (e) { alert('Could not remove: ' + e.message); } }));
     /* change the vehicle type (stock record and its inspection jobs); blank questions that no longer apply are dropped */
     el.querySelectorAll('[data-chtype]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const s = ST.find((x) => x.id == a.dataset.chtype); if (!s) return; const td = a.closest('td');
-      td.innerHTML = `<select id="ct_sel">${TYPES.map(([k, v]) => `<option value="${k}" ${k === s.vehicle_type ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select> <button class="mini pri2" id="ct_ok">Save</button> <button class="mini" id="ct_no">Cancel</button>`;
+      td.innerHTML = `${X.tax.pickHtml('ct_sel', s.category_id, s.subgroup_id)} <button class="mini pri2" id="ct_ok">Save</button> <button class="mini" id="ct_no">Cancel</button>`;
       td.querySelector('#ct_no').onclick = () => draw(el);
-      td.querySelector('#ct_ok').onclick = async () => { const nt = td.querySelector('#ct_sel').value; if (nt === s.vehicle_type) { draw(el); return; }
-        if (!confirm('Change ' + s.reg + ' from "' + TLAB[s.vehicle_type] + '" to "' + TLAB[nt] + '"?\n\nAnswers already given are kept. Blank questions that do not apply to the new type are removed, and the new type’s questions are added.')) return;
-        try { await api('stock?id=eq.' + s.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ vehicle_type: nt }) });
+      td.querySelector('#ct_ok').onclick = async () => { const g = X.tax.parse(td.querySelector('#ct_sel').value); if (!g.category_id) { draw(el); return; }
+        const nt = X.tax.qset(g.category_id); if (!nt) { alert('That group has no inspection questions linked yet.'); return; }
+        if (g.category_id === s.category_id && g.subgroup_id === s.subgroup_id && nt === s.vehicle_type) { draw(el); return; }
+        if (nt !== s.vehicle_type && !confirm('Move ' + s.reg + ' to "' + X.tax.label(g.category_id, g.subgroup_id) + '"?\n\nThis group uses the ' + X.tax.qsetName(g.category_id) + ' questions. Answers already given are kept. Blank questions that do not apply are removed, and the new questions are added.')) return;
+        try { await api('stock?id=eq.' + s.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ vehicle_type: nt, category_id: g.category_id, subgroup_id: g.subgroup_id }) });
+          if (nt === s.vehicle_type) { await load(); draw(el); return; }
           const jobs = await api('jobs?stock_id=eq.' + s.id + '&select=id,data');
           for (const jb of jobs || []) { const body = { vehicle_type: nt }; const d = jb.data || {}; if (Array.isArray(d.rows)) { const keep = d.rows.filter((r) => { const f = SD.find((x) => x[1].toLowerCase() === String(r[1]).toLowerCase()); return !f || applies(f, nt) || okVal(String(r[2] == null ? '' : r[2]).trim()); }); body.data = Object.assign({}, d, { rows: keep }); } await api('jobs?id=eq.' + jb.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) }); }
           await load(); draw(el); } catch (er) { alert('Could not change the type: ' + er.message); } }; }));
@@ -169,7 +177,7 @@
     const s = ST.find((x) => x.id == stockId), j = JOBS[stockId]; const box = $('s_view'); if (!j || !box) return;
     const d = j.data || {}; const rows = d.rows || [];
     let sec = '';
-    box.innerHTML = `<div class="card" id="s_card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><div><h3>Inspection – ${esc(s.reg)}</h3><div class="hint">${esc(TLAB[s.vehicle_type] || '')} · submitted ${j.submitted_at ? new Date(j.submitted_at).toLocaleString('en-GB') : ''}${j.inspector_id ? '' : ''}</div></div>
+    box.innerHTML = `<div class="card" id="s_card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><div><h3>Inspection – ${esc(s.reg)}</h3><div class="hint">${esc(grpLab(s))} · submitted ${j.submitted_at ? new Date(j.submitted_at).toLocaleString('en-GB') : ''}${j.inspector_id ? '' : ''}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${j.status !== 'reviewed' ? '<button class="mini pri2" id="s_ok">Approve – mark for sale</button>' : '<span class="pill g">Reviewed</span>'}<button class="mini" id="s_close">Close</button></div></div>
       <div class="row"><div><h3 style="font-size:17px">Details <span class="small muted" style="font-weight:400"><b style="color:#d11a1a">*</b> = appears in the asset pack</span></h3><div class="box2"><table>${augment(rows, s.vehicle_type).map(([g, l, v]) => { const h = g !== sec ? `<tr><th colspan="2">${esc(g)}</th></tr>` : ''; sec = g; return h + `<tr><td class="muted">${esc(l)}${PACKRE.test(l) ? ' ' + STAR : ''}</td><td>${v === '' || v == null ? '<span style="color:#b3261e">not recorded</span>' : esc(v)}</td></tr>`; }).join('') || '<tr><td>No details recorded.</td></tr>'}</table></div></div>
       <div><h3 style="font-size:17px">Photos</h3><div id="s_ph" class="phg"></div></div></div></div>`;
@@ -613,7 +621,7 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     /* advert text uses only real answers: no internal job details, blanks, "Not available", skipped readings or video notes */
     const HIDE = /^(registration \/ id|inspector|inspection date|location|walkaround video|inspector comments|reg match)$|tread/i;
     const rows = (d.rows || []).filter((r) => r[0] !== 'Job' && r[0] !== 'Walkaround video' && !HIDE.test(String(r[1])) && r[2] != null && okVal(String(r[2]).trim()) && !/^(available on request|not recorded)/i.test(String(r[2]).trim()));
-    const autoDesc = () => { let g = '', t = `${TLAB[s.vehicle_type] || 'Vehicle'} – ${s.reg}\n`; if (s.asking_price) t += `Asking price: £${Number(s.asking_price).toLocaleString('en-GB')} + VAT\n`; rows.forEach(([gr, l, v]) => { if (gr !== g) { t += `\n${gr}\n`; g = gr; } t += `${l}: ${v}\n`; }); if (d.office_notes) t += `\n${d.office_notes}\n`; t += '\nAvailable for inspection at our Leighton Buzzard yard. Part-exchange and finance enquiries welcome.'; return t.trim(); };
+    const autoDesc = () => { let g = '', t = `${grpLab(s) || 'Vehicle'} – ${s.reg}\n`; if (s.asking_price) t += `Asking price: £${Number(s.asking_price).toLocaleString('en-GB')} + VAT\n`; rows.forEach(([gr, l, v]) => { if (gr !== g) { t += `\n${gr}\n`; g = gr; } t += `${l}: ${v}\n`; }); if (d.office_notes) t += `\n${d.office_notes}\n`; t += '\nAvailable for inspection at our Leighton Buzzard yard. Part-exchange and finance enquiries welcome.'; return t.trim(); };
     if (!ad.desc) ad.desc = autoDesc();
     box.insertAdjacentHTML('beforeend', `<div class="card" id="s_adv"><h3 style="margin-top:0">Advert pack – ${esc(s.reg)}</h3>
       <div class="hint">Uses every picture in the report – enhanced ones first, then the rest (ADR certificate, plates, detail shots). Reorder with ◀ ▶ and exclude anything you do not want public. The first picture is the lead. Defect photos start excluded.</div>
