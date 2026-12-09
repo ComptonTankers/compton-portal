@@ -11,6 +11,16 @@
   const fileUrl = async (path) => { const ss = await X.session(); const r = await fetch(cfg().url + '/storage/v1/object/authenticated/inspections/' + path, { headers: { apikey: cfg().anonKey, Authorization: 'Bearer ' + ss.access_token } }); return r.ok ? URL.createObjectURL(await r.blob()) : ''; };
   const upload = async (file, folder) => { const ss = await X.session(); const path = 'specs/' + folder + '/' + Date.now() + '-' + String(file.name || 'file').replace(/[^\w.\-]+/g, '_').slice(-60);
     const r = await fetch(cfg().url + '/storage/v1/object/inspections/' + path, { method: 'POST', headers: { apikey: cfg().anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': file.type || 'application/octet-stream' }, body: file }); if (!r.ok) throw new Error('upload failed (' + r.status + ')'); return path; };
+  // house style: the photo tool gives a new yard background; the white Compton logo goes bottom-left, exactly as on inspection photos
+  const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  const isHouse = (x) => !!(x && (x.house || /^enhanced\//.test(x.path || '')));
+  async function houseStyle(libId, x) {
+    const ss = await X.session(); const r = await fetch(cfg().url + '/functions/v1/photo-edit', { method: 'POST', headers: { apikey: cfg().anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ library_id: libId, path: x.orig || x.path }) });
+    const o = await r.json().catch(() => ({})); if (!o.image) throw new Error(o.message || 'not converted');
+    const im = await loadImg('data:image/png;base64,' + o.image), sc = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height);
+    try { const lg = await loadImg('assets/compton-logo-white.png'), lw = c.width * .2, lh = lw * lg.height / lg.width, m = c.width * .025; g.save(); g.globalAlpha = .9; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = c.width * .008; g.shadowOffsetY = c.width * .0015; g.drawImage(lg, m, c.height - lh - m, lw, lh); g.restore(); } catch (e) { /* no logo */ }
+    return await new Promise((res) => c.toBlob(res, 'image/jpeg', .92)); }
   const me = async () => { try { const ss = await X.session(); return (ss.user && ss.user.email || '').split('@')[0]; } catch (e) { return ''; } };
   const load = async () => { L = await api('spec_library?select=*&order=name.asc'); return L; };
   const filled = (s) => (s.spec || []).filter((r) => !NA.test(String(r[2] ?? '').trim())).length;
@@ -102,9 +112,10 @@
         <div><button class="mini" id="sl_draft" type="button">Draft from the specification</button> <span class="small muted">Leave it empty and quotes draft it for you.</span></div>
 
         <h4 style="margin:16px 0 6px">Photos <span class="small muted">– optional. Without photos the quote has no photo pages. The first is the cover photo.</span></h4>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">${(p.photos || []).map((x, i) => `<figure style="margin:0;width:170px"><img src="${urls[i]}" style="width:170px;aspect-ratio:4/3;object-fit:cover;border-radius:6px"><figcaption class="small"><input data-pl="${i}" value="${esc(x.label || '')}" placeholder="Label" style="width:100%"><a href="#" data-pu="${i}">◀</a> <a href="#" data-pd="${i}">▶</a> <a href="#" data-px="${i}" style="color:#b3261e">remove</a></figcaption></figure>`).join('') || '<span class="small muted">No photos.</span>'}</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">${(p.photos || []).map((x, i) => `<figure style="margin:0;width:170px"><img src="${urls[i]}" style="width:170px;aspect-ratio:4/3;object-fit:cover;border-radius:6px"><figcaption class="small">${isHouse(x) ? '<span style="color:#15803D;font-weight:600">✓ house style</span>' : `<label style="font-weight:600;color:#C2410C"><input type="checkbox" data-hs="${i}" style="width:auto"> make house style</label>`}<input data-pl="${i}" value="${esc(x.label || '')}" placeholder="Label" style="width:100%"><a href="#" data-pu="${i}">◀</a> <a href="#" data-pd="${i}">▶</a> <a href="#" data-px="${i}" style="color:#b3261e">remove</a></figcaption></figure>`).join('') || '<span class="small muted">No photos.</span>'}</div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><label class="mini" style="cursor:pointer;display:inline-block;padding:6px 10px;border:1px solid #c9d2df;border-radius:8px">Upload photos<input id="sl_up" type="file" accept="image/*" multiple style="display:none"></label>
-          <span class="small">or copy from an inspected unit:</span><input id="sl_reg" placeholder="Registration or fleet no." style="width:180px"><button class="mini" id="sl_get">Find it</button></div><div id="sl_pick"></div>
+          ${(p.photos || []).some((x) => !isHouse(x)) ? `<button class="mini pri2" id="sl_hs" title="New yard background and the Compton logo – the same look as the inspection photos">Make ticked photos house style</button>` : ''}
+          <span class="small">or copy from an inspected unit:</span><input id="sl_reg" placeholder="Registration or fleet no." style="width:180px"><button class="mini" id="sl_get">Find it</button></div><div id="sl_pick"></div><div id="sl_hsr"></div>
 
         <label style="margin-top:12px;display:block">Notes <span class="small muted">(office only – not on quotes)</span><input id="sl_nt" value="${esc(p.notes || '')}" placeholder="e.g. supplier, lead time, price paid"></label>
         <div style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri2" id="sl_save">Save spec</button><button class="mini" id="sl_close">Close</button>${id ? '<button class="mini" id="sl_dup">Duplicate</button><button class="mini" id="sl_del" style="color:#b3261e">Delete</button>' : ''}<span id="sl_m" class="small"></span></div></div>`;
@@ -150,6 +161,21 @@
       box.querySelectorAll('[data-pu]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); mv(+a.dataset.pu, -1); }));
       box.querySelectorAll('[data-pd]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); mv(+a.dataset.pd, 1); }));
       box.querySelectorAll('[data-px]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); read(); p.photos.splice(+a.dataset.px, 1); render(); }));
+      if ($('sl_hs')) $('sl_hs').onclick = async () => { read(); const out = $('sl_hsr'), pick = [...box.querySelectorAll('[data-hs]:checked')].map((c) => +c.dataset.hs);
+        if (!pick.length) { out.innerHTML = '<div class="small" style="color:#b3261e;margin-top:6px">Tick “make house style” on the photos first.</div>'; return; }
+        if (!id) { out.innerHTML = '<div class="small" style="color:#b3261e;margin-top:6px">Save the spec first, then convert the photos.</div>'; return; }
+        // the saved entry must hold these photos before the photo tool will accept them
+        await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: p.photos || [] }) });
+        const res = []; for (let k = 0; k < pick.length; k++) { out.innerHTML = `<div class="small" style="margin-top:6px">Converting ${k + 1} of ${pick.length}… about 30–60 seconds each.</div>`;
+          const x = p.photos[pick[k]]; try { res.push({ i: pick[k], blob: await houseStyle(id, x) }); } catch (er) { res.push({ i: pick[k], err: er.message }); } }
+        const before = await Promise.all(res.map((r) => fileUrl(p.photos[r.i].orig || p.photos[r.i].path)));
+        out.innerHTML = `<div style="margin-top:10px;padding:10px;border:1px solid #F3C3A6;border-radius:8px;background:#FFF7F2"><b>Check each photo – original left, house style right</b>${res.map((r, k) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><img src="${before[k]}" style="width:100%;border-radius:6px">${r.blob ? `<div><img src="${URL.createObjectURL(r.blob)}" style="width:100%;border-radius:6px"><label class="small" style="font-weight:600"><input type="checkbox" data-hu="${k}" checked style="width:auto"> use this</label></div>` : `<div class="small" style="color:#b3261e">${esc(r.err || 'not converted')}</div>`}</div>`).join('')}
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="mini pri2" id="sl_hsok">Use the ticked photos</button><button class="mini" id="sl_hsno">Discard</button><span id="sl_hsm" class="small"></span></div></div>`;
+        $('sl_hsno').onclick = () => { out.innerHTML = ''; };
+        $('sl_hsok').onclick = async () => { const keep = [...out.querySelectorAll('[data-hu]:checked')].map((c) => res[+c.dataset.hu]); if (!keep.length) { out.innerHTML = ''; return; }
+          try { for (let k = 0; k < keep.length; k++) { $('sl_hsm').textContent = `Saving ${k + 1} of ${keep.length}…`; const x = p.photos[keep[k].i];
+              const np = await upload(new File([keep[k].blob], 'house.jpg', { type: 'image/jpeg' }), 'lib-' + id + '-photos'); x.orig = x.orig || x.path; x.path = np; x.house = true; }
+            await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: p.photos }) }); render(); } catch (er) { $('sl_hsm').innerHTML = '<span style="color:#b3261e">' + esc(er.message) + '</span>'; } }; };
       $('sl_up').onchange = async (e) => { read(); const fs = [...e.target.files]; for (let i = 0; i < fs.length; i++) { msg('Uploading ' + (i + 1) + ' of ' + fs.length + '…'); try { p.photos.push({ path: await upload(fs[i], 'lib-' + (id || 'new') + '-photos'), label: '' }); } catch (er) { msg('Could not upload: ' + er.message, true); return; } } render(); };
       $('sl_get').onclick = async () => { const reg = $('sl_reg').value.trim(), pk = $('sl_pick'); if (!reg) return; pk.innerHTML = '<div class="small">Looking…</div>';
         try { const [j] = await api('jobs?select=id,reg,vehicle_type,data&reg=ilike.' + encodeURIComponent('%' + reg + '%') + '&status=in.(submitted,reviewed)&order=created_at.desc&limit=1');

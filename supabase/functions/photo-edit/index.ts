@@ -30,19 +30,27 @@ Deno.serve(async (req) => {
     const url = Deno.env.get('SUPABASE_URL')!; const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
     const who = await fetch(url + '/auth/v1/user', { headers: { apikey: anon, Authorization: auth } });
     if (!who.ok) return json({ error: 'not_signed_in', message: 'Please sign in again.' }, 401);
-    const { job_id, path, check } = await req.json();
+    const { job_id, library_id, path, check } = await req.json();
     if (check) {   // free test: is the key valid, and which image model can this account use?
       let msg = '';
       for (const m of MODELS) { const r = await fetch('https://api.openai.com/v1/models/' + encodeURIComponent(m), { headers: { Authorization: 'Bearer ' + key } }); if (r.ok) return json({ ok: true, model: m }); const o = await r.json().catch(() => ({})); msg = o?.error?.message || ('error ' + r.status); if (r.status === 401) break; }
       return json({ error: 'key_problem', message: msg });
     }
-    if (!job_id || !path) return json({ error: 'bad_request', message: 'Missing job or picture.' }, 400);
-    // the picture must belong to this inspection
-    const jr = await fetch(url + '/rest/v1/jobs?id=eq.' + encodeURIComponent(job_id) + '&select=id,data', { headers: { apikey: anon, Authorization: auth } });
-    const job = jr.ok ? (await jr.json())[0] : null;
-    if (!job) return json({ error: 'no_job', message: 'Could not open that inspection.' }, 403);
-    const known = new Set([...(job.data?.photos || []), ...(job.data?.archive || [])].map((p: any) => p && p.path).filter(Boolean));
-    if (!known.has(path)) return json({ error: 'not_in_job', message: 'That picture is not part of this inspection.' }, 403);
+    if ((!job_id && !library_id) || !path) return json({ error: 'bad_request', message: 'Missing job or picture.' }, 400);
+    // the picture must belong to this inspection, or to this Spec library entry
+    if (job_id) {
+      const jr = await fetch(url + '/rest/v1/jobs?id=eq.' + encodeURIComponent(job_id) + '&select=id,data', { headers: { apikey: anon, Authorization: auth } });
+      const job = jr.ok ? (await jr.json())[0] : null;
+      if (!job) return json({ error: 'no_job', message: 'Could not open that inspection.' }, 403);
+      const known = new Set([...(job.data?.photos || []), ...(job.data?.archive || [])].map((p: any) => p && p.path).filter(Boolean));
+      if (!known.has(path)) return json({ error: 'not_in_job', message: 'That picture is not part of this inspection.' }, 403);
+    } else {
+      const lr = await fetch(url + '/rest/v1/spec_library?id=eq.' + encodeURIComponent(library_id) + '&select=id,photos', { headers: { apikey: anon, Authorization: auth } });
+      const lib = lr.ok ? (await lr.json())[0] : null;
+      if (!lib) return json({ error: 'no_entry', message: 'Could not open that Spec library entry – save it first.' }, 403);
+      const known = new Set((lib.photos || []).flatMap((p: any) => [p && p.path, p && p.orig]).filter(Boolean));
+      if (!known.has(path)) return json({ error: 'not_in_entry', message: 'That picture is not part of this Spec library entry – save the entry first.' }, 403);
+    }
     const ir = await fetch(url + '/storage/v1/object/authenticated/inspections/' + path.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: anon, Authorization: auth } });
     if (!ir.ok) return json({ error: 'no_picture', message: 'Could not read the picture.' }, 404);
     const ct = (ir.headers.get('content-type') || 'image/jpeg').split(';')[0];
