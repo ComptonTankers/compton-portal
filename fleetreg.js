@@ -163,6 +163,50 @@
     };
   }
 
+  // ---------------- hire record: who has it now, the paperwork, and everyone who had it before ----------------
+  const fdt = (d) => (d ? new Date(String(d).length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  const dur = (a, b) => { if (!a) return ''; const m = Math.round((new Date(b || today()) - new Date(a)) / (30.44 * 864e5)); return m < 1 ? 'under a month' : m < 24 ? m + ' month' + (m > 1 ? 's' : '') : (m / 12).toFixed(1).replace(/\.0$/, '') + ' years'; };
+  async function hireRecord(u) {
+    if (!u) return; document.querySelectorAll('.fr-hdw,.fr-hbg').forEach((x) => x.remove());
+    const bg = document.createElement('div'); bg.className = 'fr-hbg'; bg.style.cssText = 'position:fixed;inset:0;background:rgba(8,41,86,.25);z-index:89';
+    const dw = document.createElement('div'); dw.className = 'fr-hdw'; dw.style.cssText = 'position:fixed;top:0;right:0;bottom:0;width:min(760px,100vw);background:#fff;box-shadow:-8px 0 30px rgba(8,41,86,.2);z-index:90;overflow:auto;padding:18px 22px';
+    document.body.append(bg, dw); const close = () => { bg.remove(); dw.remove(); }; bg.onclick = close;
+    dw.innerHTML = '<div class="empty">Loading the hire record…</div>';
+    const key = norm(u.unit), mine = (x) => norm(x) === key;
+    const [CT, AG, BKa, MV] = await Promise.all([api('contracts?select=*&order=start_date.desc').catch(() => []), api('hire_agreements?select=id,ref,status,customer,contact_name,contact_phone,contact_email,start_date,initial_term_end,min_term_months,units,signed_at,started_at,ended_at,delivery_location,hire_type&order=created_at.desc').catch(() => []),
+      api('hire_bookings?select=*&order=start_date.desc').catch(() => []), api('asset_moves?asset_id=eq.' + u.id + '&select=*&order=created_at.desc').catch(() => [])]);
+    const cons = CT.filter((c) => mine(c.unit)), cur = cons.find((c) => c.active), past = cons.filter((c) => !c.active);
+    const ags = AG.filter((a) => (Array.isArray(a.units) ? a.units : []).some((x) => mine(typeof x === 'string' ? x : x.unit || x.reg || x.fleet || ''))), curAg = ags.find((a) => /signed|on hire|live|active/i.test(a.status || '') && !a.ended_at) || (cur ? ags.find((a) => a.ref === cur.external_ref) : null);
+    const bks = BKa.filter((b) => mine(b.unit)), next = bks.filter((b) => b.status === 'Booked' && (!b.end_date || b.end_date >= today())).sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
+    const wk = (c) => (c && c.monthly_rate != null ? gbp(c.monthly_rate * 12 / 52) + ' a week · ' + gbp(c.monthly_rate) + ' a month' : '');
+    const kv = (k, v) => (v ? `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #EEF2F6;font-size:13.5px"><span class="muted">${k}</span><b style="text-align:right">${v}</b></div>` : '');
+    const agLink = (a) => `<a href="#/p-agreements?a=${a.id}">${esc(a.ref || 'Agreement')}</a>`;
+    // one timeline, newest first: contracts, agreements, bookings, moves between yards
+    const T = [];
+    cons.forEach((c) => T.push({ d: c.start_date, end: c.end_date, t: 'hire', who: c.customer, what: (c.active ? 'On hire' : 'Hire') + (c.external_ref ? ' · contract ' + esc(c.external_ref) : '') + (c.source ? ' <span class="muted">(' + esc(String(c.source).toUpperCase()) + ')</span>' : ''), extra: wk(c), live: c.active }));
+    ags.filter((a) => !cons.some((c) => c.external_ref && c.external_ref === a.ref)).forEach((a) => T.push({ d: a.started_at || a.start_date || a.signed_at, end: a.ended_at, t: 'agreement', who: a.customer, what: 'Hire agreement ' + agLink(a) + ' · ' + esc(a.status || ''), live: !a.ended_at && /signed|on hire|live|active/i.test(a.status || '') }));
+    bks.forEach((b) => T.push({ d: b.start_date, end: b.end_date, t: 'booking', who: b.customer, what: 'Booking · ' + esc(b.status || ''), live: false }));
+    MV.forEach((m) => { const a = X.tax && X.tax.loc(m.from_location_id), b = X.tax && X.tax.loc(m.to_location_id); T.push({ d: m.moved_on || m.created_at, t: 'move', who: '', what: 'Moved ' + esc(a ? a.short || a.name : '?') + ' → ' + esc(b ? b.short || b.name : '?') + (m.note ? ' · ' + esc(m.note) : '') }); });
+    T.sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+    const hirers = [...new Set(cons.concat([]).map((c) => c.customer).filter(Boolean))];
+    const COL = { hire: '#164698', agreement: '#0F766E', booking: '#7C3AED', move: '#94A3B8' };
+    dw.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:start;gap:10px"><div><div class="small muted">Hire record</div><h2 style="margin:2px 0;color:#082956">${esc(u.unit)}${u.reg && u.reg !== u.unit ? ' <span class="small muted">' + esc(u.reg) + '</span>' : ''}</h2>
+        <div class="small">${esc([u.make, u.model].filter(Boolean).join(' '))}${cat(u.category_id).name ? ' · ' + esc(cat(u.category_id).name) : ''}${u.subgroup_id ? ' › ' + esc(sub(u.subgroup_id).name || '') : ''} · ${esc(locName(u) || 'location not set')}</div></div><button id="hr_x">Close</button></div>
+      <div style="margin-top:14px;border:2px solid ${cur ? '#164698' : '#16A34A'};border-radius:10px;padding:12px 14px"><div style="font-weight:700;color:${cur ? '#164698' : '#16A34A'};margin-bottom:6px">${cur ? 'On hire now' : status(u) === 'Booked' ? 'Booked' : 'Not on hire'}</div>
+        ${cur ? kv('Customer', esc(cur.customer)) + kv('On hire since', fdt(cur.start_date) + ' <span class="muted">(' + dur(cur.start_date) + ')</span>') + kv('End date', cur.end_date ? fdt(cur.end_date) + (cur.end_date < today() ? ' <span style="color:#B91C1C">– passed</span>' : ' <span class="muted">(' + dur(today(), cur.end_date) + ' to go)</span>') : cur.rolling ? 'Rolling' + (cur.notice_days ? ' · ' + cur.notice_days + ' days’ notice' : '') : 'Not set')
+          + kv('Rate', wk(cur)) + kv('Contract', esc(cur.external_ref || '') + (cur.source ? ' <span class="muted">from ' + esc(String(cur.source).toUpperCase()) + '</span>' : '')) + kv('Renewal', esc([cur.renewal_status, cur.renewal_notes].filter(Boolean).join(' – '))) + kv('Notes', esc(cur.notes || ''))
+          + (curAg ? kv('Hire agreement', agLink(curAg) + ' · ' + esc(curAg.status || '') + (curAg.signed_at ? ' · signed ' + fdt(curAg.signed_at) : '')) + kv('Contact', esc([curAg.contact_name, curAg.contact_phone, curAg.contact_email].filter(Boolean).join(' · '))) + kv('Site', esc(curAg.delivery_location || '')) : kv('Hire agreement', '<span class="muted">none issued from the portal – this hire came from ' + esc(String(cur.source || 'MCS').toUpperCase()) + '</span>'))
+          : `<div class="small muted">${status(u) === 'Removed' ? 'Removed from the fleet.' : 'Available' + (locName(u) ? ' at ' + esc(locName(u)) : '') + '.'}</div>`}
+        ${next.length ? `<div style="margin-top:8px"><b class="small">Next booking${next.length > 1 ? 's' : ''}</b>${next.map((b) => `<div class="small">${fdt(b.start_date)}${b.end_date ? ' – ' + fdt(b.end_date) : ''} · <b>${esc(b.customer || '')}</b>${b.agreement_id ? ' · <a href="#/p-agreements?a=' + b.agreement_id + '">agreement</a>' : ''}</div>`).join('')}</div>` : ''}</div>
+      <h3 style="margin:18px 0 6px">History</h3>
+      <div class="small muted" style="margin-bottom:8px">${hirers.length ? 'Hired by ' + hirers.length + ' customer' + (hirers.length > 1 ? 's' : '') + ': ' + hirers.map(esc).join(', ') + '.' : 'No hires recorded yet.'} ${past.length ? '' : 'Earlier hires from before the portal are only in MCS – they show here once brought across.'}</div>
+      ${T.length ? `<div style="border-left:3px solid #E3E7EE;margin-left:6px;padding-left:14px">${T.map((e) => `<div style="position:relative;margin-bottom:12px"><span style="position:absolute;left:-21px;top:4px;width:11px;height:11px;border-radius:50%;background:${e.live ? COL[e.t] : '#fff'};border:2px solid ${COL[e.t]}"></span>
+        <div style="font-size:12.5px;color:#64748B">${fdt(e.d) || 'date not recorded'}${e.end || e.t === 'hire' || e.t === 'agreement' ? ' – ' + (e.end ? fdt(e.end) : e.live ? 'now' : '?') : ''}${e.t === 'hire' && e.d ? ' · ' + dur(e.d, e.end || (e.live ? null : e.end)) : ''}</div>
+        <div style="font-size:14px">${e.who ? '<b>' + esc(e.who) + '</b> · ' : ''}${e.what}</div>${e.extra ? `<div class="small muted">${e.extra}</div>` : ''}</div>`).join('')}</div>` : '<div class="small muted">Nothing recorded yet.</div>'}`;
+    $('hr_x').onclick = close;
+    dw.querySelectorAll('a[href^="#/"]').forEach((a) => a.addEventListener('click', close));
+  }
+
   // ---------------- units ----------------
   function units(box, el) {
     const q = F.q.toLowerCase();
@@ -186,9 +230,10 @@
         return `<tr><td><input type="checkbox" data-mv="${u.id}" ${SEL.has(u.id) ? 'checked' : ''}></td><td><b>${esc(u.unit)}</b>${u.reg && u.reg !== u.unit ? `<div class="small muted">${esc(u.reg)}</div>` : ''}${ij ? `<div class="small"><a href="#/p-stock" style="color:#15803D" title="Inspection on Stock & inspections">✓ Inspected ${new Date(ij.reviewed_at || ij.submitted_at).toLocaleDateString('en-GB')} · ${photoCount(ij)} photos</a></div>` : ''}${u.make || u.model ? `<div class="small muted">${esc([u.make, u.model, u.year].filter(Boolean).join(' '))}</div>` : ''}</td>
           <td>${locCell(u)}</td>
           <td><span class="small" style="color:${DCOL[division(u)]};font-weight:600">${esc(division(u))}</span><br>${esc(cat(u.category_id).name || '–')}${u.subgroup_id ? `<div class="small muted">› ${esc(sub(u.subgroup_id).name || '')}</div>` : (X.tax && X.tax.subsOf(u.category_id).length ? '<div class="small" style="color:#B45309">subgroup not set</div>' : '')}</td>
-          <td class="small">${serials(u).map(([k, x]) => `<div><span class="muted">${k}</span> ${esc(x)}</div>`).join('') || '<span class="muted">none recorded</span>'}</td><td><span style="color:${st === 'On hire' ? '#164698' : st === 'Available' ? '#16A34A' : st === 'Removed' ? '#94A3B8' : st === 'Booked' ? '#7C3AED' : '#B45309'};font-weight:600">${esc(st)}</span>${u.removed_reason ? `<div class="small muted">${esc(u.removed_reason)} ${u.removed_at ? new Date(u.removed_at).toLocaleDateString('en-GB') : ''}</div>` : ''}</td>
-          <td>${c ? esc(c.customer) : ''}</td><td class="n">${c ? gbp(c.monthly_rate * 12 / 52) : ''}</td><td class="n">${stdRate(u) != null ? gbp(stdRate(u)) : '<span class="muted">–</span>'}</td>
+          <td class="small">${serials(u).map(([k, x]) => `<div><span class="muted">${k}</span> ${esc(x)}</div>`).join('') || '<span class="muted">none recorded</span>'}</td><td><a href="#" data-hist="${u.id}" title="Hire record – who has it, dates, history" style="text-decoration:none;color:${st === 'On hire' ? '#164698' : st === 'Available' ? '#16A34A' : st === 'Removed' ? '#94A3B8' : st === 'Booked' ? '#7C3AED' : '#B45309'};font-weight:600;${st === 'On hire' || st === 'Booked' ? 'border-bottom:1px dashed currentColor' : ''}">${esc(st)}</a>${u.removed_reason ? `<div class="small muted">${esc(u.removed_reason)} ${u.removed_at ? new Date(u.removed_at).toLocaleDateString('en-GB') : ''}</div>` : ''}</td>
+          <td>${c ? `<a href="#" data-hist="${u.id}" style="color:inherit">${esc(c.customer)}</a>` : ''}</td><td class="n">${c ? gbp(c.monthly_rate * 12 / 52) : ''}</td><td class="n">${stdRate(u) != null ? gbp(stdRate(u)) : '<span class="muted">–</span>'}</td>
           <td><a href="#" data-ed="${u.id}">Edit</a></td></tr>`; }).join('') || '<tr><td colspan="10" class="muted">No units match.</td></tr>'}</tbody></table>`;
+    box.querySelectorAll('[data-hist]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); hireRecord(UNITS.find((x) => String(x.id) === a.dataset.hist)); }));
     $('fr_d').onchange = (e) => { F.div = e.target.value; if (F.cat && cat(+F.cat).division !== F.div && F.div) F.cat = ''; units(box, el); };
     $('fr_c').onchange = (e) => { F.cat = e.target.value; F.sub = ''; units(box, el); };
     if ($('fr_sg')) $('fr_sg').onchange = (e) => { F.sub = e.target.value; units(box, el); };
