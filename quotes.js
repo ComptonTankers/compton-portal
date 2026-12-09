@@ -403,8 +403,8 @@
   // ---- branded PDF (print window) ----
   // ---- the inspection behind a sale line (dealership stock), for the quote ----
   const BAD = /^(|not available|n\/a|na|-|–|unknown|tbc)$/i;
-  // Spec library photos: a cut-out (white background) is the cover picture; the rest are the photo pages
-  async function specPhotos(list) { const L = list || [], c = L.find((x) => x && x.cut), ph = (await Promise.all(L.filter((x) => x && !x.cut).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
+  // Spec library photos: the first cut-out (white background) is the cover picture; everything else (other cut-outs included) makes the photo pages
+  async function specPhotos(list) { const L = list || [], c = L.find((x) => x && x.cut), ph = (await Promise.all(L.filter((x) => x && x !== c).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
     return { ph, cut: c ? await photoData(c.path) : null }; }
   async function photoData(path) {
     try { const ss = await X.session(); const r = await fetch(window.SUPABASE_CONFIG.url + '/storage/v1/object/authenticated/inspections/' + path, { headers: { apikey: window.SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + ss.access_token } });
