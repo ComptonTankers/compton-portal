@@ -21,11 +21,13 @@
   const geoOf = () => (PLAN && PLAN.geo) || (TEST && LIVE && LIVE.plan && LIVE.plan.geo) || null;
   // where to put a site's top-left corner so that (lat, lng) sits at plan point (px, py) metres
   const geoFor = (lat, lng, px, py) => { const z = 20, m = gmpp(lat, z); return { lat: glat(gy(lat, z) - py / m, z), lng: glng(gx(lng, z) - px / m, z) }; };
-  const satTiles = (G, W, H) => { const mx = Math.max(80, W * 0.6), my = Math.max(80, H * 0.6); let out = '';
-    for (let z = 19; z >= 14; z--) { const m = gmpp(G.lat, z), ox = gx(G.lng, z), oy = gy(G.lat, z), t = TS * m;
-      const x0 = Math.floor((ox + -mx / m) / TS), x1 = Math.floor((ox + (W + mx) / m) / TS), y0 = Math.floor((oy + -my / m) / TS), y1 = Math.floor((oy + (H + my) / m) / TS);
-      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 320 && z > 14) continue;
-      for (let tx = x0; tx <= x1; tx++) for (let ty = y0; ty <= y1; ty++) out += `<image href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}" x="${(tx * TS - ox) * m}" y="${(ty * TS - oy) * m}" width="${t + 0.05}" height="${t + 0.05}" preserveAspectRatio="none"/>`;
+  // tiles for whatever is in view (plus a margin), at a zoom that suits how far in you are – so panning and zooming load more
+  const satTiles = (G, vb, pxw) => { const mx = vb.w * 0.3, my = vb.h * 0.3, want = vb.w / Math.max(300, pxw || 1000);
+    let z = 19; while (z > 3 && gmpp(G.lat, z) < want * 0.75) z--;
+    for (; z >= 3; z--) { const m = gmpp(G.lat, z), ox = gx(G.lng, z), oy = gy(G.lat, z), t = TS * m, n = 2 ** z;
+      const x0 = Math.floor((ox + (vb.x - mx) / m) / TS), x1 = Math.floor((ox + (vb.x + vb.w + mx) / m) / TS), y0 = Math.max(0, Math.floor((oy + (vb.y - my) / m) / TS)), y1 = Math.min(n - 1, Math.floor((oy + (vb.y + vb.h + my) / m) / TS));
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 220 && z > 3) continue;
+      let out = ''; for (let tx = x0; tx <= x1; tx++) for (let ty = y0; ty <= y1; ty++) out += `<image href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${((tx % n) + n) % n}" x="${(tx * TS - ox) * m}" y="${(ty * TS - oy) * m}" width="${t * 1.002}" height="${t * 1.002}" preserveAspectRatio="none"/>`;
       return `<g opacity="${G.opacity ?? 1}" pointer-events="none">${out}</g>`; } return ''; };
   // a Google Maps link, "lat, lng", or an address / postcode
   async function findPlace(q) {
@@ -448,7 +450,7 @@
       <pattern id="pmhatchR" width="1.5" height="1.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="1.5" stroke="#F87171" stroke-width="0.3"/></pattern>
       <pattern id="pmhatchW" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="1.2" stroke="#5B86D6" stroke-width="0.15"/></pattern></defs>
       <rect x="-500" y="-500" width="${W + 1000}" height="${H + 1000}" fill="${BG}" data-bg="1"/><rect x="-500" y="-500" width="${W + 1000}" height="${H + 1000}" fill="url(#pmgrid)" pointer-events="none"/><rect x="-500" y="-500" width="${W + 1000}" height="${H + 1000}" fill="url(#pmgrid2)" pointer-events="none"/>`;
-    if (SAT && geoOf()) s += satTiles(geoOf(), W, H);
+    if (SAT && geoOf()) s += satTiles(geoOf(), VB, svg.getBoundingClientRect().width);
     else if (SAT && PLAN.bg && PLAN.bg.url) s += `<image href="${esc(PLAN.bg.url)}" x="${PLAN.bg.x || 0}" y="${PLAN.bg.y || 0}" width="${PLAN.bg.w || W}" height="${PLAN.bg.h || H}" opacity="${PLAN.bg.opacity ?? 0.6}" preserveAspectRatio="none" pointer-events="none"/>`;
     s += `<rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="#1E4A9A" stroke-width="0.15" stroke-dasharray="1 1" pointer-events="none"/>`;
     if (PLAN.boundary.length > 2) s += `<polygon points="${PLAN.boundary.map((p) => p.join(',')).join(' ')}" fill="rgba(255,255,255,.035)" stroke="#E4611D" stroke-width="0.7" stroke-linejoin="round" pointer-events="none"/>`;
