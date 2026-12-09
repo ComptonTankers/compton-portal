@@ -34,7 +34,7 @@
   };
   SPEC.artic_bitumen = [   // bitumen: heat, insulation and discharge are what the customer asks about first
     ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Axle layout', 'Condition']],
-    ['TANK &amp; INSULATION', 'material', ['Total plated capacity=Capacity', 'Number of compartments=Compartments', 'Tank material', 'Tank insulation=Insulation', 'Insulation thickness', 'Cladding', 'Products carried']],
+    ['TANK &amp; INSULATION', 'material', ['Total plated capacity|Water capacity=Capacity', 'Number of compartments=Compartments', 'Tank material', 'Material grade / specification=Material grade', 'Tank insulation=Insulation', 'Insulation thickness', 'Tank test pressure']],
     ['HEATING &amp; DISCHARGE', 'heat', ['Heating system', 'Burner make and model=Burner', 'Maximum product temperature=Max product temperature', 'Temperature gauges / control=Temperature control', 'Discharge method', 'Pump make and model=Pump', 'Heated pipework and valves=Heated pipework']],
     ['RUNNING GEAR &amp; CERTIFICATES', 'certs', ['Suspension', 'Brake type', 'ADR class / tank code=ADR tank code', 'MOT expiry date|MOT / annual test expiry date=MOT', 'ADR expiry date=ADR', 'Tank test due date=Tank test', 'VTG plating expiry date=VTG plating']]];
   const degC = (v) => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(v).trim() + '°C' : String(v || '')), mmOf = (v) => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(v).trim() + ' mm' : String(v || ''));
@@ -69,12 +69,12 @@
     const what2 = combi ? [yr, mk, md, 'combination (jet/vac) tanker'].filter(Boolean).join(' ') : what;
     if (isBit('', [body, typeLabel].join(' ')) || pick(/^heating system/i)) {   // bitumen: the heat story first
       const heat = pick(/^heating system/i), burner = pick(/^burner make/i), maxT = degC(pick(/maximum product temperature/i)), th = mmOf(pick(/insulation thickness/i)), clad = pick(/^cladding/i), dis = pick(/^discharge method/i), pp = pick(/^pump make/i), hp = pick(/heated pipework/i);
-      const w = [yr, mk, md, 'bitumen tanker'].filter(Boolean).join(' ');
+      const w = [/^new$/i.test(cond) && !/^\d{4}$/.test(yr) ? 'new' : yr, mk, md, /bitumen/i.test(md) ? '' : 'bitumen tanker'].filter((x) => x && !/^new$/i.test(x) || x === 'new').join(' ').replace(/\s+/g, ' ');
       return [w.charAt(0).toUpperCase() + w.slice(1) + (tank ? ' with ' + tank : '') + '.', th || clad ? 'Insulated with ' + [th, clad ? clad.toLowerCase() + ' cladding' : ''].filter(Boolean).join(' under ') + '.' : '',
-        heat && !/^none$/i.test(heat) ? 'Heated by ' + heat.toLowerCase() + (burner ? ' (' + burner + ')' : '') + (maxT ? ', holding product at up to ' + maxT : '') + '.' : maxT ? 'Rated for product at up to ' + maxT + '.' : '',
-        dis || pp ? (dis || 'Pump') + ' discharge' + (pp ? ' – ' + pp : '') + (/^y/i.test(hp) ? ', with heated pipework and valves' : '') + '.' : '',
+        heat && !/^none$/i.test(heat) ? 'Heated by ' + heat.toLowerCase() + (burner && !/^(none|no)\b/i.test(burner) ? ' (' + burner + ')' : '') + (maxT ? ', holding product at up to ' + maxT : '') + '.' : maxT ? 'Rated for product at up to ' + maxT + '.' : '',
+        dis || pp ? (dis || 'Pump') + ' discharge' + (pp && !/^(none|no)\b/i.test(pp) ? ' – ' + pp : '') + (/^y/i.test(hp) ? ', with heated pipework and valves' : '') + '.' : '',
         axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
-        cond ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', /^new$/i.test(cond) || !cond && !date ? '' : 'Sold as seen.'].filter(Boolean).join(' ');
+        cond && !/^new$/i.test(cond) ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', /^new$/i.test(cond) || !cond && !date ? '' : 'Sold as seen.'].filter(Boolean).join(' ');
     }
     return [what2 ? what2.charAt(0).toUpperCase() + what2.slice(1) + (!combi && tank ? ' with ' + tank : '') + '.' : '', combi ? combiTxt : pump ? pump + ' vacuum pump.' : '', eng ? eng.charAt(0).toUpperCase() + eng.slice(1) + '.' : '', axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
       cond ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', /^new$/i.test(cond) ? '' : 'Sold as seen.'].filter(Boolean).join(' ');
@@ -100,7 +100,7 @@
     const short = (v) => String(v || '').split(/\s[-–]\s|,|\(/)[0].trim(), deg = (v) => String(v || '').replace(/\s*deg(rees?)?\b/i, '°');
     const BIT = isBit(U.vtype, [U.type, U.title].join(' ')) || !!pick(/^heating system/i);
     const HL = BIT ? [['capacity', capTxt, nComp && nComp !== '1' ? nComp + ' compartments' : 'Capacity'], ['heat', pick(/^heating system/i).split('(')[0].trim(), 'Heating'], ['adr', degC(pick(/maximum product temperature/i)), 'Max product temp'],
-        ['material', mmOf(pick(/insulation thickness/i)) || pick(/^tank insulation/i), 'Insulation'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
+        ['material', (mmOf(pick(/insulation thickness/i)).match(/^[\d.]+\s*mm/) || [mmOf(pick(/insulation thickness/i))])[0] || pick(/^tank insulation/i), 'Insulation'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
       : U.vtype === 'rigid_combi' || (waterC && pick(/jetting pump/i)) ? [['capacity', [wasteC ? wasteC.trim() + (waterC ? ' waste' : '') : '', waterC ? waterC.trim() + (wasteC ? ' water' : '') : ''].filter(Boolean).join(' + '), 'Tank capacity'],
         ['pump', pick(/vac pump make$|vac pump make \(?make/i) || short(pick(/vac pump make/i)).split(' ')[0], [pick(/vac pump type/i), pick(/vacuum pump airflow/i)].filter(Boolean).join(' · ') || 'Vacuum pump'],
         ['jetting', short(pick(/jetting pump make/i)), jetP || 'Jetting pump'],
@@ -119,7 +119,8 @@
     shown.forEach((r) => { if (whereG(r[0], r[1]) < 0) groups[0].rows.push(r); });
     const TPL = SPEC[U.vtype];
     if (TPL) {   // the set template for this kind of unit replaces the inspection's own grouping
-      const find1 = (alts) => { for (const a of alts.split('|')) { const r = rowsOk.find(([, l]) => l.toLowerCase() === a.toLowerCase()); if (r) return r[2]; } return ''; };
+      const rowsT = ins ? ins.rows.filter(([g, l, v]) => !/^job$|walkaround/i.test(g) && String(v ?? '').trim() && !NA.test(String(v).trim()) && !/^not stated$/i.test(String(v).trim())).map(([g, l, v]) => [g, l, tidy(v)]) : [];   // the template may show spec-only details too
+      const find1 = (alts) => { for (const a of alts.split('|')) { const r = rowsOk.find(([, l]) => l.toLowerCase() === a.toLowerCase()) || rowsT.find(([, l]) => l.toLowerCase() === a.toLowerCase()); if (r) return r[2]; } return ''; };
       const find = (alts) => alts.split('+').map((a) => { const v = find1(a); return /rear steer|tag axle/i.test(a) ? (/^y/i.test(v) ? 'rear steer' : '') : /rotation/i.test(a) && v ? String(v).replace(/\s*deg(rees?)?\b/i, '°') + ' rotation' : v; }).filter(Boolean).join(' · ');
       groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.filter((x) => !(ins && ins.typical && /vin|chassis n|mileage|registration$/i.test(x.split('=')[0]) && !/year/i.test(x))).map((x) => { const [alts, shownAs] = x.split('='); let v = find(alts); if (v && /insulation thickness/i.test(alts)) v = mmOf(v); if (v && /product temperature/i.test(alts)) v = degC(v); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
     }

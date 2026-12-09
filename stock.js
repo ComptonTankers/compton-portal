@@ -514,12 +514,11 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     ['Dates & certificates', 'Design code / build standard', 'text', 0, TANKT], ['Dates & certificates', 'Certificates supplied (type)', 'text', 0, TANKT], ['Dates & certificates', 'Certificate / approval number', 'text', 0, TANKT],
     ['Dates & certificates', 'Tank test pressure', 'text', 0, TANKT], ['Dates & certificates', 'Last tank test date', 'date', 0, TANKT], ['Dates & certificates', 'Tank test due date', 'date', 0, TANKT], ['Dates & certificates', 'Warranty', 'text', 0, TANKT],
     // bitumen: heating, insulation and discharge – what a bitumen customer asks first
-    ['Heating & discharge', 'Heating system', ['Diesel burner (flue tubes)', 'Thermal oil', 'Burner and thermal oil', 'Electric', 'Gas burner', 'None'], 0, ['artic_bitumen']], ['Heating & discharge', 'Burner make and model', 'text', 0, ['artic_bitumen']],
+    ['Heating & discharge', 'Heating system', ['Steam coils', 'Diesel burner (flue tubes)', 'Thermal oil', 'Burner and thermal oil', 'Electric', 'Gas burner', 'None'], 0, ['artic_bitumen']], ['Heating & discharge', 'Burner make and model', 'text', 0, ['artic_bitumen']],
     ['Heating & discharge', 'Maximum product temperature', '°C', 0, ['artic_bitumen']], ['Heating & discharge', 'Temperature gauges / control', 'text', 0, ['artic_bitumen']],
     ['Heating & discharge', 'Discharge method', ['Heated pump', 'Pump', 'Air pressure', 'Gravity'], 0, ['artic_bitumen']], ['Heating & discharge', 'Discharge valve / outlet size', 'text', 0, ['artic_bitumen']],
     ['Heating & discharge', 'Heated pipework and valves', ['Yes', 'No'], 0, ['artic_bitumen']], ['Heating & discharge', 'Heat loss (°C per day)', 'text', 0, ['artic_bitumen']],
-    ['Tank & equipment', 'Insulation thickness', 'mm', 0, ['artic_bitumen']], ['Tank & equipment', 'Cladding', ['Aluminium', 'Stainless steel', 'Painted steel', 'Other'], 0, ['artic_bitumen']],
-    ['Tank & equipment', 'Products carried', 'text', 0, ['artic_bitumen']]];
+    ['Tank & equipment', 'Insulation thickness', 'mm', 0, ['artic_bitumen']]];
   const sdBase = (type) => (TPLS && TPLS[type] ? tplSD(TPLS[type].def) : SD.filter((f) => applies(f, type)));
   const sdFor = (type) => { const base = sdBase(type), have = new Set(base.map((f) => String(f[1]).toLowerCase()));
     // a question set that names "Rear door" without a "None" choice still needs one, or a spec saying "no rear door" can't be recorded
