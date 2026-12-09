@@ -304,6 +304,34 @@ Keep the same camera angle and framing. Photorealistic, professional dealer-qual
 ` + WMTXT;
   function dl(blob, name) { const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); l.remove(); }
   const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('not a readable picture')); i.src = src; });
+  /* every converted picture is saved at one size, 1448 × 1086 (4:3), so they can be copied straight out of the inspection file */
+  const FW = 1448, FH = 1086;
+  const PF = {
+    // yard photo: fill the frame (the AI centres the vehicle with yard round it, so only spare yard is trimmed)
+    yard(im) { const c = document.createElement('canvas'); c.width = FW; c.height = FH; const x = c.getContext('2d'), sc = Math.max(FW / im.width, FH / im.height), w = im.width * sc, h = im.height * sc;
+      x.fillStyle = '#fff'; x.fillRect(0, 0, FW, FH); x.imageSmoothingQuality = 'high'; x.drawImage(im, (FW - w) / 2, (FH - h) / 2, w, h); return c; },
+    // cut-out: the vehicle trimmed to its edges and centred on white (or kept transparent) with an even margin – nothing else
+    cut(im, clear) { const t = document.createElement('canvas'), k = Math.min(1, 600 / Math.max(im.width, im.height)); t.width = Math.round(im.width * k); t.height = Math.round(im.height * k); const tx = t.getContext('2d'); tx.drawImage(im, 0, 0, t.width, t.height);
+      const dd = tx.getImageData(0, 0, t.width, t.height).data; let x0 = t.width, y0 = t.height, x1 = -1, y1 = -1;
+      for (let y = 0; y < t.height; y++) for (let xx = 0; xx < t.width; xx++) { const i = (y * t.width + xx) * 4; if (dd[i + 3] > 24 && (dd[i] < 238 || dd[i + 1] < 238 || dd[i + 2] < 238)) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+      if (x1 < 0) { x0 = 0; y0 = 0; x1 = t.width - 1; y1 = t.height - 1; }
+      const sx = x0 / k, sy = y0 / k, sw = (x1 - x0 + 1) / k, sh = (y1 - y0 + 1) / k, sc = Math.min(FW * .88 / sw, FH * .84 / sh);
+      const c = document.createElement('canvas'); c.width = FW; c.height = FH; const x = c.getContext('2d'); if (!clear) { x.fillStyle = '#fff'; x.fillRect(0, 0, FW, FH); }
+      x.imageSmoothingQuality = 'high'; x.drawImage(im, sx, sy, sw, sh, (FW - sw * sc) / 2, (FH - sh * sc) / 2, sw * sc, sh * sc); return c; },
+    // the white Compton logo, bottom-left (house style)
+    async logo(c) { try { const lg = await loadImg('assets/compton-logo-white.png'), lw = c.width * .2, lh = lw * lg.height / lg.width, m = c.width * .025; const x = c.getContext('2d'); x.save(); x.globalAlpha = .9; x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = c.width * .008; x.shadowOffsetY = c.width * .0015; x.drawImage(lg, m, c.height - lh - m, lw, lh); x.restore(); } catch (e) { /* no logo */ } return c; },
+    // FOR SALE / FOR HIRE, top-left – from "Available for"
+    badge(c, av) { const L = AVL[av] || AVL.sale, x = c.getContext('2d'), fs = Math.round(c.width * .022), px = fs * .85, h = fs * 1.9, m = c.width * .018; let cx = m; x.font = '700 ' + fs + 'px Poppins, Arial, sans-serif'; x.textBaseline = 'middle';
+      L.forEach(([t, col]) => { const w = x.measureText(t).width + px * 2; x.fillStyle = col; x.fillRect(cx, m, w, h); x.fillStyle = '#fff'; x.fillText(t, cx + px, m + h / 2 + fs * .05); cx += w + fs * .3; }); return c; },
+    blob: (c, png) => new Promise((r) => c.toBlob(r, png ? 'image/png' : 'image/jpeg', .92)),
+    img: (b) => loadImg(URL.createObjectURL(b)),
+    async put(blob, folder, ext) { const path = folder + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '.' + (ext || 'jpg'), ss = await X.session();
+      const r = await fetch(window.SUPABASE_CONFIG.url + '/storage/v1/object/inspections/' + path, { method: 'POST', headers: { apikey: window.SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': ext === 'png' ? 'image/png' : 'image/jpeg' }, body: blob }); if (!r.ok) throw new Error('upload failed (' + r.status + ')'); return path; },
+  };
+  X.photoFit = PF;
+  // a converted yard photo for the inspection file: 1448×1086, logo, and the sale / hire label; the same picture without the label is kept so the label can change
+  async function saveYard(blob, jobId, av) { const c = await PF.logo(PF.yard(await PF.img(blob))); const base = await PF.put(await PF.blob(c), 'enhanced/' + jobId);
+    const path = await PF.put(await PF.blob(PF.badge(c, av)), 'enhanced/' + jobId); return { path, base }; }
   async function uploadPic(file, jobId, wm) {
     const im = await loadImg(URL.createObjectURL(file)); const sc = Math.min(1, 2000 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
     if (wm === 'house') { try { const lg = await loadImg('assets/compton-logo-white.png'); const lw = c.width * .2, lh = lw * lg.height / lg.width, m = c.width * .025;   // house style: white logo bottom-left over a soft shade
@@ -333,7 +361,14 @@ Keep the same camera angle and framing. Photorealistic, professional dealer-qual
   async function loadZip() { if (!window.JSZip) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('could not load the zip tool')); document.head.appendChild(sc); }); return window.JSZip; }
   const saveJob = async (j, d) => { d.edited_at = new Date().toISOString(); await api('jobs?id=eq.' + j.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: d }) }); j.data = d; };
   /* swap an enhanced picture into a report slot; the old picture goes to the archive */
-  function putEnhanced(d, idx, path) { const p = d.photos[idx]; d.archive = d.archive || []; d.archive.push({ key: p.key, label: p.label, path: p.path, enhanced: !!p.enhanced, at: new Date().toISOString() }); p.path = path; p.enhanced = true; p.status = 'ok'; }
+  function putEnhanced(d, idx, path, base, av) { const p = d.photos[idx]; d.archive = d.archive || []; d.archive.push({ key: p.key, label: p.label, path: p.path, enhanced: !!p.enhanced, at: new Date().toISOString() }); p.path = path; p.enhanced = true; p.status = 'ok';
+    if (base) { p.base = base; p.badge = av; } else { delete p.base; delete p.badge; } }
+  // "Available for" changed: redraw the FOR SALE / FOR HIRE label on every converted photo (from the copy without a label)
+  async function rebadge(j, d, av, ad) { const moved = {};
+    for (const p of (d.photos || []).filter((x) => x.base && x.badge !== av)) { const c = PF.badge(await (async () => { const u = await fileUrl(p.base); const im = await loadImg(u); const c0 = document.createElement('canvas'); c0.width = im.width; c0.height = im.height; c0.getContext('2d').drawImage(im, 0, 0); return c0; })(), av);
+      const np = await PF.put(await PF.blob(c), 'enhanced/' + j.id); moved[p.path] = np; p.path = np; p.badge = av; }
+    if (Object.keys(moved).length) { await saveJob(j, d); if (ad) { ad.order = ad.order.map((x) => moved[x] || x); ad.off = ad.off.map((x) => moved[x] || x); } }
+    return Object.keys(moved).length; }
 
 
 
@@ -406,8 +441,8 @@ Remove the entire background and ground. Place the vehicle on a PURE WHITE backg
 Keep the same camera angle. Leave a small even white margin around the whole vehicle.`;
   const CUT_SLOTS = [{ n: 1, use: 'Cover page', key: 'rear_pass', alt: 'rear_driver' }, { n: 2, use: 'Specification page', key: 'rear_driver', alt: 'front_driver' }, { n: 3, use: 'Last page', key: 'front_pass', alt: 'front_driver' }];
   async function uploadCut(file, jobId, n) {
-    let blob = file, ext = /png$/i.test(file.type) ? 'png' : 'jpg';
-    if (ext === 'jpg') { const im = await loadImg(URL.createObjectURL(file)); const sc = Math.min(1, 2400 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .93)); }
+    const ext = /png$/i.test(file.type) ? 'png' : 'jpg';   // a transparent PNG stays transparent; every cut-out is 1448×1086, centred, nothing added
+    const blob = await PF.blob(PF.cut(await loadImg(URL.createObjectURL(file)), ext === 'png'), ext === 'png');
     const path = 'enhanced/' + jobId + '/cut-' + n + '-' + Date.now() + '.' + ext; const sess = JSON.parse(localStorage.getItem('compton-dash-session') || 'null');
     const r = await fetch(window.SUPABASE_CONFIG.url + '/storage/v1/object/inspections/' + path, { method: 'POST', headers: { apikey: window.SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + sess.access_token, 'Content-Type': ext === 'png' ? 'image/png' : 'image/jpeg' }, body: blob });
     if (!r.ok) throw new Error('upload failed (' + r.status + ')'); return path;
@@ -514,7 +549,10 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
       <div class="hint">Enhanced pictures <b>replace</b> the originals in this report. The originals are moved to an archive (shown under the photos) and can be restored or downloaded any time.</div>
       <div style="margin:10px 0;padding:12px;border:2px solid #F15C16;border-radius:10px;background:#FFF7F2"><b>Convert pictures automatically</b> <span id="ss_ai" class="small muted">checking the connection…</span>
         <div class="hint" style="margin-top:4px">Tick the pictures you want for sales (walkaround shots are ticked to start with) and press <b>Convert pictures</b>. Walkaround shots get the approved yard background and the logo; any other ticked picture gets the logo only. You check each one before it is saved, and every original is kept in the archive. Each background change costs roughly 5–15p.</div>
-        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="ss_cv">Convert pictures</button><a href="#" id="ss_rules" class="small">photo rules</a><a href="#" id="ss_all" class="small">tick all</a> <a href="#" id="ss_none" class="small">untick all</a> <span id="ss_cvm" class="small"></span></div></div>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="ss_cv">Convert pictures</button><a href="#" id="ss_rules" class="small">photo rules (every unit)</a><a href="#" id="ss_all" class="small">tick all</a> <a href="#" id="ss_none" class="small">untick all</a> <span id="ss_cvm" class="small"></span></div>
+        <label class="small" style="display:block;margin-top:8px;font-weight:600">Extra rule for this unit only <span class="muted" style="font-weight:400">– e.g. “change the cab to white”. Saved with this unit, used on every conversion of it, never on other units.</span>
+          <input id="ss_note" value="${esc(d.photo_note || '')}" placeholder="Leave empty for none" style="width:100%;margin-top:3px"></label>
+        <div class="small muted" style="margin-top:6px">Every converted yard photo is saved at <b>1448 × 1086</b> with the logo and the <b>FOR SALE / FOR HIRE</b> label from the Advert pack’s “Available for” – change that and the labels are redrawn. Livery, company logos and number plates are always removed.</div></div>
       <div class="small muted" style="margin:10px 0 4px">Or do it by hand in ChatGPT:</div>
       <div style="margin:10px 0"><b>1.</b> <button class="mini" id="ss_dl">Download all ${slots.length} photos (zip)</button> <span class="small muted">(numbered 1–${slots.length} – keep the number in the name. The zip has two folders: <b>1-background-and-logo</b> (${nW}) and <b>2-logo-only</b> (${nL}).)</span></div>
       <div style="margin:10px 0"><b>2.</b> In ChatGPT attach a photo <b>and the logo</b> (<a href="assets/compton-logo-white.png" download="compton-logo.png">download logo</a>), then paste the prompt for its folder. <a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://chatgpt.com/">Open ChatGPT</a>
@@ -529,6 +567,7 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     const q = (i) => box.querySelector(i), msg = q('#ss_msg'); q('#s_sales').scrollIntoView({ behavior: 'smooth' }); cutoutPanel(q('#s_sales'), reg, j, d, refresh);
     const wm = () => q('#ss_wm').checked, fail = (er) => { msg.innerHTML = '<span style="color:#b3261e">' + esc((er && er.message) || 'failed') + '</span>'; };
     const doneRefresh = async () => { await saveJob(j, d); await refresh(); };
+    q('#ss_note').onchange = async () => { d.photo_note = q('#ss_note').value.trim() || null; try { await saveJob(j, d); q('#ss_cvm').textContent = 'Rule for this unit saved ✓'; } catch (er) { fail(er); } };
     q('#ss_cp').onclick = async () => { try { await navigator.clipboard.writeText(PROMPT(reg)); q('#ss_cp').textContent = 'Copied ✓'; } catch (e) { q('#ss_pr').select(); } };
     if (q('#ss_cp2')) q('#ss_cp2').onclick = async () => { try { await navigator.clipboard.writeText(PROMPT_LOGO()); q('#ss_cp2').textContent = 'Copied ✓'; } catch (e) { q('#ss_pr2').select(); } };
     q('#ss_dl').onclick = async () => { let Z = null; try { Z = new (await loadZip())(); } catch (e) { }
@@ -548,7 +587,7 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     const origOf = (o) => (o.p.enhanced ? ((d.archive || []).filter((a) => a.key === o.p.key && !a.enhanced).pop() || {}).path : o.p.path);
     const convertOne = async (o) => { const orig = origOf(o); if (!orig) throw new Error('original not found');
       if (!o.walk) { const u = await fileUrl(orig); if (!u) throw new Error('could not read the original'); return await (await fetch(u)).blob(); }
-      const r = await fnCall({ job_id: j.id, path: orig }); if (!r.image) throw new Error(r.message || 'not converted');
+      const r = await fnCall({ job_id: j.id, path: orig, note: (q('#ss_note') && q('#ss_note').value.trim()) || d.photo_note || '' }); if (!r.image) throw new Error(r.message || 'not converted');
       const bin = atob(r.image), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Blob([u8], { type: 'image/png' }); };
     let REV = [];
     const drawReview = async () => { let box2 = q('#ss_rev'); if (!box2) { q('#ss_cv').closest('div[style*="F15C16"]').insertAdjacentHTML('beforeend', '<div id="ss_rev" style="margin-top:12px"></div>'); box2 = q('#ss_rev'); }
@@ -556,14 +595,17 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
       const items = await Promise.all(REV.map(async (it) => ({ it, ou: await fileUrl(origOf(it.o)), nu: it.blob ? URL.createObjectURL(it.blob) : '' })));
       box2.innerHTML = `<div style="font-weight:700;margin-bottom:6px">Check each picture before it is used – original on the left, converted on the right</div>` + items.map(({ it, ou, nu }, k) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start;margin-bottom:10px;padding:8px;border:1px solid #e3e7ee;border-radius:8px;background:#fff">
           <figure style="margin:0">${ou ? `<img src="${ou}" style="width:100%;border-radius:6px">` : ''}<figcaption class="small muted">${esc(it.o.p.label || it.o.p.key)} – original</figcaption></figure>
-          <figure style="margin:0">${nu ? `<img src="${nu}" style="width:100%;border-radius:6px">` : `<div class="phs" style="color:#b3261e">${esc(it.err || 'not converted')}</div>`}<figcaption class="small">${it.o.walk ? 'new background (logo is added when saved)' : 'logo only – added when saved'}<br>
+          <figure style="margin:0">${nu ? `<img src="${nu}" style="width:100%;border-radius:6px">` : `<div class="phs" style="color:#b3261e">${esc(it.err || 'not converted')}</div>`}<figcaption class="small">${it.o.walk ? 'new background – saved at 1448 × 1086 with the logo and sale / hire label' : 'logo only – added when saved'}<br>
             ${nu ? `<label style="font-weight:600"><input type="checkbox" data-use="${k}" ${it.use !== false ? 'checked' : ''}> use this</label> · ` : ''}<a href="#" data-again="${k}">${nu ? 'try again' : 'retry'}</a></figcaption></figure></div>`).join('') +
         `<div style="display:flex;gap:8px;align-items:center"><button class="mini pri2" id="ss_keep">Save the ticked pictures</button><button class="mini" id="ss_drop">Discard all</button><span id="ss_km" class="small"></span></div>`;
       box2.querySelectorAll('[data-use]').forEach((c) => c.onchange = () => { REV[+c.dataset.use].use = c.checked; });
       box2.querySelectorAll('[data-again]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); const it = REV[+a.dataset.again]; a.textContent = 'converting…'; try { it.blob = await convertOne(it.o); it.err = ''; it.use = true; } catch (er) { it.err = (er && er.message) || 'failed'; } drawReview(); });
       q('#ss_drop').onclick = () => { if (confirm('Discard these converted pictures? Nothing on the unit changes.')) { REV = []; drawReview(); } };
       q('#ss_keep').onclick = async () => { const keep = REV.filter((it) => it.blob && it.use !== false), km = q('#ss_km'); if (!keep.length) { km.textContent = 'Nothing ticked.'; return; }
-        try { for (let k = 0; k < keep.length; k++) { km.textContent = `Saving ${k + 1} of ${keep.length}…`; const path = await uploadPic(new File([keep[k].blob], 'photo.png', { type: keep[k].blob.type }), j.id, 'house'); putEnhanced(d, keep[k].o.i, path); }
+        const av = avOf((ST.find((x) => x.id == j.stock_id) || {}).advert);
+        try { for (let k = 0; k < keep.length; k++) { km.textContent = `Saving ${k + 1} of ${keep.length}…`;
+            if (keep[k].o.walk) { const r = await saveYard(keep[k].blob, j.id, av); putEnhanced(d, keep[k].o.i, r.path, r.base, av); }   // 1448×1086, logo and sale / hire label
+            else { const path = await uploadPic(new File([keep[k].blob], 'photo.png', { type: keep[k].blob.type }), j.id, 'house'); putEnhanced(d, keep[k].o.i, path); } }
           await saveJob(j, d); REV = []; await refresh(); } catch (er) { km.innerHTML = '<span style="color:#b3261e">' + esc((er && er.message) || 'could not save') + '</span>'; } };
     };
     q('#ss_rules').onclick = async (e) => { e.preventDefault(); let bx = q('#ss_rbox'); if (bx) { bx.remove(); return; }
@@ -613,7 +655,7 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     const g = box.querySelector('#ar_g');
     for (let i = 0; i < A.length; i++) { const u = await fileUrl(A[i].path); g.insertAdjacentHTML('beforeend', `<figure>${u ? `<img src="${u}" alt="">` : '<div class="phs">n/a</div>'}<figcaption>${esc(A[i].label || A[i].key || '')}${A[i].enhanced ? ' (earlier enhanced)' : ' (original)'}<br>${u ? `<a href="${u}" download="${esc((j.reg || 'photo') + '-' + (A[i].key || i))}.jpg">Download</a> · ` : ''}<a href="#" data-rs="${i}">Restore</a></figcaption></figure>`); }
     g.querySelectorAll('[data-rs]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); const i = +a.dataset.rs, it = A[i]; const k = d.photos.findIndex((p) => p.key === it.key); if (k < 0 || !confirm('Put this picture back in the report? The current one goes to the archive.')) return;
-      const cur = d.photos[k]; A.splice(i, 1); A.push({ key: cur.key, label: cur.label, path: cur.path, enhanced: !!cur.enhanced, at: new Date().toISOString() }); cur.path = it.path; cur.enhanced = !!it.enhanced; d.archive = A; await saveJob(j, d); await refresh(); });
+      const cur = d.photos[k]; A.splice(i, 1); A.push({ key: cur.key, label: cur.label, path: cur.path, enhanced: !!cur.enhanced, at: new Date().toISOString() }); cur.path = it.path; cur.enhanced = !!it.enhanced; delete cur.base; delete cur.badge; d.archive = A; await saveJob(j, d); await refresh(); });
   }
 
   async function advertPack(box, s, j, d) {
@@ -638,15 +680,15 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
       <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini pri2" id="ad_dl">Download all photos (zip)</button><button class="mini pri2" id="ad_pub">Publish photos (public links)</button><button class="mini" id="ad_unp">Unpublish</button><button class="mini" id="ad_sv">Save</button><label class="small"><input type="checkbox" id="ad_web" ${ad.web ? 'checked' : ''}> Show on our website when it is connected</label><span id="ad_m" class="small muted"></span></div><div id="ad_pb" class="small" style="margin-top:8px"></div></div>`);
     const q = (i) => box.querySelector(i); q('#s_adv').scrollIntoView({ behavior: 'smooth' }); q('#ad_av').value = avOf(ad);
     /* the finished advert picture: as stored, with the sale/hire label on the lead */
-    const finish = async (path, lead) => { const u = await fileUrl(path); if (!u) throw new Error('a picture could not be read'); let b = await (await fetch(u)).blob(); if (lead) b = await badgePic(b, avOf(ad)); return b; };
+    const finish = async (path, lead) => { const u = await fileUrl(path); if (!u) throw new Error('a picture could not be read'); let b = await (await fetch(u)).blob(); if (lead && !(d.photos || []).some((p) => p.path === path && p.badge)) b = await badgePic(b, avOf(ad)); return b; };
     async function draw() { const g = q('#ad_ph'); g.innerHTML = ''; let n = 0;
       for (let i = 0; i < ad.order.length; i++) { const p = ad.order[i], on = !ad.off.includes(p), it = by(p); if (on) n++; const u = await fileUrl(p);
-        g.insertAdjacentHTML('beforeend', `<figure style="position:relative;${on ? '' : 'opacity:.4'}">${u ? `<img src="${u}" alt="">` : '<div class="phs">n/a</div>'}${on && n === 1 ? chips(avOf(ad)) : ''}<figcaption>${on ? '<b>#' + n + (n === 1 ? ' lead' : '') + '</b>' : 'excluded'} ${it.enh ? '✨' : ''} <a href="#" data-l="${i}">◀</a> <a href="#" data-r="${i}">▶</a> <a href="#" data-t="${i}">${on ? 'Exclude' : 'Include'}</a><br><span class="small muted">${esc(it.name || '')}</span></figcaption></figure>`); }
+        g.insertAdjacentHTML('beforeend', `<figure style="position:relative;${on ? '' : 'opacity:.4'}">${u ? `<img src="${u}" alt="">` : '<div class="phs">n/a</div>'}${on && n === 1 && !(d.photos || []).some((x) => x.path === p && x.badge) ? chips(avOf(ad)) : ''}<figcaption>${on ? '<b>#' + n + (n === 1 ? ' lead' : '') + '</b>' : 'excluded'} ${it.enh ? '✨' : ''} <a href="#" data-l="${i}">◀</a> <a href="#" data-r="${i}">▶</a> <a href="#" data-t="${i}">${on ? 'Exclude' : 'Include'}</a><br><span class="small muted">${esc(it.name || '')}</span></figcaption></figure>`); }
       g.querySelectorAll('[data-l]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const i = +a.dataset.l; if (i > 0) { [ad.order[i - 1], ad.order[i]] = [ad.order[i], ad.order[i - 1]]; draw(); } });
       g.querySelectorAll('[data-r]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const i = +a.dataset.r; if (i < ad.order.length - 1) { [ad.order[i + 1], ad.order[i]] = [ad.order[i], ad.order[i + 1]]; draw(); } });
       g.querySelectorAll('[data-t]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const p = ad.order[+a.dataset.t]; ad.off = ad.off.includes(p) ? ad.off.filter((x) => x !== p) : ad.off.concat(p); draw(); }); }
     const save = async () => { ad.desc = q('#ad_tx').value; ad.web = q('#ad_web').checked; await api('stock?id=eq.' + s.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ advert: ad }) }); s.advert = ad; };
-    q('#ad_av').onchange = async () => { ad.avail = q('#ad_av').value; draw(); try { await save(); q('#ad_m').textContent = 'Saved ✓'; } catch (e) { q('#ad_m').textContent = 'Could not save: ' + e.message; } };
+    q('#ad_av').onchange = async () => { ad.avail = q('#ad_av').value; q('#ad_m').textContent = 'Redrawing the sale / hire labels…'; try { await rebadge(j, d, avOf(ad), ad); } catch (e) { q('#ad_m').textContent = 'Could not redraw the labels: ' + e.message; } draw(); try { await save(); q('#ad_m').textContent = 'Saved ✓'; } catch (e) { q('#ad_m').textContent = 'Could not save: ' + e.message; } };
     q('#ad_sv').onclick = async () => { try { await save(); q('#ad_m').textContent = 'Saved ✓'; } catch (e) { q('#ad_m').textContent = 'Could not save: ' + e.message; } };
     q('#ad_re').onclick = () => { if (confirm('Replace the text with a fresh one built from the inspection?')) q('#ad_tx').value = autoDesc(); };
     q('#ad_cp').onclick = async () => { try { await navigator.clipboard.writeText(q('#ad_tx').value); q('#ad_cp').textContent = 'Copied ✓'; } catch (e) { q('#ad_tx').select(); } };

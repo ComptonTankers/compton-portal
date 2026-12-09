@@ -1,5 +1,5 @@
 // Converts one inspection photo for sales: keeps the vehicle exactly as it is and replaces only the background.
-// Needs the secret OPENAI_API_KEY. The app adds the Compton logo itself afterwards, so the AI never draws text or logos.
+// Needs the secret OPENAI_API_KEY. The app adds the Compton logo (and the FOR SALE / FOR HIRE label) itself afterwards and makes every picture 1448×1086, so the AI never draws text or logos.
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -10,9 +10,9 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 // the fixed script – every photo gets exactly the same instructions
 const PROMPT = `Edit this photo of a commercial tanker vehicle for a sales listing.
 STRICT RULES – follow every one:
-1. Keep the vehicle EXACTLY as it is. Do not change its shape, size, position, colour, livery, markings, signs, hazard plates, number plates, wheels, dents, wear or any other detail. Do not redraw, sharpen, clean or "improve" the vehicle.
-2. Do not crop, zoom, rotate or move the camera. Keep the same angle, framing and aspect ratio so every part of the vehicle that is in the photo stays in the photo.
-3. Replace ONLY the background and the ground with a clean, realistic UK commercial yard: a modern grey industrial building behind, clean concrete hardstanding, soft overcast daylight and a natural sky.
+1. Keep the vehicle as it is – its shape, colours, wheels, equipment, dents and wear – with TWO changes only: (a) remove every company name, logo and livery graphic from the cab, tank and body, filling those areas with the plain base paint colour around them; (b) blur every number plate so it cannot be read. Keep hazard (ADR) plates, capacity plates and compartment numbers exactly as they are. Do not otherwise redraw, sharpen, clean or "improve" the vehicle.
+2. Never cut off any part of the vehicle. Keep the same camera angle. Make the vehicle the clear focus: centred, filling about three quarters of the picture width, with the yard extended evenly on both sides and a little above and below, so no part of the vehicle touches the edges. Landscape picture.
+3. Replace the background and the ground with a clean, realistic UK commercial yard: a modern grey industrial building behind, clean concrete hardstanding, soft overcast daylight and a natural sky.
 4. Match the lighting on the vehicle and add a natural soft shadow under it so it sits realistically on the ground.
 5. Do not add any people, other vehicles, text, logos, labels or watermarks.
 6. Photorealistic, professional dealer-quality photograph.`;
@@ -21,9 +21,9 @@ const REF = `
 
 // cut-out: the vehicle alone on pure white – the cover picture on quotes and packs (used for new machines that only have a manufacturer's picture)
 const CUT = `Cut out this commercial tanker vehicle for use in a brochure.
-Keep the vehicle EXACTLY as it is: do not change its shape, colour, livery, markings, number plates, dents, wear or any detail, and do not crop any part of it.
+Keep the vehicle as it is – its shape, colours, wheels, equipment, dents and wear – with TWO changes only: remove every company name, logo and livery graphic (fill those areas with the plain base paint colour around them), and blur every number plate so it cannot be read. Keep hazard (ADR) plates, capacity plates and compartment numbers as they are. Do not crop any part of the vehicle.
 Remove the entire background and ground. Place the vehicle on a PURE WHITE background (#FFFFFF), with clean, precise edges and no halo, no shadow, no reflection, no floor and nothing else in the picture. No watermark or logo.
-Keep the same camera angle. Leave a small even white margin around the whole vehicle.`;
+Keep the same camera angle. The vehicle centred, with an even white margin around it. No box, frame, border, shadow, text, watermark or logo of any kind.`;
 
 const MODELS = (Deno.env.get('PHOTO_MODEL') || 'gpt-image-2.5-sunburst,gpt-image-2,gpt-image-1.5,gpt-image-1').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -36,7 +36,8 @@ Deno.serve(async (req) => {
     const url = Deno.env.get('SUPABASE_URL')!; const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
     const who = await fetch(url + '/auth/v1/user', { headers: { apikey: anon, Authorization: auth } });
     if (!who.ok) return json({ error: 'not_signed_in', message: 'Please sign in again.' }, 401);
-    const { job_id, library_id, path, check, mode } = await req.json(); const CUTOUT = mode === 'cut';
+    const { job_id, library_id, path, check, mode, note } = await req.json(); const CUTOUT = mode === 'cut';
+    const one = String(note || '').trim().slice(0, 600);   // a one-off instruction for this unit only
     if (check) {   // free test: is the key valid, and which image model can this account use?
       let msg = '';
       for (const m of MODELS) { const r = await fetch('https://api.openai.com/v1/models/' + encodeURIComponent(m), { headers: { Authorization: 'Bearer ' + key } }); if (r.ok) return json({ ok: true, model: m }); const o = await r.json().catch(() => ({})); msg = o?.error?.message || ('error ' + r.status); if (r.status === 401) break; }
@@ -67,7 +68,7 @@ Deno.serve(async (req) => {
       const st = sr.ok ? (await sr.json())[0] : null; extra = (st && st.rules) || '';
       if (st && st.reference_path) { const rr = await fetch(url + '/storage/v1/object/authenticated/inspections/' + st.reference_path.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: anon, Authorization: auth } });
         if (rr.ok) ref = new Blob([await rr.arrayBuffer()], { type: (rr.headers.get('content-type') || 'image/png').split(';')[0] }); } } catch (_e) { /* convert without the reference */ }
-    const prompt = CUTOUT ? CUT : PROMPT + (ref ? REF : '') + (extra ? '\nEXTRA RULES:\n' + extra : '');
+    const prompt = (CUTOUT ? CUT : PROMPT + (ref ? REF : '') + (extra ? '\nEXTRA RULES:\n' + extra : '')) + (one ? '\nFOR THIS VEHICLE ONLY:\n' + one : '');
 
     let last = '';
     for (const model of MODELS) {
@@ -75,7 +76,7 @@ Deno.serve(async (req) => {
         const fd = new FormData();
         fd.append('model', model); fd.append('prompt', prompt);
         if (ref) { fd.append('image[]', img, 'photo.' + (ct.includes('png') ? 'png' : 'jpg')); fd.append('image[]', ref, 'reference.png'); } else fd.append('image', img, 'photo.' + (ct.includes('png') ? 'png' : 'jpg'));
-        if (full) { fd.append('quality', 'high'); fd.append('size', 'auto'); }
+        if (full) { fd.append('quality', 'high'); fd.append('size', '1536x1024'); }   // landscape; the portal then makes every picture 1448×1086
         const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd });
         const out = await r.json().catch(() => ({}));
         if (r.ok && out?.data?.[0]?.b64_json) return json({ image: out.data[0].b64_json, model, reference: !!ref });
