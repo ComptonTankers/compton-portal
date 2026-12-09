@@ -403,6 +403,9 @@
   // ---- branded PDF (print window) ----
   // ---- the inspection behind a sale line (dealership stock), for the quote ----
   const BAD = /^(|not available|n\/a|na|-|–|unknown|tbc)$/i;
+  // Spec library photos: a cut-out (white background) is the cover picture; the rest are the photo pages
+  async function specPhotos(list) { const L = list || [], c = L.find((x) => x && x.cut), ph = (await Promise.all(L.filter((x) => x && !x.cut).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
+    return { ph, cut: c ? await photoData(c.path) : null }; }
   async function photoData(path) {
     try { const ss = await X.session(); const r = await fetch(window.SUPABASE_CONFIG.url + '/storage/v1/object/authenticated/inspections/' + path, { headers: { apikey: window.SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + ss.access_token } });
       if (!r.ok) return null; const b = await r.blob(); return await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); }); } catch (e) { return null; } }
@@ -445,8 +448,8 @@
       if (st && st.id) insp = await inspection(st.id, true);
       let sp = null;   // a unit from the Spec library: its saved photos, specification and description
       if (!insp && sl && sl.spec_id && X.specLib) { sp = await X.specLib.get(sl.spec_id);
-        if (sp) { const ph = (await Promise.all((sp.photos || []).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
-          insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim())), photos: ph, defects: [], cut: null, typical: !!sp.typical }; } }
+        if (sp) { const { ph, cut } = await specPhotos(sp.photos);
+          insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim())), photos: ph, defects: [], cut, typical: !!sp.typical }; } }
       const v = (re) => { const r = insp && insp.rows.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
       const comps = v(/number of compartments/i), sz = v(/compartment sizes/i), szT = sz ? sz.split('=')[0].split('/').reduce((t, x) => t + (+String(x).replace(/[^\d.]/g, '') || 0), 0) : 0, cap = v(/total plated capacity|^capacity/i) || (szT ? szT.toLocaleString('en-GB') + ' L' : ''), cn = parseInt(comps, 10);
       unit = { title: sl ? String(sl.desc || '').split(' – ')[0] : '', year: v(/^year/i), type: st ? (X.tax && st.category_id ? (X.tax.group(st.category_id) || {}).name : '') || String(st.vehicle_type || '').replace(/_/g, ' ') : '',
@@ -462,15 +465,15 @@
     }
     if (!SALE && !insp && X.specLib) {   // a specific Spec library entry on the hire quote
       const hl = lines.find((l) => l.type === 'hire' && l.spec_id), sp = hl ? await X.specLib.get(hl.spec_id) : null;
-      if (sp) { const ph = (await Promise.all((sp.photos || []).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
-        insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim()) && !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut: null, vtype: sp.vehicle_type || '', typical: !!sp.typical };
+      if (sp) { const { ph, cut } = await specPhotos(sp.photos);
+        insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim()) && !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut, vtype: sp.vehicle_type || '', typical: !!sp.typical };
         unit = { title: String(hl.desc || sp.name || ''), year: '', type: '', capacity: '', long: String(sp.description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: sp.vehicle_type || '', typical: !!sp.typical }; } }
     if (!SALE && !insp && X.hireProfile) {   // quote by category: the Hire range profile for the line's group / subgroup
       const hl = lines.find((l) => l.type === 'hire' && (l.cat_id || l.sub_id)) || null; let cid = hl && hl.cat_id, sid = hl && hl.sub_id;
       if (hl && !cid && sid && X.tax) { await X.tax.load(); const s = X.tax.sub(sid); cid = s && s.category_id; }
       const pf = cid ? await X.hireProfile(cid, sid) : null;
-      if (pf) { const ph = (await Promise.all((pf.photos || []).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
-        insp = { status: 'profile', date: '', rows: (pf.spec || []).filter((r) => !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut: null, vtype: pf.vehicle_type || '', typical: true };
+      if (pf) { const { ph, cut } = await specPhotos(pf.photos);
+        insp = { status: 'profile', date: '', rows: (pf.spec || []).filter((r) => !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut, vtype: pf.vehicle_type || '', typical: true };
         unit = { title: String(hl.desc || '').replace(/ › /, ' – '), year: '', type: '', capacity: '', long: String(pf.description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: pf.vehicle_type || '', typical: true }; }
     }
     if (!SALE && X.fleetReg) { const FR = X.fleetReg, l0 = lines[0] || {}, u = (l0.units || []).map((x) => FR.units().find((y) => FR.norm(y.unit) === FR.norm(x))).find(Boolean), c = l0.cat_id ? FR.cat(l0.cat_id) : u ? FR.cat(u.category_id) : null;

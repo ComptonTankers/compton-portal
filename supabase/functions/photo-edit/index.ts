@@ -19,6 +19,12 @@ STRICT RULES – follow every one:
 const REF = `
 7. The SECOND image is the approved reference. Use EXACTLY its background: the same building, doors, ground, sky, colours and lighting style, so every photo in the set matches. Do NOT copy anything else from the second image – the vehicle must come only from the FIRST image, unchanged.`;
 
+// cut-out: the vehicle alone on pure white – the cover picture on quotes and packs (used for new machines that only have a manufacturer's picture)
+const CUT = `Cut out this commercial tanker vehicle for use in a brochure.
+Keep the vehicle EXACTLY as it is: do not change its shape, colour, livery, markings, number plates, dents, wear or any detail, and do not crop any part of it.
+Remove the entire background and ground. Place the vehicle on a PURE WHITE background (#FFFFFF), with clean, precise edges and no halo, no shadow, no reflection, no floor and nothing else in the picture. No watermark or logo.
+Keep the same camera angle. Leave a small even white margin around the whole vehicle.`;
+
 const MODELS = (Deno.env.get('PHOTO_MODEL') || 'gpt-image-2.5-sunburst,gpt-image-2,gpt-image-1.5,gpt-image-1').split(',').map((s) => s.trim()).filter(Boolean);
 
 Deno.serve(async (req) => {
@@ -30,7 +36,7 @@ Deno.serve(async (req) => {
     const url = Deno.env.get('SUPABASE_URL')!; const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
     const who = await fetch(url + '/auth/v1/user', { headers: { apikey: anon, Authorization: auth } });
     if (!who.ok) return json({ error: 'not_signed_in', message: 'Please sign in again.' }, 401);
-    const { job_id, library_id, path, check } = await req.json();
+    const { job_id, library_id, path, check, mode } = await req.json(); const CUTOUT = mode === 'cut';
     if (check) {   // free test: is the key valid, and which image model can this account use?
       let msg = '';
       for (const m of MODELS) { const r = await fetch('https://api.openai.com/v1/models/' + encodeURIComponent(m), { headers: { Authorization: 'Bearer ' + key } }); if (r.ok) return json({ ok: true, model: m }); const o = await r.json().catch(() => ({})); msg = o?.error?.message || ('error ' + r.status); if (r.status === 401) break; }
@@ -57,11 +63,11 @@ Deno.serve(async (req) => {
     const img = new Blob([await ir.arrayBuffer()], { type: ct });
     // the approved reference background (and any extra rules) from Admin
     let ref: Blob | null = null, extra = '';
-    try { const sr = await fetch(url + '/rest/v1/photo_settings?id=eq.1&select=reference_path,rules', { headers: { apikey: anon, Authorization: auth } });
+    if (!CUTOUT) try { const sr = await fetch(url + '/rest/v1/photo_settings?id=eq.1&select=reference_path,rules', { headers: { apikey: anon, Authorization: auth } });
       const st = sr.ok ? (await sr.json())[0] : null; extra = (st && st.rules) || '';
       if (st && st.reference_path) { const rr = await fetch(url + '/storage/v1/object/authenticated/inspections/' + st.reference_path.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: anon, Authorization: auth } });
         if (rr.ok) ref = new Blob([await rr.arrayBuffer()], { type: (rr.headers.get('content-type') || 'image/png').split(';')[0] }); } } catch (_e) { /* convert without the reference */ }
-    const prompt = PROMPT + (ref ? REF : '') + (extra ? '\nEXTRA RULES:\n' + extra : '');
+    const prompt = CUTOUT ? CUT : PROMPT + (ref ? REF : '') + (extra ? '\nEXTRA RULES:\n' + extra : '');
 
     let last = '';
     for (const model of MODELS) {
