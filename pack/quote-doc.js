@@ -25,7 +25,12 @@
       ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Body type', 'Condition', 'Mileage']],
       ['TANK &amp; EQUIPMENT', 'material', ['Vac pump make and model', 'Jetting pump make and model', 'Number of compartments', 'Compartment sizes (front to rear)', 'Tipping tank?|Tipping / discharge method', 'Rear door', 'Total plated capacity', 'Tank material']],   // worded exactly as the inspection asks
       ['RUNNING GEAR', 'running', ['Axle layout', 'Gearbox', 'Engine power', 'Emission class', 'Suspension', 'Tyre size', 'Tyre make(s)=Tyres']],
-      ['CERTIFICATES &amp; PAPERWORK', 'certs', ['MOT expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'DVS star rating', 'V5C (logbook) present?=V5C logbook', 'Number of keys=Keys', 'Service history']]]
+      ['CERTIFICATES &amp; PAPERWORK', 'certs', ['MOT expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'DVS star rating', 'V5C (logbook) present?=V5C logbook', 'Number of keys=Keys', 'Service history']]],
+    rigid_combi: [   // combination (jet/vac) tankers – truck and body each get their own card
+      ['VEHICLE', 'condition', ['Make', 'Model', 'Year of first registration|Year of registration|Year=Year', 'Chassis number (VIN)', 'Cab type', 'Axle layout+Rear steer / tag axle=Axle layout', 'Gearbox', 'Engine power+Emission class=Engine', 'Mileage', 'Condition']],
+      ['BODY &amp; TANK', 'material', ['Body manufacturer', 'Body model', 'Body build year', 'Tank material', 'Sludge / waste compartment capacity=Waste capacity', 'Clean water capacity', 'Tipping / discharge method', 'Rear door', 'Loading boom (make)+Boom rotation and reach=Loading boom', 'Remote control']],
+      ['VACUUM &amp; JETTING', 'jetting', ['Vac pump make and model=Vacuum pump', 'Vac pump type', 'Vacuum pump airflow=Vacuum airflow', 'Jetting pump make and model=Jetting pump', 'Jetting pressure+Jetting flow=Jetting output', 'Main hose reel (length / bore)=Main hose reel', 'Secondary hose reel (length / bore)=Second hose reel']],
+      ['CERTIFICATES &amp; PAPERWORK', 'certs', ['MOT expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'DVS star rating', 'DVS permit (London)=DVS permit', 'V5C (logbook) present?=V5C logbook', 'Number of keys=Keys', 'Service history']]]
   };
   /* a plain-English description of a unit, drafted from its inspection answers (used on quotes and as the starting point on the stock record) */
   W.CT.draftUnitDesc = function (rows, date, typeLabel) {
@@ -42,8 +47,18 @@
     const gear = [axle ? axle.toLowerCase() : '', axm, 'running gear'].filter(Boolean).join(' ') + (susp ? ' on ' + susp.toLowerCase() + ' suspension' : '') + (pick(/brake type/i) ? ' with ' + pick(/brake type/i).toLowerCase() + ' brakes' : '');
     const pump = pick(/vac pump make/i).replace(/\.$/, ''), eng = [pick(/engine power/i), pick(/emission class/i), pick(/^gearbox$/i) ? pick(/^gearbox$/i).toLowerCase() + ' gearbox' : ''].filter(Boolean).join(', ');
     const cond = pick(/^condition$/i);
-    return [what ? what.charAt(0).toUpperCase() + what.slice(1) + (tank ? ' with ' + tank : '') + '.' : '', pump ? pump + ' vacuum pump.' : '', eng ? eng.charAt(0).toUpperCase() + eng.slice(1) + '.' : '', axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
-      cond ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', 'Sold as seen.'].filter(Boolean).join(' ');
+    const bodyMk = [pick(/body manufacturer/i), pick(/body model/i)].filter(Boolean).join(' '), bodyYr = pick(/body build year/i);
+    const waste = pick(/sludge|waste compartment capacity/i), water = pick(/clean water capacity/i);
+    const vac = [pump, pick(/vac pump type/i) ? pick(/vac pump type/i).toLowerCase() : ''].filter(Boolean).join(', '), cfm = pick(/vacuum pump airflow/i);
+    const jet = pick(/jetting pump make/i), jp = pick(/jetting pressure/i), jf = pick(/jetting flow/i), r1 = pick(/main hose reel/i), r2 = pick(/secondary hose reel/i);
+    const boom = pick(/loading boom/i), brr = pick(/boom rotation/i), rc = pick(/remote control/i);
+    const combi = !!(water || jet);
+    const combiTxt = combi ? [bodyMk ? bodyMk + ' body' + (bodyYr ? ' (' + bodyYr + ')' : '') + (waste || water ? ' carrying ' + [waste ? waste + ' waste' : '', water ? water + ' clean water' : ''].filter(Boolean).join(' and ') : '') + '.' : '',
+      vac ? vac.charAt(0).toUpperCase() + vac.slice(1) + ' vacuum pump' + (cfm ? ' (' + cfm + ')' : '') + '.' : '',
+      jet ? jet + ' jetting pump' + (jp || jf ? ' at ' + [jp, jf].filter(Boolean).join(' / ') : '') + (r1 || r2 ? ', with ' + [r1 ? r1 + ' main' : '', r2 ? r2 + ' secondary' : ''].filter(Boolean).join(' and ') + ' hose reels' : '') + '.' : '',
+      boom ? boom + ' loading boom' + (brr ? ', ' + String(brr).replace(/\s*deg(rees?)?\b/i, '°') + ' rotation' : '') + (rc ? ', ' + rc.toLowerCase() + ' remote control' : '') + '.' : ''].filter(Boolean).join(' ') : '';
+    return [what ? what.charAt(0).toUpperCase() + what.slice(1) + (!combi && tank ? ' with ' + tank : '') + '.' : '', combi ? combiTxt : pump ? pump + ' vacuum pump.' : '', eng ? eng.charAt(0).toUpperCase() + eng.slice(1) + '.' : '', axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
+      cond ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', /^new$/i.test(cond) ? '' : 'Sold as seen.'].filter(Boolean).join(' ');
   };
   /* everything the quote's "About this unit" page shows, worked out once – also saved with the quote for the online quote page */
   W.CT.unitSpec = function (U, ins) {
@@ -60,7 +75,13 @@
     const compTotal = comps.reduce((t, x) => t + x, 0), capTxt = pick(/total plated capacity|^capacity/i) || (compTotal ? compTotal.toLocaleString('en-GB') + CU : '');
     const nComp = pick(/number of compartments/i) || (comps.length ? String(comps.length) : '');
     const axle = [pick(/axle layout/i), pick(/axle manufacturer/i)].filter(Boolean).join(' · '), susp = pick(/^suspension/i), HLPUMP = pick(/vac pump make/i).split(/\s[-–]\s|,/)[0].replace(/\.$/, '');
-    const HL = [['capacity', capTxt, 'Capacity'], ['compartments', nComp && nComp !== '1' ? nComp : '', 'Compartments'], ['material', pick(/tank material/i), 'Tank'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['pump', HLPUMP, 'Vac pump'], ['year', pick(/^year/i), 'Year'], ['condition', pick(/^condition$/i).replace(/^used\s*[–-]\s*/i, ''), 'Condition']].filter((h) => h[1]).slice(0, 5);
+    const wasteC = pick(/sludge|waste compartment capacity/i), waterC = pick(/clean water capacity/i), jetP = [pick(/jetting pressure/i), pick(/jetting flow/i)].filter(Boolean).join(' · ');
+    const short = (v) => String(v || '').split(/\s[-–]\s|,|\(/)[0].trim(), deg = (v) => String(v || '').replace(/\s*deg(rees?)?\b/i, '°');
+    const HL = U.vtype === 'rigid_combi' || (waterC && pick(/jetting pump/i)) ? [['capacity', [wasteC ? wasteC.trim() + (waterC ? ' waste' : '') : '', waterC ? waterC.trim() + (wasteC ? ' water' : '') : ''].filter(Boolean).join(' + '), 'Tank capacity'],
+        ['pump', pick(/vac pump make$|vac pump make \(?make/i) || short(pick(/vac pump make/i)).split(' ')[0], [pick(/vac pump type/i), pick(/vacuum pump airflow/i)].filter(Boolean).join(' · ') || 'Vacuum pump'],
+        ['jetting', short(pick(/jetting pump make/i)), jetP || 'Jetting pump'],
+        ['boom', short(pick(/loading boom/i)), pick(/boom rotation/i) ? deg(pick(/boom rotation/i)) + ' rotation' : 'Loading boom'],
+        ['running', [pick(/axle layout/i), pick(/engine power/i)].filter(Boolean).join(' · '), 'Chassis']].filter((h) => h[1]).slice(0, 5): [['capacity', capTxt, 'Capacity'], ['compartments', nComp && nComp !== '1' ? nComp : '', 'Compartments'], ['material', pick(/tank material/i), 'Tank'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['pump', HLPUMP, 'Vac pump'], ['year', pick(/^year/i), 'Year'], ['condition', pick(/^condition$/i).replace(/^used\s*[–-]\s*/i, ''), 'Condition']].filter((h) => h[1]).slice(0, 5);
     // a written description: the one saved on the stock record, otherwise drafted from the inspection
     const autoLine = /inspected .* full report attached|sold as seen$/i.test(String(U.long || '').trim()) && String(U.long || '').length < 200;
     const draftDesc = () => W.CT.draftUnitDesc(ins ? ins.rows : [], ins ? ins.date : '', U.type);
@@ -74,10 +95,11 @@
     shown.forEach((r) => { if (whereG(r[0], r[1]) < 0) groups[0].rows.push(r); });
     const TPL = SPEC[U.vtype];
     if (TPL) {   // the set template for this kind of unit replaces the inspection's own grouping
-      const find = (alts) => { for (const a of alts.split('|')) { const r = rowsOk.find(([, l]) => l.toLowerCase() === a.toLowerCase()); if (r) return r[2]; } return ''; };
-      groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.map((x) => { const [alts, shownAs] = x.split('='); const v = find(alts); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
+      const find1 = (alts) => { for (const a of alts.split('|')) { const r = rowsOk.find(([, l]) => l.toLowerCase() === a.toLowerCase()); if (r) return r[2]; } return ''; };
+      const find = (alts) => alts.split('+').map((a) => { const v = find1(a); return /rear steer|tag axle/i.test(a) ? (/^y/i.test(v) ? 'rear steer' : '') : /rotation/i.test(a) && v ? String(v).replace(/\s*deg(rees?)?\b/i, '°') + ' rotation' : v; }).filter(Boolean).join(' · ');
+      groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.filter((x) => !(ins && ins.typical && /vin|chassis n|mileage|registration$/i.test(x.split('=')[0]) && !/year/i.test(x))).map((x) => { const [alts, shownAs] = x.split('='); const v = find(alts); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
     }
-    return { pick, desc, HL, comps, CU, compTotal, groups, has: !!(U.long || rowsOk.length), sub: ins ? 'Inspected ' + ins.date + (ins.status === 'reviewed' ? ' · checked by Compton Tankers' : '') : '' };
+    return { pick, desc, HL, comps, CU, compTotal, groups, has: !!(U.long || rowsOk.length), sub: ins && ins.typical ? 'Typical unit – the one supplied may differ in detail' : ins ? 'Inspected ' + ins.date + (ins.status === 'reviewed' ? ' · checked by Compton Tankers' : '') : '' };
   };
   const SW = 794, SH = 1123;   // A4 at 96 dpi
   const CSS = `@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}html,body{background:#fff}
