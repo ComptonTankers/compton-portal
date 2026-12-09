@@ -67,7 +67,9 @@
     U = U || {};
     const NA = /^(skipped|skip|n\/a|not available|none|-|available on request|on request)$/i;
     const tidy = (v) => { v = String(v ?? '').trim().replace(/\s+/g, ' '); return /^[A-Z][A-Z\s-]{3,}$/.test(v) ? v.charAt(0) + v.slice(1).toLowerCase() : v; };
-    const rowsAll = ins ? ins.rows.filter(([g, l]) => !/video|inspector|reg match|inspection date|registration \/ id|vehicle type|location/i.test(l) && !/^job$|walkaround/i.test(g)) : [];
+    // details only read from a manufacturer's spec (and the "From the spec" list) stay off quotes, so the documents keep their layout
+    const SPECONLY = /^(material grade|shell thickness|end \/ dished end thickness|tank diameter|manways|baffles|valves and pipework|hose tubes|walkway|lighting and beacons|paint \/ finish|design code|certificates supplied|certificate \/ approval number|last tank test date|warranty)/i;
+    const rowsAll = ins ? ins.rows.filter(([g, l]) => !/video|inspector|reg match|inspection date|registration \/ id|vehicle type|location/i.test(l) && !/^job$|walkaround|^from the spec$/i.test(g) && !SPECONLY.test(l)) : [];
     const rowsOk = rowsAll.filter(([, , v]) => String(v ?? '').trim() && !NA.test(String(v).trim())).map(([g, l, v]) => [g, l, /^\d{4,}$/.test(String(v).trim()) && /mileage|km|hours/i.test(l) ? (+v).toLocaleString('en-GB') : tidy(v)]);
     const pick = (re) => { const r = rowsOk.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
     const onReq = rowsAll.filter(([g, , v]) => /certificat|date/i.test(g) && /on request/i.test(String(v))).map(([, l]) => l.replace(/ (expiry|due) date$/i, '').replace(/ date$/i, ''));

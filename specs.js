@@ -127,15 +127,21 @@
         rev.innerHTML = '<div class="small muted" style="margin:8px 0">Reading the spec… this takes up to a minute.</div>';
         try { const ss = await X.session(); const r = await fetch(cfg().url + '/functions/v1/spec-fill', { method: 'POST', headers: { apikey: cfg().anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ files: p.files, vehicle_type: p.vehicle_type, fields: flds }) });
           const o = await r.json().catch(() => ({}));
-          if (o.error === 'not_configured') { rev.innerHTML = '<div class="hint" style="background:#fff3cd;padding:8px">The spec reader needs its Anthropic API key adding in Supabase (Edge Functions → Secrets → ANTHROPIC_API_KEY).</div>'; return; }
+          if (o.error === 'not_configured') { rev.innerHTML = '<div class="hint" style="background:#fff3cd;padding:8px">The spec reader needs the OpenAI API key adding in Supabase (Edge Functions → Secrets → OPENAI_API_KEY – the same key the photo tool uses).</div>'; return; }
           if (!r.ok || o.error) { rev.innerHTML = '<div style="color:#b3261e;font-size:13px;margin:8px 0">' + esc(o.message || 'Could not read the spec (' + r.status + ').') + '</div>'; return; }
           const vals = (o.values || []).map((v) => { const f = flds.find((x) => x.label.toLowerCase() === String(v.label).toLowerCase()); return f ? { label: f.label, value: String(v.value).trim(), note: v.note || '', cur: f.current } : null; }).filter((v) => v && v.value.toLowerCase() !== String(v.cur).toLowerCase());
-          if (!vals.length) { rev.innerHTML = '<div class="small" style="margin:8px 0">' + esc(o.summary || '') + ' Nothing new found for these questions.</div>'; return; }
+          const have = new Set((p.spec || []).map((x) => (String(x[1]) + '|' + String(x[2])).toLowerCase()));
+          const ext = (o.extras || []).filter((x) => !have.has((x.item + '|' + x.value).toLowerCase()));
+          if (!vals.length && !ext.length) { rev.innerHTML = '<div class="small" style="margin:8px 0">' + esc(o.summary || '') + ' Nothing new found for these questions.</div>'; return; }
           rev.innerHTML = `<div style="margin:8px 0;padding:10px;background:#F4F7FC;border-radius:8px"><b>Found in the spec</b> <span class="small muted">– tick what to use</span>${o.summary ? `<div class="small" style="margin:4px 0">${esc(o.summary)}</div>` : ''}
             <table style="width:100%;font-size:12.5px">${vals.map((v, i) => `<tr><td style="width:24px"><input type="checkbox" data-pv="${i}" ${v.cur ? '' : 'checked'}></td><td class="muted" style="width:32%">${esc(v.label)}</td><td><b>${esc(v.value)}</b>${v.cur ? `<div style="color:#b3261e">currently: ${esc(v.cur)}</div>` : ''}${v.note ? `<div class="muted">${esc(v.note)}</div>` : ''}</td></tr>`).join('')}</table>
+            ${ext.length ? `<div style="margin-top:10px"><b>Also in the spec</b> <span class="small muted">– details no question asks for. Ticked ones are kept under “From the spec”.</span>
+              <table style="width:100%;font-size:12.5px">${ext.map((v, i) => `<tr><td style="width:24px"><input type="checkbox" data-pxx="${i}" checked></td><td class="muted" style="width:32%">${esc(v.item)}${v.section && v.section !== 'Other' ? ' <span style="font-size:11px">(' + esc(v.section) + ')</span>' : ''}</td><td>${esc(v.value)}</td></tr>`).join('')}</table></div>` : ''}
             <button class="mini pri2" id="sl_use" style="margin-top:6px">Use the ticked answers</button></div>`;
-          $('sl_use').onclick = () => { read(); rev.querySelectorAll('[data-pv]:checked').forEach((c) => { const v = vals[+c.dataset.pv], q = qs.find((x) => x[1] === v.label); const ex = (p.spec || []).find((r) => String(r[1]).toLowerCase() === v.label.toLowerCase());
-            if (ex) ex[2] = v.value; else p.spec.push([q ? q[0] : '', v.label, v.value]); }); render(); };
+          $('sl_use').onclick = () => { read(); p.spec = p.spec || []; rev.querySelectorAll('[data-pv]:checked').forEach((c) => { const v = vals[+c.dataset.pv], q = qs.find((x) => x[1] === v.label); const ex = (p.spec || []).find((r) => String(r[1]).toLowerCase() === v.label.toLowerCase());
+            if (ex) ex[2] = v.value; else p.spec.push([q ? q[0] : '', v.label, v.value]); });
+            rev.querySelectorAll('[data-pxx]:checked').forEach((c) => { const v = ext[+c.dataset.pxx], ex = p.spec.find((r) => r[0] === 'From the spec' && String(r[1]).toLowerCase() === v.item.toLowerCase());
+            if (ex) ex[2] = v.value; else p.spec.push(['From the spec', v.item, v.value]); }); render(); };
         } catch (er) { rev.innerHTML = '<div style="color:#b3261e;font-size:13px">' + esc(er.message || 'Could not reach the spec reader.') + '</div>'; }
       };
       // photos
