@@ -71,15 +71,27 @@
     const tots=!L.some(priced)?'':SALE?`<div><span>Total ex VAT</span><b>${gbp0(totEx)}</b></div><div><span>VAT 20%</span><b>${gbp0(totEx*.2)}</b></div><div class="m"><span>Total to pay</span><b>${gbp0(totEx*1.2)}</b></div>`:`<div class="m"><span>Per month, ex VAT</span><b>${gbp0((hireWk+wkx)*52/12)}</b></div>`;
     const terms=String(q.terms||'').split('\n').map((x)=>x.trim()).filter(Boolean), G=q.gallery||[];
     const title=(main[0]||{}).desc||'Your quotation', headPrice=main.some(priced)?(SALE?`<div class="price">${gbp0(sale)} <small>+ VAT</small></div>`:`<div class="price">${gbp0(hireWk+wkx)} <small>per week + VAT</small></div>`):'';
+    // "Rather hire?" / "Rather buy?": the same unit offered the other way
+    const O=q.option, oSale=O&&O.division==='sales', oSHOW=O&&O.show_prices!==false, opr=(l)=>oSHOW&&l.rate!==''&&l.rate!=null&&!isNaN(+l.rate), oamt=(l)=>opr(l)?(+l.qty||0)*(+l.rate||0):0;
+    const oL=O?(O.lines||[]):[], oMain=oL.filter((l)=>l.type!=='charge'), oEx=oL.filter((l)=>l.type==='charge');
+    const oSale$=oMain.filter((l)=>l.type!=='hire').reduce((t,l)=>t+oamt(l),0), oHire=oMain.filter((l)=>l.type==='hire').reduce((t,l)=>t+oamt(l),0), oOnce=oEx.filter((l)=>l.per!=='week').reduce((t,l)=>t+oamt(l),0), oWkx=oEx.filter((l)=>l.per==='week').reduce((t,l)=>t+oamt(l),0), oTot=oSale$+oOnce+oWkx*52/12;
+    const orow=(l)=>{const p=opr(l),wk=l.type==='hire'||l.per==='week',d=String(l.notes||'').split('\n')[0];return `<tr><td><b>${esc(l.desc)}</b>${d?`<div class="d">${esc(d)}</div>`:''}${l.type==='hire'&&l.term?`<div class="d">Minimum term ${esc(l.term)} months</div>`:''}</td><td>${p||(+l.qty||1)>1||l.type!=='charge'?(+l.qty||1):''}</td><td>${p?gbp(l.rate)+(wk?' /wk':''):''}</td><td>${p?'<b>'+gbp(oamt(l))+(wk?' /wk':'')+'</b>':''}</td></tr>`;};
+    const otots=!oL.some(opr)?'':oSale?`<div><span>Total ex VAT</span><b>${gbp0(oTot)}</b></div><div><span>VAT 20%</span><b>${gbp0(oTot*.2)}</b></div><div class="m"><span>Total to pay</span><b>${gbp0(oTot*1.2)}</b></div>`:`<div class="m"><span>Per month, ex VAT</span><b>${gbp0((oHire+oWkx)*52/12)}</b></div>`;
+    const oTerms=O?String(O.terms||'').split('\n').map((x)=>x.trim()).filter(Boolean):[];
+    const optHtml=!O?'':`<div class="card" id="op"><span class="tag">${oSale?'Rather buy?':'Rather hire?'}</span><h2 style="margin-top:8px">${oSale?'What you could buy':'What you could hire'}</h2><p class="muted" style="margin-top:-4px">${oSale?'If you would rather own it, the same unit is available to buy outright.':'If you would rather not buy outright, the same unit is available on hire.'} ${esc(O.ref)}${O.version>1?' v'+O.version:''} · valid until ${fd(O.valid_until)}</p>
+        <div style="overflow-x:auto"><table><tr><th>Description</th><th>Qty</th><th>${oSale?'Price':'Rate'}</th><th>Total</th></tr>${oMain.map(orow).join('')}${oEx.length?`<tr class="sub"><td colspan="4">${oEx.some(opr)?'EXTRAS':'ALSO INCLUDED'}</td></tr>${oEx.map(orow).join('')}`:''}</table></div>${otots?`<div class="tots">${otots}</div>`:''}
+        ${oTerms.length?`<h2 style="margin-top:18px">${oSale?'Purchase terms':'Hire terms'}</h2><ul class="tm">${oTerms.map((t)=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</div>`;
+    const optTaken=O&&(O.status==='Accepted'||O.signed_at);
     const signed=q.signed_at||q.status==='Accepted';
     app.innerHTML=`<div class="card"><span class="tag">${SALE?'Sales quotation':'Hire quotation'}</span><h1>${esc(String(title).split(' – ')[0])}</h1>
         <div class="muted">${esc(q.ref)}${q.version>1?' v'+q.version:''} · prepared for <b>${esc(q.customer)}</b> · ${fd(q.quote_date)} · valid until ${fd(q.valid_until)}</div>${headPrice}
-        <div class="nav">${U?'<a href="#un">About this unit</a>':''}${G.length?'<a href="#ph">Photos ('+G.length+')</a>':''}<a href="#qt">The quotation</a><a href="#ac">${signed?'Accepted':'Accept &amp; sign'}</a></div></div>
+        <div class="nav">${U?'<a href="#un">About this unit</a>':''}${G.length?'<a href="#ph">Photos ('+G.length+')</a>':''}<a href="#qt">The quotation</a>${O?`<a href="#op">${oSale?'Rather buy?':'Rather hire?'}</a>`:''}<a href="#ac">${signed?'Accepted':'Accept &amp; sign'}</a></div></div>
       ${unitHtml}
       ${G.length?`<div class="card" id="ph"><h2>Photos</h2><div class="muted" style="margin:-6px 0 10px">Tap a photo to see it full size.</div><div class="gal">${G.map((g,i)=>`<a href="${esc(g.url)}" data-i="${i}"><img loading="lazy" src="${esc(g.url)}" alt="${esc(g.label)}"><div style="margin-top:4px">${esc(g.label)}</div></a>`).join('')}</div></div>`:''}
       <div class="card" id="qt"><h2>${SALE?'What you are buying':'What you are hiring'}</h2>${q.intro?`<p class="muted" style="margin-top:-4px">${esc(q.intro)}</p>`:''}
         <div style="overflow-x:auto"><table><tr><th>Description</th><th>Qty</th><th>${SALE?'Price':'Rate'}</th><th>Total</th></tr>${main.map(row).join('')}${ex.length?`<tr class="sub"><td colspan="4">${ex.some(priced)?'EXTRAS':'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}`:''}</table></div>${tots?`<div class="tots">${tots}</div>`:''}${hoHtml}
         ${terms.length?`<h2 style="margin-top:18px">Terms</h2><ul class="tm">${terms.map((t)=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</div>
+      ${optHtml}
       <div class="card" id="ac"></div>`;
     // photo viewer
     const lb=document.getElementById('lb'),lbi=document.getElementById('lbi');let cur=0;
@@ -89,9 +101,12 @@
     document.addEventListener('keydown',(e)=>{if(lb.style.display!=='flex')return;if(e.key==='Escape')lb.style.display='none';if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1);});
     if(/#photos$/.test(location.hash)&&document.getElementById('ph'))setTimeout(()=>document.getElementById('ph').scrollIntoView(),100);
     const ac=document.getElementById('ac');
+    if(optTaken&&!signed){ac.innerHTML=`<div class="c"><div class="ok">✅</div><h2>Accepted – thank you</h2><p class="muted">You chose to ${oSale?'buy':'hire'} (${esc(O.ref)}). We will be in touch to arrange the next steps. Questions? Call 01525 371 707${oSale?', option 1':', option 2'}.</p></div>`;return;}
     if(signed){ac.innerHTML=`<div class="c"><div class="ok">✅</div><h2>Accepted – thank you</h2><p class="muted">${q.signed_name?'Signed by '+esc(q.signed_name)+(q.signed_position?', '+esc(q.signed_position):'')+' on '+new Date(q.signed_at).toLocaleString('en-GB')+'. ':''}We will be in touch to arrange the next steps. Questions? Call 01525 371 707${SALE?', option 1':', option 2'}.</p></div>`;return;}
     if(q.expired){ac.innerHTML=`<div class="c"><h2>This quote has expired</h2><p class="muted">It was valid until ${fd(q.valid_until)}. Call 01525 371 707${SALE?', option 1':', option 2'} and we will update it for you.</p></div>`;return;}
+    const canOpt=O&&O.status==='Sent'&&O.token;
     ac.innerHTML=`<h2>Accept and sign for ${esc(q.customer)}</h2>
+      ${canOpt?`<label>Which would you like?</label><div class="grid" style="margin-bottom:6px"><label class="agree" style="margin:0"><input type="radio" name="wh" value="main" checked><span><b>${SALE?'Buy it':'Hire it'}</b> – ${esc(q.ref)}</span></label><label class="agree" style="margin:0"><input type="radio" name="wh" value="opt"><span><b>${oSale?'Buy it':'Hire it'}</b> – ${esc(O.ref)} (${oSale?'Rather buy?':'Rather hire?'})</span></label></div>`:''}
       <div class="grid"><div><label for="nm">Your full name</label><input type="text" id="nm" autocomplete="name"></div><div><label for="ps">Position</label><input type="text" id="ps" autocomplete="organization-title" placeholder="e.g. Director, Transport Manager"></div></div>
       <div class="grid"><div><label for="po">Purchase order number (if you use them)</label><input type="text" id="po"></div><div><label for="dt">${SALE?'Collection / delivery date':'Required start date'} (if known)</label><input type="date" id="dt"></div></div>
       <label>Signature</label><div class="pad"><span class="hint" id="ph2">Sign here with your finger or mouse</span><canvas id="cv"></canvas></div><div class="row"><button type="button" id="clr">Clear signature</button></div>
@@ -112,7 +127,8 @@
       const t=document.createElement('canvas'),w=cv.width,h=cv.height,d=ctx.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=0,y1=0;
       for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if(d[(y*w+x)*4+3]>0){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}
       x0=Math.max(0,x0-8);y0=Math.max(0,y0-8);x1=Math.min(w,x1+8);y1=Math.min(h,y1+8);t.width=Math.max(10,x1-x0);t.height=Math.max(10,y1-y0);t.getContext('2d').drawImage(cv,x0,y0,t.width,t.height,0,0,t.width,t.height);
-      try{const r=await rpc('quote_sign',{t:token,p_name:v('nm'),p_position:v('ps'),p_po:v('po'),p_date:v('dt')||null,p_signature:t.toDataURL('image/png'),p_ua:navigator.userAgent});
+      const pickOpt=canOpt&&(document.querySelector('input[name=wh]:checked')||{}).value==='opt';
+      try{const r=await rpc('quote_sign',{t:pickOpt?O.token:token,p_name:v('nm'),p_position:v('ps'),p_po:v('po'),p_date:v('dt')||null,p_signature:t.toDataURL('image/png'),p_ua:navigator.userAgent});
         if(!r||!r.ok)throw new Error((r&&r.error)||'Could not accept the quote');const q2=await rpc('quote_public',{t:token});render(q2||Object.assign(q,{status:'Accepted'}));document.getElementById('ac').scrollIntoView();}
       catch(e){document.getElementById('er').textContent=e.message;go.disabled=false;go.textContent='Accept quotation';}};
   }

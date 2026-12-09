@@ -185,6 +185,7 @@
         <div id="qe_tot" style="margin-top:12px"></div></div>`; })()}
       <div class="card"><h3>Terms</h3><textarea id="qe_terms" rows="5" style="width:100%" ${locked ? 'disabled' : ''}>${esc(q.terms || '')}</textarea></div>
       <div class="qbar">
+        ${(() => { const al = altOf(q); return al ? `<div class="qgrp"><span class="qlab">${SALE ? 'Rather hire?' : 'Rather buy?'}</span><a href="#" class="qlink" id="qe_alt">${esc(al.ref)}${al.version > 1 ? ' v' + al.version : ''} · ${esc(al.status)} – open</a></div>` : locked ? '' : `<div class="qgrp"><button class="qb qb-ghost" id="qe_addalt" title="Offer the same unit ${SALE ? 'on hire' : 'to buy outright'} on this quote – it is kept as its own ${SALE ? 'hire' : 'sales'} quote for the pipeline">+ ${SALE ? 'Rather hire? Add a hire option' : 'Rather buy? Add a purchase option'}</button></div>`; })()}
         <div class="qgrp">${locked ? '' : '<button class="qb qb-pri" id="qe_save">Save</button>'}<button class="qb qb-out" id="qe_pdf">${q.status === 'Draft' && !locked ? 'Quote PDF and mark as sent' : 'Quote PDF'}</button></div>
         ${q.id && !locked ? '<div class="qgrp"><span class="qlab">Customer’s answer</span><button class="qb qb-ok" id="qe_acc">✓ Accepted</button><button class="qb qb-no" id="qe_dec">✕ Declined</button></div>' : ''}
         ${q.status === 'Accepted' && (q.lines || []).some((l) => l.type !== 'hire') ? '<div class="qgrp"><span class="qlab">Invoicing</span>' + (q.invoice_no ? `<span class="qok">Invoiced ${esc(q.invoice_no)} · ${new Date(q.invoiced_at).toLocaleDateString('en-GB')}${q.paid_at ? ' · paid ' + new Date(q.paid_at).toLocaleDateString('en-GB') : ''}</span>${q.paid_at ? '' : '<button class="qb qb-out" id="qe_paid">Mark as paid</button>'}` : '<button class="qb qb-out" id="qe_dep">Deposit invoice</button><button class="qb qb-acc" id="qe_fin">Final invoice</button><a href="#" class="qlink" id="qe_inv" title="If the invoice was raised in Xero by hand">already invoiced in Xero?</a>') + '<span id="qe_invs" class="small"></span></div>' : ''}
@@ -279,6 +280,8 @@
       if ($('qe_link')) $('qe_link').onclick = () => { const u = linkFor(CUR); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => msg('Link copied – paste it into your email.'), () => prompt('Copy this link', u)); };
       $('qe_save').onclick = async () => { read(); if (await save()) msg('Saved – pipeline deal ' + CUR.ref + ' updated.'); };
     }
+    if ($('qe_addalt')) $('qe_addalt').onclick = addOption;
+    if ($('qe_alt')) $('qe_alt').onclick = (e) => { e.preventDefault(); const al = altOf(CUR); if (al) { CUR = JSON.parse(JSON.stringify(al)); DIV = CUR.division || DIV; editor(); } };
     $('qe_pdf').onclick = async () => { if (!locked) { read(); if (!(await save())) return; } pdf(CUR);
       if (CUR.status === 'Draft') { await setStatus('Sent', { sent_at: new Date().toISOString() }, { stage: 'Quoted', next_action: 'Follow up quote ' + CUR.ref + ' v' + CUR.version, next_action_date: addDays(today(), 5) }); msg('Marked as sent – follow-up set in the pipeline for ' + new Date(addDays(today(), 5)).toLocaleDateString('en-GB') + '.'); } };
     if ($('qe_acc')) $('qe_acc').onclick = async () => { const who = prompt('Who accepted it? (name, and PO number if they gave one)', CUR.contact_name || ''); if (who === null) return; read(); if (!(await save())) return;
@@ -348,6 +351,21 @@
   }
 
   // ---- save: the quote, and keep its pipeline deal in step ----
+  /* "Rather hire?" / "Rather buy?": the same unit offered the other way, as its own quote in the other division (own pipeline entry), linked both ways */
+  const altOf = (q) => { if (!q || !q.linked_id) return null; const a = Q.find((x) => x.id === q.linked_id); if (!a) return null;
+    return Q.filter((x) => x.ref === a.ref).sort((x, y) => (y.version || 1) - (x.version || 1))[0] || a; };
+  async function addOption() {
+    const q = CUR; read(); if (!(await save())) return; const src = CUR, toSale = src.division !== 'sales';
+    const main = (src.lines || []).filter((l) => l.type !== 'charge');
+    const lines = main.map((l) => { if (toSale) return { type: 'sale', desc: l.desc || '', spec_id: l.spec_id || null, stock_id: l.stock_id || null, fa_id: l.fa_id || null, cat_id: l.cat_id || null, sub_id: l.sub_id || null, qty: +l.qty || 1, rate: '', notes: '' };
+      const g = l.cat_id && X.tax ? X.tax.group(l.cat_id) : null, sb = l.sub_id && X.tax ? X.tax.sub(l.sub_id) : null;
+      return { type: 'hire', desc: l.desc || '', spec_id: l.spec_id || null, stock_id: l.stock_id || null, cat_id: l.cat_id || null, sub_id: l.sub_id || null, qty: +l.qty || 1, rate: sb && sb.default_weekly_rate != null ? +sb.default_weekly_rate : g && g.default_weekly_rate != null ? +g.default_weekly_rate : '', per: 'week', term: (g && g.min_term_months) || '', notes: '' }; });
+    const alt = fresh({ division: toSale ? 'sales' : 'hire', customer: src.customer, customer_address: src.customer_address, contact_name: src.contact_name, contact_email: src.contact_email, contact_phone: src.contact_phone, site: src.site,
+      valid_until: src.valid_until, lines, source: 'option', linked_id: src.id, handover: toSale ? null : { mode: 'delivery', address: src.site || '' } });
+    CUR = alt; if (!(await save())) { CUR = src; editor(); return; }
+    await api('quotes?id=eq.' + src.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ linked_id: CUR.id }) });
+    await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === CUR.id))); editor(); msg((toSale ? 'Purchase' : 'Hire') + ' option added – set the ' + (toSale ? 'price' : 'weekly rate and term') + ', then save. It prints on ' + src.ref + ' under “' + (toSale ? 'Rather buy?' : 'Rather hire?') + '”.');
+  }
   async function save() {
     const q = CUR, t = totals(q);
     if (!q.customer) { msg('Add the customer first.'); return false; }
@@ -363,7 +381,7 @@
       else await api('pipeline?id=eq.' + q.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(deal) });
       if (!q.ref) q.ref = (P.find((p) => p.id === q.pipeline_id) || {}).ref;
       const body = { division: q.division || 'hire', ref: q.ref, version: q.version, pipeline_id: q.pipeline_id, status: q.status, customer: q.customer, customer_address: q.customer_address || null, contact_name: q.contact_name, contact_email: q.contact_email, contact_phone: q.contact_phone, site: q.site,
-        quote_date: q.quote_date, valid_until: q.valid_until, intro: q.intro, terms: q.terms, lines: q.lines, totals: t, show_prices: q.show_prices !== false, handover: q.handover || null, source: q.source, fleet_deal_id: q.fleet_deal_id || null, updated_at: new Date().toISOString() };
+        quote_date: q.quote_date, valid_until: q.valid_until, intro: q.intro, terms: q.terms, lines: q.lines, totals: t, show_prices: q.show_prices !== false, handover: q.handover || null, source: q.source, fleet_deal_id: q.fleet_deal_id || null, linked_id: q.linked_id || null, updated_at: new Date().toISOString() };
       if (q.id) await api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
       else { const r = await api('quotes', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); q.id = r[0].id; }
       await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === q.id))); editor(); return true;
@@ -371,6 +389,10 @@
   }
   async function setStatus(status, extra, dealPatch) {
     const q = CUR; await api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(Object.assign({ status, updated_at: new Date().toISOString() }, extra)) });
+    const al = altOf(q);
+    if (al && status === 'Sent' && al.status === 'Draft') { await api('quotes?id=eq.' + al.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Sent', sent_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
+      if (al.pipeline_id) await api('pipeline?id=eq.' + al.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ stage: 'Quoted', next_action: 'Option on ' + q.ref + ' – follow up with it', next_action_date: addDays(today(), 5) }) }).catch(() => {}); }
+    if (al && status === 'Accepted' && ['Draft', 'Sent'].includes(al.status)) await api('quotes?id=eq.' + al.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Declined', notes: ((al.notes || '') + '\nNot taken – the customer chose ' + q.ref + '.').trim(), updated_at: new Date().toISOString() }) });
     if (q.pipeline_id && dealPatch) { const d = P.find((p) => p.id === q.pipeline_id) || {};
       if (dealPatch.stage === 'Quoted' && !['Enquiry', 'Quoted'].includes(d.stage)) delete dealPatch.stage;   // don't move a deal backwards
       if (dealPatch.stage && (q.division !== 'sales' || ['Won', 'Lost'].includes(dealPatch.stage))) dealPatch.probability = PROB[dealPatch.stage];   // sales: the probability is set by hand
@@ -457,7 +479,8 @@
     if (q.id && X.unitSpec && insp) { try { const S = X.unitSpec(unit || {}, insp); if (S.has) { const snap = { title: (unit && unit.title) || '', sub: S.sub, desc: S.desc, hl: S.HL, comps: S.comps, cu: S.CU, total: S.compTotal, groups: S.groups.filter((g) => g.rows.length).map((g) => ({ t: g.t, k: g.k, rows: g.rows.map((r) => [r[1], r[2]]) })) };
         api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ unit_spec: snap }) }).catch(() => {}); } } catch (e) { /* the PDF still opens */ } }
     const link = q.share_token && q.id ? linkFor(q) : '';
-    w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, link, print: !(opt && opt.noPrint) }, base)); w.document.close();
+    const al = altOf(q), alt = al ? { q: al, kind: al.division === 'sales' ? 'sales' : 'hire', lines: (al.lines || []).filter((l) => l.type !== 'charge'), extras: (al.lines || []).filter((l) => l.type === 'charge'), link: al.share_token && al.id ? linkFor(al) : '' } : null;
+    w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, link, alt, print: !(opt && opt.noPrint) }, base)); w.document.close();
   }
   X.quotes = { totals, pdf: (id, opt) => { const q = Q.find((x) => x.id === id); return q ? pdf(q, opt) : null; }, load };
 })();

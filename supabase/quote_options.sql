@@ -1,0 +1,2 @@
+-- "Rather hire?" / "Rather buy?" – a quote can carry the same unit offered the other way, as its own quote in the other division (linked_id).
+-- Applied as migration quote_linked_options: linked_id column, quote_option(), and quote_public / quote_sign returning and closing the option.
