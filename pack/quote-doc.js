@@ -276,6 +276,7 @@
       const NEW = ins && ins.status === 'spec', where = (h) => (!h ? '' : h.mode === 'delivery' ? 'delivered to your site' : 'collect from ' + esc(h.place || 'Compton’s Yard'));
       const hwm = hr.wk ? gbp(hr.wk * 52 / 12) : '', bp = buy.p ? gbp(buy.p) : '';
       const BUY = ['No contract and no minimum term – it works for you for as long as you keep it', 'Once it’s paid for, there are no more monthly payments',
+        'No restrictions on where it works, what it carries or who drives it', 'A tangible asset on your balance sheet',
         'Capital allowances may let you offset the cost against tax – check with your accountant'];
       const HIRE = ['No big outlay – a fixed weekly cost that keeps your cash working in your business', hwm && bp ? `Up and running for ${hwm} a month instead of ${bp} up front` : 'Up and running without the up-front cost of buying',
         'Match your costs to the contract – hire for the job you have won, and stop paying when it finishes', 'A predictable cost that is easy to price into your own jobs',
