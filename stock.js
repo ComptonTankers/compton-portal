@@ -3,7 +3,7 @@
   const X = window.CT; if (!X) return;
   const { api, all, gbp, esc, T, C } = X;
   const $ = (id) => document.getElementById(id);
-  const TYPES = [['artic_petroleum', 'Artic – petroleum tanker'], ['artic_bitumen', 'Artic – bitumen tanker'], ['artic_waste', 'Artic – waste tanker'], ['tractor_unit', 'Tractor unit'], ['rigid_fuel', 'Rigid – fuel tanker'], ['rigid_waste', 'Rigid – waste tanker'], ['rigid_combi', 'Rigid – combination tanker (jetvac)']];
+  const TYPES = [['artic_petroleum', 'Artic – petroleum tanker'], ['artic_bitumen', 'Artic – bitumen tanker'], ['artic_waste', 'Artic – waste tanker'], ['tractor_unit', 'Tractor unit'], ['rigid_fuel', 'Rigid – fuel tanker'], ['rigid_waste', 'Rigid – waste tanker'], ['rigid_combi', 'Rigid – combination tanker (jetvac)'], ['rigid_adr_waste', 'Rigid – ADR waste tanker'], ['artic_adr_waste', 'Artic – ADR waste tanker'], ['rigid_recycler', 'Rigid – recycler (jetvac)'], ['general', 'General – plant & specials']];
   const TLAB = Object.fromEntries(TYPES);
   /* the group (and subgroup) is the vehicle type; the group decides which questions are asked */
   const grpLab = (s) => (X.tax && s.category_id && X.tax.label(s.category_id, s.subgroup_id)) || TLAB[s.vehicle_type] || s.vehicle_type || '';
@@ -446,8 +446,8 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
   }
 
   /* ---------- sales details: the fields the asset pack (and Truck Locator) need ---------- */
-  const TANKT = ['artic_petroleum', 'artic_bitumen', 'artic_waste', 'rigid_fuel', 'rigid_waste', 'rigid_combi'], ADRT = ['artic_petroleum', 'artic_bitumen', 'rigid_fuel'];
-  const FUEL = ['artic_petroleum', 'rigid_fuel'], ARTIC = ['artic_petroleum', 'artic_bitumen', 'artic_waste'], RIGIDW = ['rigid_waste', 'rigid_combi'], WASTEV = ['artic_waste', 'rigid_waste', 'rigid_combi'], DRIVEN = ['rigid_fuel', 'rigid_waste', 'rigid_combi', 'tractor_unit'];
+  const TANKT = ['artic_petroleum', 'artic_bitumen', 'artic_waste', 'rigid_fuel', 'rigid_waste', 'rigid_combi', 'rigid_adr_waste', 'artic_adr_waste', 'rigid_recycler'], ADRT = ['artic_petroleum', 'artic_bitumen', 'rigid_fuel', 'rigid_adr_waste', 'artic_adr_waste'];
+  const FUEL = ['artic_petroleum', 'rigid_fuel'], ARTIC = ['artic_petroleum', 'artic_bitumen', 'artic_waste', 'artic_adr_waste'], RIGIDW = ['rigid_waste', 'rigid_combi', 'rigid_adr_waste', 'rigid_recycler'], WASTEV = ['artic_waste', 'rigid_waste', 'rigid_combi', 'rigid_adr_waste', 'artic_adr_waste', 'rigid_recycler'], DRIVEN = ['rigid_fuel', 'rigid_waste', 'rigid_combi', 'tractor_unit', 'rigid_adr_waste', 'rigid_recycler', 'general'];
   const SD = [
     ['Vehicle', 'Make', 'text', 1], ['Vehicle', 'Model', 'text', 1], ['Vehicle', 'Year of registration', 'num', 1], ['Vehicle', 'Chassis number (VIN)', 'text', 1], ['Vehicle', 'Body type', 'text', 0], ['Vehicle', 'Mileage', 'miles', 0, DRIVEN], ['Vehicle', 'Condition', ['New', 'Used – excellent', 'Used – good', 'Used – fair', 'Used – poor'], 1],
     ['Weights & dimensions', 'Axle layout', 'text', 0], ['Weights & dimensions', 'Unladen weight', 'kg', 1], ['Weights & dimensions', 'Plated weight (GVW / GTW)', 'kg', 0], ['Weights & dimensions', 'Length', 'mm', 1], ['Weights & dimensions', 'Width', 'mm', 1], ['Weights & dimensions', 'Height', 'mm', 1],

@@ -29,7 +29,7 @@
   const locHtml = (id, locId, attrs) => `<select id="${id}" ${attrs || ''}><option value="">–</option>${L.filter((l) => l.active !== false || l.id === locId).map((l) => `<option value="${l.id}" ${l.id === locId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
   /* the group decides the questions (inspection, spec reader, quote layout). Sets still being written borrow the nearest one until they exist. */
   const QSET_NAME = { artic_petroleum: 'Artic petroleum', artic_bitumen: 'Artic bitumen', artic_waste: 'Artic waste', artic_adr_waste: 'Artic waste + ADR', rigid_fuel: 'Rigid fuel', rigid_waste: 'Rigid waste', rigid_adr_waste: 'Rigid waste + ADR', rigid_combi: 'Combi (jetvac)', rigid_recycler: 'Combi + recycling', tractor_unit: 'Tractor unit', general: 'General' };
-  const QSET_USE = { artic_adr_waste: 'artic_waste', rigid_adr_waste: 'rigid_waste', rigid_recycler: 'rigid_combi', general: 'tractor_unit' };
+  const QSET_USE = {};   // sets still being written could borrow another here
   const qsetOf = (catId) => { const g = group(catId); return (g && g.question_set) || ''; };
   const qset = (catId) => { const k = qsetOf(catId); return QSET_USE[k] || k; };   // the question set to use today
   const qsetName = (catId) => QSET_NAME[qsetOf(catId)] || '';

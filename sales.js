@@ -234,7 +234,7 @@
     el.querySelectorAll('[data-tostock]').forEach((b) => (b.onclick = async () => {
       const r = opp.find((x) => x.unit === b.dataset.tostock); if (!r || !confirm('Add ' + r.unit + ' to sales stock at ' + gbp(r.v) + '? It will need an inspection before it can be advertised.')) return;
       const u = X.fleetReg && X.fleetReg.units ? (X.fleetReg.units() || []).find((x) => A.norm(x.unit) === A.norm(r.unit)) : null;
-      try { await api('stock', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ reg: r.unit, source: 'ex_fleet', fa_id: r.faId || null, vehicle_type: stockType(r.type), status: 'awaiting_inspection', cost: Math.round(r.nbv), asking_price: r.est != null ? r.est : null, notes: 'Added from Sales opportunity', advert: { avail: 'sale', cond: 'Used' }, category_id: u ? u.category_id : null, subgroup_id: u ? u.subgroup_id : null, location_id: u ? u.location_id : null, long_description: u ? u.long_description : null }) });
+      try { await api('stock', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ reg: r.unit, source: 'ex_fleet', fa_id: r.faId || null, vehicle_type: (u && u.category_id && X.tax && X.tax.qset(u.category_id)) || stockType(r.type), status: 'awaiting_inspection', cost: Math.round(r.nbv), asking_price: r.est != null ? r.est : null, notes: 'Added from Sales opportunity', advert: { avail: 'sale', cond: 'Used' }, category_id: u ? u.category_id : null, subgroup_id: u ? u.subgroup_id : null, location_id: u ? u.location_id : null, long_description: u ? u.long_description : null }) });
         await redraw(); say(r.unit + ' added to sales stock ✓ – create its inspection link in Inspections', 1); } catch (e) { say('Could not add: ' + e.message); } }));
   }
 })();

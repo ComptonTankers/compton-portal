@@ -8,7 +8,7 @@
   const fileBlob = async (path) => { let r = await fetch(SB.url + '/storage/v1/object/authenticated/inspections/' + path, { headers: H() }); if (r.status === 400 || r.status === 401) { if (await refresh()) r = await fetch(SB.url + '/storage/v1/object/authenticated/inspections/' + path, { headers: H() }); } if (!r.ok) throw new Error('picture not available'); return r.blob(); };
   const I = window.PACK_ICONS, esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = (n) => Number(n).toLocaleString('en-GB');
-  const SHORT = { artic_petroleum: 'Artic Petroleum Tanker', artic_bitumen: 'Artic Bitumen Tanker', artic_waste: 'Artic Waste Tanker', tractor_unit: 'Tractor Unit', rigid_fuel: 'Rigid Fuel Tanker', rigid_waste: 'Rigid Waste Tanker', rigid_combi: 'Rigid Combination Tanker' };
+  const SHORT = { artic_petroleum: 'Artic Petroleum Tanker', artic_bitumen: 'Artic Bitumen Tanker', artic_waste: 'Artic Waste Tanker', tractor_unit: 'Tractor Unit', rigid_fuel: 'Rigid Fuel Tanker', rigid_waste: 'Rigid Waste Tanker', rigid_combi: 'Rigid Combination Tanker', rigid_recycler: 'Rigid Recycler Tanker', rigid_adr_waste: 'Rigid ADR Waste Tanker', artic_adr_waste: 'Artic ADR Waste Tanker', general: 'Plant / Special' };
   const BAD = /^(|not available|skipped|n\/a|none)$/i;
   const CONTACT = { phone: '01525 371 707', mail: 'info@comptontankers.com', web: 'www.comptontankers.com' };
   /* example shipping costs – edit here */

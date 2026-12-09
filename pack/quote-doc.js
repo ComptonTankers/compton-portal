@@ -32,6 +32,7 @@
       ['VACUUM &amp; JETTING', 'jetting', ['Vac pump make and model=Vacuum pump', 'Vac pump type', 'Vacuum pump airflow=Vacuum airflow', 'Jetting pump make and model=Jetting pump', 'Jetting pressure+Jetting flow=Jetting output', 'Main hose reel (length / bore)=Main hose reel', 'Secondary hose reel (length / bore)=Second hose reel']],
       ['CERTIFICATES &amp; PAPERWORK', 'certs', ['MOT expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'DVS star rating', 'DVS permit (London)=DVS permit', 'V5C (logbook) present?=V5C logbook', 'Number of keys=Keys', 'Service history']]]
   };
+  SPEC.rigid_recycler = SPEC.rigid_combi; SPEC.rigid_adr_waste = SPEC.rigid_waste;   // recyclers quote like combis, ADR waste like waste
   W.CT.quoteSpec = SPEC;   // the quote layout for each kind of unit – the Spec library asks its questions in this order
   /* a plain-English description of a unit, drafted from its inspection answers (used on quotes and as the starting point on the stock record) */
   W.CT.draftUnitDesc = function (rows, date, typeLabel) {
