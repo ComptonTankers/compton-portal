@@ -75,7 +75,7 @@
         { l: SALE ? 'Open quotes – sale value' : 'Open quotes – hire / month', v: gbp(open.reduce((t, q) => t + val(q), 0)), s: 'ex VAT · extras ' + gbp(open.reduce((t, q) => t + xt(q), 0)) },
         { l: 'Accepted this month', v: acc.filter((q) => String(q.accepted_at || '').slice(0, 7) === m).length, s: gbp(acc.filter((q) => String(q.accepted_at || '').slice(0, 7) === m).reduce((t, q) => t + val(q), 0)) + (SALE ? ' sales' : '/month') + ' · extras ' + gbp(acc.filter((q) => String(q.accepted_at || '').slice(0, 7) === m).reduce((t, q) => t + xt(q), 0)) },
         { l: 'Win rate', v: acc.length + dec.length ? Math.round(acc.length / (acc.length + dec.length) * 100) + '%' : '–', s: acc.length + ' accepted · ' + dec.length + ' declined' }]) +
-      `<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${SALE ? '<button class="pri2" id="qn_st">+ Quote a unit from dealership stock</button><button id="qn_fa">Quote a fleet asset</button><button id="qn_sl">Quote from the spec library</button>' : '<button class="pri2" id="qn_new">+ New hire quote</button><button id="qn_an">From the deal analyser</button>'}<a class="mini" style="margin-left:6px" href="#/p-pipeline?div=${DIV}">${SALE ? 'Sales' : 'Hire'} pipeline</a>
+      `<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${SALE ? '<button class="pri2" id="qn_st">+ Quote a unit from dealership stock</button><button id="qn_fa">Quote a fleet asset</button><button id="qn_sl">Quote from the spec library</button>' : '<button class="pri2" id="qn_new">+ New hire quote</button><button id="qn_an">From the deal analyser</button><button id="qn_sl">Quote from the spec library</button>'}<a class="mini" style="margin-left:6px" href="#/p-pipeline?div=${DIV}">${SALE ? 'Sales' : 'Hire'} pipeline</a>
         <span style="margin-left:auto" class="small">Show <select id="qn_f">${[['open', 'Open (draft and sent)'], ['Accepted', 'Accepted'], ['Declined', 'Declined'], ['all', 'All']].map(([k, t]) => `<option value="${k}" ${k === FILTER ? 'selected' : ''}>${t}</option>`).join('')}</select></span></div><div id="qn_pick"></div>
       <table><thead><tr><th>Quote</th><th>Customer</th><th>What</th>${SALE ? '<th class="n">Sale price</th><th class="n">Extras</th>' : '<th class="n">£/week</th><th class="n">£/month</th><th class="n">Extras</th>'}<th>Status</th><th>Valid until</th><th>Pipeline</th></tr></thead><tbody>
       ${rows.map((q) => { const t = totals(q), exp = q.status === 'Sent' && q.valid_until && q.valid_until < today();
@@ -87,7 +87,7 @@
     if ($('qn_new')) $('qn_new').onclick = () => { CUR = fresh(); editor(); };
     if ($('qn_an')) $('qn_an').onclick = () => pickDeal($('qn_pick'), (line, deal) => { CUR = fresh({ customer: (deal.customer || '').trim(), lines: line, source: 'analyser', fleet_deal_id: deal.id }); editor(); });
     if ($('qn_fa')) $('qn_fa').onclick = () => pickFA($('qn_pick'), (line) => { CUR = fresh({ lines: [line], source: 'fixed asset', intro: SALE_INTRO, terms: SALE_TERMS }); editor(); });
-    if ($('qn_sl')) $('qn_sl').onclick = () => { CUR = fresh({ lines: [], source: 'spec library', intro: SALE_INTRO, terms: SALE_TERMS }); editor(); const b = $('qa_sl'); if (b) b.click(); };
+    if ($('qn_sl')) $('qn_sl').onclick = () => { CUR = SALE ? fresh({ lines: [], source: 'spec library', intro: SALE_INTRO, terms: SALE_TERMS }) : fresh({ lines: [], source: 'spec library' }); editor(); const b = $('qa_sl'); if (b) b.click(); };
     if ($('qn_st')) $('qn_st').onclick = () => pickStock($('qn_pick'), (line) => { CUR = fresh({ lines: [line], source: 'dealership', intro: SALE_INTRO, terms: SALE_TERMS }); editor(); });
     EL.querySelectorAll('[data-open]').forEach((r) => (r.onclick = () => { CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === +r.dataset.open))); editor(); }));
   }
@@ -155,7 +155,7 @@
   // ---------------- editor ----------------
   let LOCS = [{ name: 'Compton’s Yard', address: 'Grovebury Road, Leighton Buzzard LU7 4TS' }];
   api('locations?select=name,address&active=is.true&order=sort').then((r) => { if (r && r.length) LOCS = r.map((l) => ({ name: l.name.replace("'", '’'), address: l.address || '' })); }).catch(() => {});
-  const hoOf = (q) => q.handover || { mode: 'yard', place: LOCS[0].name, address: LOCS[0].address };
+  const hoOf = (q) => q.handover || (q.division === 'sales' ? { mode: 'yard', place: LOCS[0].name, address: LOCS[0].address } : { mode: 'delivery', address: q.site || '' });
   function editor() {
     const HO = hoOf(CUR), SALE = CUR.division === 'sales';
     const q = CUR, locked = ['Accepted', 'Declined', 'Superseded'].includes(q.status), FR = X.fleetReg, cats = FR ? FR.cats().filter((c) => c.active !== false) : [];
@@ -170,14 +170,14 @@
         <label>Contact${inp('contact_name')}</label><label>Phone${inp('contact_phone')}</label><label>Email${inp('contact_email', '', 'email')}</label><label>Site / delivery to${inp('site')}</label></div></div>
         <div class="card"><h3>Quote</h3><div class="form" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>Date${inp('quote_date', '', 'date')}</label><label>Valid until${inp('valid_until', '', 'date')}</label>
         <label style="grid-column:span 2">Opening line${inp('intro')}</label>
-        ${SALE ? `<label>Collection / delivery<select id="qe_ho" ${locked ? 'disabled' : ''}>${LOCS.map((l) => `<option value="${esc(l.name)}" ${HO.mode !== 'delivery' && HO.place === l.name ? 'selected' : ''}>Collection from ${esc(l.name)}</option>`).join('')}<option value="__del" ${HO.mode === 'delivery' ? 'selected' : ''}>Delivery to the customer's site</option></select></label>
+        ${true ? `<label>${SALE ? 'Collection / delivery' : 'Delivery / collection'}<select id="qe_ho" ${locked ? 'disabled' : ''}>${LOCS.map((l) => `<option value="${esc(l.name)}" ${HO.mode !== 'delivery' && HO.place === l.name ? 'selected' : ''}>Collection from ${esc(l.name)}</option>`).join('')}<option value="__del" ${HO.mode === 'delivery' ? 'selected' : ''}>Delivery to the customer's site</option></select></label>
         <label>${HO.mode === 'delivery' ? 'Delivery address <span class="small muted">(add the delivery charge as a line)</span>' : 'Collection address'}<input id="qe_hoa" value="${esc(HO.mode === 'delivery' ? (HO.address || CUR.site || '') : (HO.address || ''))}" ${locked ? 'disabled' : ''}></label>` : ''}
         <label style="grid-column:span 2;display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="qe_showp" style="width:auto" ${q.show_prices !== false ? 'checked' : ''} ${locked ? 'disabled' : ''}> Show prices on this quote <span class="small muted">– untick to send details without any prices. A single price left blank also shows nothing.</span></label>
         ${q.id && q.share_token ? `<div style="grid-column:span 2" class="small">${q.signed_at ? `<b style="color:#15803D">✓ Accepted and signed online</b> by ${esc(q.signed_name || '')}${q.signed_position ? ', ' + esc(q.signed_position) : ''} on ${new Date(q.signed_at).toLocaleString('en-GB')}${q.signed_po ? ' · PO ' + esc(q.signed_po) : ''}${q.signed_date ? ' · ' + (q.division === 'sales' ? 'collection / delivery ' : 'start ') + new Date(q.signed_date).toLocaleDateString('en-GB') : ''}${q.signature ? `<div><img src="${q.signature}" style="max-height:60px;margin-top:4px;background:#fff;border:1px solid #E3E7EE;border-radius:6px;padding:4px"></div>` : ''}` : q.status === 'Sent' ? `Online link for the customer to view and sign${q.viewed_at ? ' · <b>opened ' + new Date(q.viewed_at).toLocaleString('en-GB') + '</b>' : ' · not opened yet'} <button class="mini" id="qe_link">Copy link</button>` : ''}</div>` : ''}</div></div></div>
       ${(() => { const SALE = q.division === 'sales', ap = CHG.filter((c) => (c.applies || 'both') === 'both' || c.applies === (SALE ? 'sales' : 'hire'));
         return `<div class="card"><h3>${SALE ? 'Units for sale' : 'Equipment for hire'}</h3>
         ${locked ? '' : `<div class="qadd">${SALE ? '<button class="mini pri2" id="qa_st" title="A unit in dealership stock – brings its description and inspection report">+ A unit from dealership stock</button><button class="mini" id="qa_sl" title="A unit we don’t have (yet) – brings the photos and specification saved in the Spec library">+ From spec library</button><button class="mini" id="qa_fa" title="A unit on the fixed asset register that is not in sales stock yet">+ A fleet asset</button>'
-          : '<button class="mini pri2" id="qa_fleet" title="An available unit on the fleet register">+ A unit from our fleet</button><button class="mini" id="qa_ord" title="Kit we have ordered that has not arrived yet">+ Kit on order</button><button class="mini" id="qa_fh" title="Something we do not have yet – type the description">+ Not in the fleet yet</button><button class="mini" id="qa_an" title="New kit priced up in the deal analyser">+ From the deal analyser</button>'}</div><div id="qa_pick"></div>`}
+          : '<button class="mini pri2" id="qa_fleet" title="An available unit on the fleet register">+ A unit from our fleet</button><button class="mini" id="qa_ord" title="Kit we have ordered that has not arrived yet">+ Kit on order</button><button class="mini" id="qa_cat" title="Quote a type of unit – photos and specification come from the typical unit in the Spec library">+ By category</button><button class="mini" id="qa_sl" title="A specific unit saved in the Spec library – brings its photos and specification">+ From spec library</button><button class="mini" id="qa_fh" title="Something we do not have yet – type the description">+ Not in the fleet yet</button><button class="mini" id="qa_an" title="New kit priced up in the deal analyser">+ From the deal analyser</button>'}</div><div id="qa_pick"></div>`}
         <table class="qtab"><thead><tr><th>Description</th><th class="n">Qty</th><th class="n">${SALE ? 'Price £' : 'Rate £ a week'}</th>${SALE ? '' : '<th class="n">Min term (months)</th>'}<th class="n">Total</th><th></th></tr></thead><tbody id="qe_lines"></tbody></table></div>
         <div class="card"><h3>Extras</h3><div class="hint">Charged on top of the ${SALE ? 'sale price' : 'hire'} and logged separately from it. Standard prices come from Admin → Lists &amp; prices. Leave a price blank to show the line with no price – for example collection from our depot.</div>
         ${locked ? '' : `<div class="qadd">${ap.length ? ap.map((c) => `<button class="mini" data-chg="${esc(c.name)}" data-pr="${c.standard_price ?? ''}" data-per="${/week/.test(c.unit) ? 'week' : 'each'}" title="${c.standard_price != null ? 'Standard price ' + gbp(c.standard_price) + ' ' + esc(c.unit) : 'No standard price set yet'}">+ ${esc(c.name)}</button>`).join('') : CHARGES.map((c) => `<button class="mini" data-chg="${esc(c)}">+ ${esc(c)}</button>`).join('')}<button class="mini" id="qa_free" title="Any line – leave the price blank to show no price">+ Any other line</button></div>`}
@@ -261,9 +261,17 @@
         box.innerHTML = '<div class="small muted">Loading the Spec library…</div>'; if (X.tax) await X.tax.load(); const L = (await X.specLib.list()) || [];
         box.innerHTML = `<div class="box2" style="padding:10px;margin-bottom:10px"><b>Pick from the Spec library</b> <span class="small muted">– its photos, specification and description go on the quote</span>${L.length ? `<table style="margin-top:6px"><tbody>${L.map((s) => `<tr><td><b>${esc(s.name || '')}</b>${s.typical ? ' <span class="small muted">(typical unit)</span>' : ''}</td><td class="small">${esc((X.tax && X.tax.label(s.category_id, s.subgroup_id)) || '')}</td><td class="small muted">${(s.photos || []).length} photos · ${(s.spec || []).length} details</td><td><button class="mini pri2" data-sl="${s.id}">Add</button></td></tr>`).join('')}</tbody></table>` : '<div class="small muted" style="margin-top:6px">Nothing saved in the Spec library yet.</div>'}</div>`;
         box.querySelectorAll('[data-sl]').forEach((b) => (b.onclick = () => { const s = L.find((x) => String(x.id) === b.dataset.sl); if (!s) return;
-          CUR.lines.push({ type: 'sale', desc: s.name || '', spec_id: s.id, cat_id: s.category_id || null, sub_id: s.subgroup_id || null, qty: 1, rate: '', notes: '' }); box.innerHTML = ''; lines(); })); };
+          const g = s.category_id && X.tax ? X.tax.group(s.category_id) : null, sb = s.subgroup_id && X.tax ? X.tax.sub(s.subgroup_id) : null;
+          CUR.lines.push(CUR.division === 'sales' ? { type: 'sale', desc: s.name || '', spec_id: s.id, cat_id: s.category_id || null, sub_id: s.subgroup_id || null, qty: 1, rate: '', notes: '' }
+            : { type: 'hire', desc: s.name || '', spec_id: s.id, cat_id: s.category_id || null, sub_id: s.subgroup_id || null, qty: 1, rate: sb && sb.default_weekly_rate != null ? +sb.default_weekly_rate : g && g.default_weekly_rate != null ? +g.default_weekly_rate : '', per: 'week', term: (g && g.min_term_months) || '', notes: '' });
+          box.innerHTML = ''; lines(); })); };
       EL.querySelectorAll('[data-chg]').forEach((b) => (b.onclick = () => { CUR.lines.push({ type: 'charge', desc: b.dataset.chg, qty: 1, rate: b.dataset.pr === undefined || b.dataset.pr === '' ? '' : +b.dataset.pr, per: b.dataset.per || 'each' }); lines(); }));
       if ($('qa_ord')) $('qa_ord').onclick = () => pickOrder($('qa_pick'), (l) => { CUR.lines.push(l); $('qa_pick').innerHTML = ''; lines(); });
+      if ($('qa_cat')) $('qa_cat').onclick = async () => { await X.tax.load(); let pb = $('qa_catbox'); if (pb) { pb.remove(); return; }
+        $('qa_cat').insertAdjacentHTML('afterend', `<div id="qa_catbox" class="box2" style="padding:10px;margin:8px 0"><b>Quote by category</b><div class="hint">The quote shows the photos and typical specification from Hire range. Set them up there first if the profile is missing.</div><div style="display:flex;gap:8px;align-items:center;margin-top:6px">${X.tax.pickHtml('qa_catpick', null, null)}<button class="mini pri2" id="qa_catadd">Add</button></div></div>`);
+        $('qa_catadd').onclick = () => { const v = X.tax.parse($('qa_catpick').value); if (!v.category_id) return; const g = X.tax.group(v.category_id), s = v.subgroup_id ? X.tax.sub(v.subgroup_id) : null;
+          const rate = s && s.default_weekly_rate != null ? +s.default_weekly_rate : g && g.default_weekly_rate != null ? +g.default_weekly_rate : '';
+          CUR.lines.push({ type: 'hire', desc: X.tax.label(v.category_id, v.subgroup_id), cat_id: v.category_id, sub_id: v.subgroup_id, qty: 1, rate, per: 'week', term: (g && g.min_term_months) || '', notes: '' }); lines(); }; };
       if ($('qa_fh')) $('qa_fh').onclick = () => { CUR.lines.push({ type: 'hire', desc: '', qty: 1, rate: '', per: 'week', term: '', notes: '' }); lines(); };
       if ($('qa_free')) $('qa_free').onclick = () => { CUR.lines.push({ type: 'charge', desc: '', qty: 1, rate: '', per: 'each' }); lines(); };
       if ($('qa_col')) $('qa_col').onclick = () => { CUR.lines.push({ type: 'charge', desc: 'Collection from our depot', notes: 'Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS', qty: 1, rate: '', per: 'each' }); lines(); };
@@ -376,8 +384,8 @@
   async function photoData(path) {
     try { const ss = await X.session(); const r = await fetch(window.SUPABASE_CONFIG.url + '/storage/v1/object/authenticated/inspections/' + path, { headers: { apikey: window.SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + ss.access_token } });
       if (!r.ok) return null; const b = await r.blob(); return await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); }); } catch (e) { return null; } }
-  async function inspection(stockId, withPhotos) {
-    const [j] = await api('jobs?select=status,submitted_at,reviewed_at,data&stock_id=eq.' + stockId + '&status=in.(submitted,reviewed)&order=created_at.desc&limit=1').catch(() => []);
+  async function inspection(stockId, withPhotos, reg) {   // by sales stock id, or (hire) by the fleet unit's registration
+    const [j] = await api('jobs?select=status,submitted_at,reviewed_at,vehicle_type,data&' + (reg ? 'reg=ilike.' + encodeURIComponent(reg) : 'stock_id=eq.' + stockId) + '&status=in.(submitted,reviewed)&order=created_at.desc&limit=1').catch(() => []);
     if (!j) return null; const d = j.data || {};
     const rows = (d.rows || []).filter(([g, l, v]) => g !== 'Job' && !BAD.test(String(v ?? '').trim()));
     const date = ((d.rows || []).find(([g, l]) => g === 'Job' && /inspection date/i.test(l)) || [])[2] || (j.submitted_at ? new Date(j.submitted_at).toLocaleDateString('en-GB') : '');
@@ -386,7 +394,7 @@
     const cutPath = ((d.cutouts || []).find((c) => c && c.path) || {}).path, cut = withPhotos && cutPath ? await photoData(cutPath) : null;
     const photos = withPhotos ? (await Promise.all(ph.map(async (x) => ({ label: x.label, path: x.path, src: await photoData(x.path) })))).filter((x) => x.src) : ph.map((x) => ({ label: x.label }));
     const defects = (d.defects || []).filter((x) => x.note || x.path);
-    return { status: j.status, date, rows, photos, defects, cut };
+    return { status: j.status, date, rows, photos, defects, cut, vtype: j.vehicle_type || '' };
   }
   const stockOf = (l) => (l.stock_id ? STOCK.find((x) => x.id === l.stock_id) || { id: l.stock_id } : l.fa_id ? STOCK.find((x) => x.fa_id === l.fa_id && !['sold', 'written_off'].includes(x.status)) : null);
 
@@ -423,10 +431,30 @@
         capacity: [cap, cn > 1 ? cn + ' compartments' : ''].filter(Boolean).join(' · ') || (sl ? String(sl.desc || '').split(' – ')[1] || '' : ''), long: (st && st.long_description) || (sp && sp.description) || (sl ? sl.notes : ''), vtype: st ? st.vehicle_type : sp ? sp.vehicle_type || '' : '' };
       if (sp && !unit.type && X.tax && sp.category_id) unit.type = (X.tax.group(sp.category_id) || {}).name || '';
     }
+    if (!SALE) {   // hire: the first unit's latest inspection gives the photos and specification
+      const hl = lines.find((l) => l.type === 'hire' && l.units && l.units.length), reg = hl ? String(hl.units[0]) : '';
+      if (reg) insp = await inspection(null, true, reg);
+      if (insp) { const v = (re) => { const r = insp.rows.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
+        const sz = v(/compartment sizes/i), szT = sz ? sz.split('=')[0].split('/').reduce((t, x) => t + (+String(x).replace(/[^\d.]/g, '') || 0), 0) : 0, cap = v(/total plated capacity|^capacity/i) || (szT ? szT.toLocaleString('en-GB') + (/gal|\dg\b/i.test(sz) ? ' gallons' : ' L') : ''), cn = parseInt(v(/number of compartments/i), 10);
+        unit = { title: String(hl.desc || '').split(' – ')[0], year: v(/^year/i), type: '', capacity: [cap, cn > 1 ? cn + ' compartments' : ''].filter(Boolean).join(' · '), long: '', vtype: insp.vtype }; }
+    }
+    if (!SALE && !insp && X.specLib) {   // a specific Spec library entry on the hire quote
+      const hl = lines.find((l) => l.type === 'hire' && l.spec_id), sp = hl ? await X.specLib.get(hl.spec_id) : null;
+      if (sp) { const ph = (await Promise.all((sp.photos || []).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
+        insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim()) && !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut: null, vtype: sp.vehicle_type || '', typical: !!sp.typical };
+        unit = { title: String(hl.desc || sp.name || ''), year: '', type: '', capacity: '', long: String(sp.description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: sp.vehicle_type || '', typical: !!sp.typical }; } }
+    if (!SALE && !insp && X.hireProfile) {   // quote by category: the Hire range profile for the line's group / subgroup
+      const hl = lines.find((l) => l.type === 'hire' && (l.cat_id || l.sub_id)) || null; let cid = hl && hl.cat_id, sid = hl && hl.sub_id;
+      if (hl && !cid && sid && X.tax) { await X.tax.load(); const s = X.tax.sub(sid); cid = s && s.category_id; }
+      const pf = cid ? await X.hireProfile(cid, sid) : null;
+      if (pf) { const ph = (await Promise.all((pf.photos || []).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
+        insp = { status: 'profile', date: '', rows: (pf.spec || []).filter((r) => !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut: null, vtype: pf.vehicle_type || '', typical: true };
+        unit = { title: String(hl.desc || '').replace(/ › /, ' – '), year: '', type: '', capacity: '', long: String(pf.description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: pf.vehicle_type || '', typical: true }; }
+    }
     if (!SALE && X.fleetReg) { const FR = X.fleetReg, l0 = lines[0] || {}, u = (l0.units || []).map((x) => FR.units().find((y) => FR.norm(y.unit) === FR.norm(x))).find(Boolean), c = l0.cat_id ? FR.cat(l0.cat_id) : u ? FR.cat(u.category_id) : null;
-      const ph = (u && u.photo_url) || (c && c.photo_url); if (ph) unit = { photo: ph }; }
+      const ph = (u && u.photo_url) || (c && c.photo_url); if (ph && !unit) unit = { photo: ph }; }
     if (insp && insp.photos.length) makeGallery(q, insp.photos);
-    if (SALE && q.id && X.unitSpec) { try { const S = X.unitSpec(unit || {}, insp); if (S.has) { const snap = { title: (unit && unit.title) || '', sub: S.sub, desc: S.desc, hl: S.HL, comps: S.comps, cu: S.CU, total: S.compTotal, groups: S.groups.filter((g) => g.rows.length).map((g) => ({ t: g.t, k: g.k, rows: g.rows.map((r) => [r[1], r[2]]) })) };
+    if (q.id && X.unitSpec && insp) { try { const S = X.unitSpec(unit || {}, insp); if (S.has) { const snap = { title: (unit && unit.title) || '', sub: S.sub, desc: S.desc, hl: S.HL, comps: S.comps, cu: S.CU, total: S.compTotal, groups: S.groups.filter((g) => g.rows.length).map((g) => ({ t: g.t, k: g.k, rows: g.rows.map((r) => [r[1], r[2]]) })) };
         api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ unit_spec: snap }) }).catch(() => {}); } } catch (e) { /* the PDF still opens */ } }
     const link = q.share_token && q.id ? linkFor(q) : '';
     w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, link, print: !(opt && opt.noPrint) }, base)); w.document.close();

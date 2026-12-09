@@ -145,14 +145,14 @@
     // ---- the numbers: a blank price shows nothing, and "show prices" off hides every price ----
     const SHOW = q.show_prices !== false, priced = (l) => SHOW && l.rate !== '' && l.rate != null && !isNaN(+l.rate);
     const isColl = (l) => /collect/i.test(l.desc || '') && !(l.rate !== '' && l.rate != null && +l.rate > 0);
-    const collLine = SALE ? m.extras.find(isColl) : null, delLine = m.extras.find((l) => /deliver/i.test(l.desc || ''));
+    const collLine = m.extras.find(isColl), delLine = m.extras.find((l) => /deliver/i.test(l.desc || ''));
     // where the buyer takes the unit from – its own panel on page 2, not a line in the price table
-    const HO = q.handover || (collLine ? { mode: 'yard', place: 'Compton’s Yard', address: collLine.notes || 'Grovebury Road, Leighton Buzzard LU7 4TS' } : delLine ? { mode: 'delivery' } : SALE ? { mode: 'yard', place: 'Compton’s Yard', address: 'Grovebury Road, Leighton Buzzard LU7 4TS' } : null);
+    const HO = q.handover || (collLine ? { mode: 'yard', place: 'Compton’s Yard', address: collLine.notes || 'Grovebury Road, Leighton Buzzard LU7 4TS' } : delLine || !SALE ? { mode: 'delivery', address: q.site || '' } : { mode: 'yard', place: 'Compton’s Yard', address: 'Grovebury Road, Leighton Buzzard LU7 4TS' });
     const main = m.lines, ex = m.extras.filter((l) => l !== collLine), amt = (l) => (priced(l) ? (+l.qty || 0) * (+l.rate || 0) : 0);
     const once = ex.filter((l) => l.per !== 'week').reduce((s, l) => s + amt(l), 0), wkx = ex.filter((l) => l.per === 'week').reduce((s, l) => s + amt(l), 0);
     const hireWk = main.filter((l) => l.type === 'hire').reduce((s, l) => s + amt(l), 0), sale = main.filter((l) => l.type !== 'hire').reduce((s, l) => s + amt(l), 0);
     const totalEx = sale + once + wkx * 52 / 12, vat = totalEx * 0.2, anyPrice = [...main, ...ex].some(priced), mainPriced = main.some(priced);
-    const title = SALE ? (U.title || (main[0] || {}).desc || 'Your quotation') : ((main[0] || {}).desc || 'Your hire quotation') + (main.length > 1 ? ' + ' + (main.length - 1) + ' more' : '');
+    const title = SALE ? (U.title || (main[0] || {}).desc || 'Your quotation') : (U.title || String((main[0] || {}).desc || 'Your hire quotation').split(' – ')[0]) + (main.length > 1 ? ' + ' + (main.length - 1) + ' more' : '');
     const sub1 = SALE ? [U.year, U.type].filter(Boolean).join(' ') : (main[0] && main[0].term ? 'Minimum term ' + main[0].term + ' months' : 'Hire quotation');
     const nU = main.reduce((s, l) => s + (+l.qty || 1), 0);
     const sub2 = SALE ? (U.capacity || '') : nU + ' unit' + (nU === 1 ? '' : 's') + (mainPriced ? ' · ' + gbp((hireWk + wkx) * 52 / 12) + ' a month' : '');
@@ -185,7 +185,7 @@
       return `<tr><td><b>${esc(l.desc || '')}</b>${d || (l.units && l.units.length) ? `<div class="d">${l.units && l.units.length ? 'Unit' + (l.units.length > 1 ? 's' : '') + ': ' + esc(l.units.join(', ')) + (d ? ' · ' : '') : ''}${esc(d)}</div>` : ''}</td><td>${p || qn > 1 || l.type !== 'charge' ? qn : ''}</td><td>${p ? gbp2(l.rate) + (wk ? '<div class="d">a week</div>' : '') : ''}</td>${SALE ? '' : `<td>${hire && l.term ? l.term + ' months' : ''}</td>`}<td>${p ? `<b>${gbp2(amt(l))}</b>${wk ? '<div class="d">a week</div>' : ''}` : ''}</td></tr>`; };
     const tots = !anyPrice ? '' : SALE ? `${sale ? `<div><span>Unit price</span><b>${gbp(sale)}</b></div>` : ''}${once || wkx ? `<div><span>Extras</span><b>${gbp(once + wkx * 52 / 12)}</b></div>` : ''}<div><span>Total ex VAT</span><b>${gbp(totalEx)}</b></div><div><span>VAT 20%</span><b>${gbp(vat)}</b></div><div class="m"><span>Total to pay</span><b>${gbp(totalEx + vat)}</b><i>including VAT</i></div>`
       : `${hireWk ? `<div><span>Hire</span><b>${gbp(hireWk)} / wk</b></div>` : ''}${wkx ? `<div><span>Weekly extras</span><b>${gbp(wkx)} / wk</b></div>` : ''}${once ? `<div><span>One-off extras</span><b>${gbp(once)}</b></div>` : ''}${hireWk + wkx ? `<div class="m"><span>Per month, ex VAT</span><b>${gbp((hireWk + wkx) * 52 / 12)}</b><i>${gbp(hireWk + wkx)} a week × 52 ÷ 12</i></div>` : ''}`;
-    const hoBox = !HO || !SALE ? '' : `<div style="flex:0 1 270px;background:#F4F7FC;border:1px solid var(--line);border-left:4px solid var(--or);border-radius:6px;padding:7px 11px;display:flex;gap:9px;align-items:flex-start">${ico('pin', 24)}<div style="font-size:9.5px;line-height:1.45;color:var(--grey)">${HO.mode === 'delivery'
+    const hoBox = !HO ? '' : `<div style="flex:0 1 270px;background:#F4F7FC;border:1px solid var(--line);border-left:4px solid var(--or);border-radius:6px;padding:7px 11px;display:flex;gap:9px;align-items:flex-start">${ico('pin', 24)}<div style="font-size:9.5px;line-height:1.45;color:var(--grey)">${HO.mode === 'delivery'
         ? `<b style="color:var(--dk);font-size:10.5px">Delivery to your site</b><br>${esc(HO.address || q.site || 'Address to be confirmed')}`
         : `<b style="color:var(--dk);font-size:10.5px">Collection from ${esc(HO.place || 'Compton’s Yard')}</b><br>${esc(HO.address || '')}`}</div></div>`;
     const terms = String(q.terms || '').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -200,7 +200,7 @@
     const p2 = `<div class="sheet">${HDR}${head('Your quotation', `${esc((q.ref || '') + (q.version > 1 ? ' v' + q.version : ''))} · ${fd(q.quote_date).toUpperCase()} · VALID UNTIL ${fd(q.valid_until).toUpperCase()}`)}
       <div class="stack p2" style="top:142px;height:${FT - 156}px">
         ${q.intro ? `<div class="body" style="font-size:11px">${esc(q.intro)}</div>` : ''}
-        <div class="row">${card('contact', 'PREPARED FOR', kv([['Company', '<span style="font-weight:700">' + esc(q.customer || '') + '</span>'], ['Address', addr], ['Contact', esc(q.contact_name || '')], ['Email', esc(q.contact_email || '')], ['Phone', esc(q.contact_phone || '')], ['Site / delivery', esc(q.site || '')]]))}
+        <div class="row">${card('contact', 'PREPARED FOR', kv([['Company', '<span style="font-weight:700">' + esc(q.customer || '') + '</span>'], ['Address', addr], ['Contact', esc(q.contact_name || '')], ['Email', esc(q.contact_email || '')], ['Phone', esc(q.contact_phone || '')]]))}
           ${card('answers', 'YOUR CONTACT', kv([['Name', esc(m.who)], ['Phone', C.phone + (SALE ? ', option 1' : ', option 2')], ['Email', C.mail], ['Company', 'Compton Tankers']]))}</div>
         ${card('tick', SALE ? 'WHAT YOU ARE BUYING' : 'WHAT YOU ARE HIRING', `<table class="li"><tr><th>Description</th><th>Qty</th><th>${SALE ? 'Price' : 'Rate'}</th>${SALE ? '' : '<th>Min term</th>'}<th>Total</th></tr>${main.map(row).join('')}${ex.length ? `<tr class="sub"><td colspan="${SALE ? 4 : 5}">${ex.some(priced) ? 'EXTRAS' : 'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}` : ''}</table><div style="margin-top:auto;padding-top:10px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between">${hoBox}${tots ? `<div class="tots" style="margin-top:0">${tots}</div>` : ''}</div>`, 'flex:1 1 auto!important;display:flex;flex-direction:column;min-height:250px')}
         ${terms.length ? card('terms', 'TERMS', `<ul class="tm" style="column-count:2;column-gap:22px">${terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
@@ -210,12 +210,12 @@
     // ---- sales: page 3 – the unit: description, highlights, compartment diagram and grouped specification ----
     let p3 = '', pph = '', p5 = '';
     const S = W.CT.unitSpec(U, ins), pick = S.pick, { HL, comps, CU, compTotal, desc, groups } = S;
-    if (SALE && S.has) {
+    if (S.has) {
       const cards = groups.filter((g) => g.rows.length || g.note).map((g) => `<div class="card sc">${`<div class="hd">${ico(g.k, 26)}<h3 style="font-size:13px">${g.t}</h3></div><div class="ul"></div>`}${g.rows.map(([, l, v]) => `<div class="kv"><span>${esc(l)}</span><b${v === 'Available on request' ? ' style="color:var(--grey);font-weight:500;font-style:italic"' : ''}>${esc(v)}</b></div>`).join('')}${g.note ? `<div class="body" style="font-size:9.5px;margin-top:${g.rows.length ? 6 : 0}px">${esc(g.note)}</div>` : ''}</div>`).join('');
       const compBar = comps.length > 1 ? `<div class="card" style="padding:10px 16px"><div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:11px;font-weight:700;color:var(--dk)">COMPARTMENTS <span style="color:var(--grey);font-weight:500">front to rear</span></div><div style="font-size:11px;font-weight:700;color:var(--or)">${compTotal.toLocaleString('en-GB')}${CU} total</div></div>
           <div style="display:flex;gap:4px;margin-top:8px;height:46px;align-items:stretch">${comps.map((c, i) => `<div style="flex:${c} 1 0;background:${i % 2 ? '#164698' : '#0B2A66'};border-radius:${i === 0 ? '14px 4px 4px 14px' : i === comps.length - 1 ? '4px 14px 14px 4px' : '4px'};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15"><span style="font-size:8px;color:#FDBA8C;font-weight:600">C${i + 1}</span><b style="font-size:11px">${c.toLocaleString('en-GB')}${CU === ' L' ? ' L' : ' gal'}</b></div>`).join('')}</div></div>` : '';
       const hl = HL.length ? `<div style="display:grid;grid-template-columns:repeat(${HL.length},1fr);gap:8px">${HL.map(([k, v, l]) => `<div style="background:#F4F7FC;border:1px solid var(--line);border-radius:8px;padding:9px 8px;display:flex;gap:8px;align-items:center">${ico(k, 30)}<div style="min-width:0"><div style="font-size:12.5px;font-weight:700;color:var(--dk);line-height:1.15">${esc(v)}</div><div style="font-size:8.5px;color:var(--grey);text-transform:uppercase;letter-spacing:.3px;margin-top:2px">${esc(l)}</div></div></div>`).join('')}</div>` : '';
-      const sub = ins && ins.status === 'spec' ? 'TO THE MANUFACTURER’S SPECIFICATION' : ins ? 'INSPECTED ' + esc(ins.date).toUpperCase() + (ins.status === 'reviewed' ? ' · CHECKED BY COMPTON TANKERS' : '') : 'THE UNIT ON THIS QUOTATION';
+      const sub = ins && ins.typical ? 'TYPICAL UNIT – THE ONE SUPPLIED MAY DIFFER IN DETAIL' : ins && ins.status === 'spec' ? 'TO THE MANUFACTURER’S SPECIFICATION' : ins ? 'INSPECTED ' + esc(ins.date).toUpperCase() + (ins.status === 'reviewed' ? ' · CHECKED BY COMPTON TANKERS' : '') : 'THE UNIT ON THIS QUOTATION';
       p3 = `<div class="sheet">${HDR}${head(esc(title), sub)}
         <div class="stack" style="top:150px;height:${FT - 162}px">
           ${card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(desc)}</div>`)}
@@ -224,14 +224,39 @@
         </div>${FOOT}</div>`;
     }
     // ---- sales: every photo at its own 4:3 shape (nothing trimmed), six to a page; a short last page gets bigger photos ----
-    if (SALE && photos.length) {
-      const per = 6, n = Math.ceil(photos.length / per);
+    // hire quotes show just the four corner shots; sales quotes show every photo
+    const PH = SALE ? photos : (() => { const want = [/front.*driver/i, /front.*pass/i, /rear.*driver/i, /rear.*pass/i], got = want.map((re) => photos.find((x) => re.test(x.label || ''))).filter(Boolean); return (got.length ? got : photos).slice(0, 4); })();
+    if (PH.length) {
+      const photos = PH, per = 6, n = Math.ceil(photos.length / per);
       for (let k = 0; k < photos.length; k += per) {
         const set = photos.slice(k, k + per), w = set.length <= 2 ? 560 : set.length <= 4 ? 368 : 350, cols = set.length <= 2 ? 1 : 2;
-        pph += `<div class="sheet">${HDR}${head('Photos', esc(title).toUpperCase() + (n > 1 ? ' · ' + (k / per + 1) + ' OF ' + n : ''))}
+        pph += `<div class="sheet">${HDR}${head('Photos', (ins && ins.typical ? 'TYPICAL UNIT · ' : '') + esc(title).toUpperCase() + (n > 1 ? ' · ' + (k / per + 1) + ' OF ' + n : ''))}
           ${LINK && k === 0 ? `<a class="a" href="${esc(LINK)}#photos" style="right:24px;top:100px;background:var(--or);color:#fff;font-weight:700;font-size:11px;padding:8px 14px;border-radius:6px;text-decoration:none">View every photo in high resolution →</a>` : ''}
           <div class="a" style="left:0;width:${SW}px;top:150px;display:grid;grid-template-columns:repeat(${cols},${w}px);justify-content:center;gap:10px 14px">${set.map((x) => `<figure style="margin:0"><img class="pic" src="${x.src}" style="width:${w}px;height:${Math.round(w * 3 / 4)}px;object-fit:cover"><figcaption style="font-size:9.5px;color:var(--grey);margin-top:3px">${esc(x.label || '')}</figcaption></figure>`).join('')}</div>${FOOT}</div>`;
       }
+    }
+    // ---- hire: last page – on hire, ready to go; why hire from us, workshops, buying ----
+    if (!SALE && (S.has || photos.length)) {
+      const front = (photos.find((x) => /front/i.test(x.label || '')) || photos[0] || {}).src || '';
+      const h0 = main.find((l) => l.type === 'hire') || {}, isADR = /petrol|fuel|bitumen|adr/i.test([U.vtype, title].join(' '));
+      const hd = [['Rate', priced(h0) ? gbp(h0.rate) + ' per week + VAT' : 'On request'], ['Minimum term', h0.term ? h0.term + ' months' : 'To be agreed'], ['Units', String(nU)], [HO && HO.mode === 'delivery' ? 'Delivery to' : 'Collection from', HO ? esc(HO.mode === 'delivery' ? (HO.address || q.site || 'Your site') : (HO.place || 'Compton’s Yard')) : 'To be agreed'], ['Quote valid until', fd(q.valid_until)]];
+      p5 = `<div class="sheet"><img class="a" src="${P}bg_swoosh.png" style="right:-150px;top:-240px;height:700px"><img class="a" src="${P}compton-logo.png" style="right:34px;top:30px;width:210px">
+        <div class="a" style="left:40px;top:60px;font-size:44px;font-weight:700;color:var(--dk);line-height:1.2;letter-spacing:-.6px">For hire.<br>Ready to go.</div><div class="a" style="left:40px;top:182px;width:52px;height:5px;background:var(--or)"></div>
+        <div class="a body" style="left:40px;top:208px;width:${front ? 390 : SW - 80}px;font-size:12px;line-height:1.65">${esc(`This ${title} is available for hire. Every unit is inspected, photographed and documented before it goes out, so you know exactly what you are getting.`)}<br><br>Compton Tankers deals straight: quick answers, clear options, fair terms and one experienced point of contact from enquiry to off-hire.</div>
+        ${front ? `<img class="a pic" src="${front}" style="left:454px;top:128px;width:300px;height:225px">` : ''}
+        <div class="stack" style="top:400px;height:${FT - 420}px;gap:18px;justify-content:space-between">
+          <div class="card" style="padding:20px 24px"><div style="display:flex;align-items:center;gap:12px">${ico('terms', 44)}<div><div style="font-size:16px;font-weight:700;color:var(--dk)">WHY HIRE FROM COMPTON TANKERS</div><div style="font-size:9.5px;color:var(--grey)">Specialists in waste, industrial and fuel tanker hire.</div></div></div>
+            <div style="display:flex;gap:30px;margin-top:16px"><div style="flex:1"><ul class="tm" style="font-size:11px;line-height:1.9">${['A hire fleet of over 250 waste, industrial and fuel tankers', 'Short-term hire, long-term hire, rent to buy or outright purchase', 'One experienced contact from enquiry to off-hire', 'Backed by our own specialist tanker workshops'].map((t) => `<li>${t}</li>`).join('')}</ul></div>
+            <div style="width:270px"><div style="font-size:10px;font-weight:700;color:var(--or);margin-bottom:2px">THIS HIRE</div>${hd.map(([a, b]) => `<div class="kv" style="padding:5px 0;font-size:11px"><span>${a}</span><b>${b}</b></div>`).join('')}</div></div></div>
+          <div class="row">
+            <div class="card" style="padding:20px 24px"><div style="display:flex;align-items:center;gap:12px">${ico('workshop', 50)}<div><div style="font-size:16px;font-weight:700;color:var(--dk);line-height:1.15">KEPT ON THE ROAD</div><div style="font-size:9.5px;color:var(--or);font-weight:600;margin-top:2px">COMPTON SPECIALIST WORKSHOPS</div></div></div>
+              <div style="font-size:11.5px;line-height:1.6;color:var(--grey);margin-top:14px">Our specialist tanker workshops look after our hire fleet:</div>
+              <ul class="tm" style="margin-top:8px;font-size:11px;line-height:1.9">${['Servicing and maintenance', 'Testing and certificate renewals', isADR ? 'ADR inspections and compliance' : 'Inspections and compliance work', 'Repairs and general tanker work'].map((t) => `<li>${t}</li>`).join('')}</ul></div>
+            <div class="card" style="padding:20px 24px;background:#0B2A66;border-color:#0B2A66"><div style="display:flex;align-items:center;gap:12px"><span style="background:#fff;border-radius:50%;padding:7px;display:inline-flex">${ico('tick', 38)}</span><div><div style="font-size:16px;font-weight:700;color:#fff;line-height:1.15">PREFER TO BUY?</div><div style="font-size:9.5px;color:#FF8A4C;font-weight:600;margin-top:2px">USED TANKERS FOR SALE</div></div></div>
+              <div style="font-size:11.5px;line-height:1.75;color:#DCE4F2;margin-top:14px">We also sell inspected used tankers, with UK delivery or worldwide export – or rent to buy and own it at the end of the hire.</div>
+              <div style="font-size:13px;color:#fff;font-weight:700;margin-top:18px">Call ${C.phone}, option 1</div></div>
+          </div>
+        </div>${FOOT}</div>`;
     }
     // ---- sales: last page – for sale, ready to go; export and workshops ----
     if (SALE) {
