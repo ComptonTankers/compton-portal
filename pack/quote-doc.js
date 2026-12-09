@@ -39,21 +39,6 @@
     ['RUNNING GEAR &amp; CERTIFICATES', 'certs', ['Suspension', 'Brake type', 'ADR class / tank code=ADR tank code', 'MOT expiry date|MOT / annual test expiry date=MOT', 'ADR expiry date=ADR', 'Tank test due date=Tank test', 'VTG plating expiry date=VTG plating']]];
   const degC = (v) => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(v).trim() + '°C' : String(v || '')), mmOf = (v) => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(v).trim() + ' mm' : String(v || ''));
   const isBit = (vt, txt) => vt === 'artic_bitumen' || /bitumen/i.test(txt || '');
-  /* bitumen key points – drawn from the answers, so they only say what we know about this unit */
-  W.CT.bitumenPoints = function (pick) {
-    const heat = pick(/^heating system/i), burner = pick(/^burner make/i), maxT = degC(pick(/maximum product temperature/i)), ins = pick(/^tank insulation/i), th = mmOf(pick(/insulation thickness/i)), clad = pick(/^cladding/i), loss = pick(/heat loss/i);
-    const dis = pick(/^discharge method/i), pump = pick(/^pump make/i), hp = pick(/heated pipework/i), adr = pick(/adr class|tank code/i), cap = pick(/total plated capacity|^capacity/i), prod = pick(/products carried/i);
-    const out = [];
-    if (heat && !/^none$/i.test(heat)) out.push('Keeps product at working temperature – ' + heat.toLowerCase() + ' heating' + (burner ? ' (' + burner + ')' : '') + (maxT ? ', up to ' + maxT : '') + '.');
-    else if (maxT) out.push('Carries product at up to ' + maxT + '.');
-    if (th || clad || /^insulated/i.test(ins)) out.push('Fully insulated' + (th ? ' – ' + th : '') + (clad ? ' under ' + clad.toLowerCase() + ' cladding' : '') + (loss ? ', losing about ' + loss : '') + ', so the load arrives hot.');
-    if (dis || pump) out.push((dis || 'Pump') + ' discharge' + (pump ? ' – ' + pump : '') + (/^y/i.test(hp) ? ', with heated pipework and valves so nothing sets in the lines' : '') + '.');
-    if (adr) out.push('ADR approved (' + adr + ') for hot bitumen and binders.');
-    if (cap) out.push(cap + ' capacity' + (prod ? ' for ' + prod.toLowerCase() : '') + '.');
-    if (out.length < 4) out.push('Built for hot bitumen, binders and emulsions, plant to site.');
-    if (out.length < 5) out.push('Backed by our specialist tanker workshops – heating, testing and ADR.');
-    return out.slice(0, 6);
-  };
   SPEC.rigid_recycler = SPEC.rigid_combi; SPEC.rigid_adr_waste = SPEC.rigid_waste;   // recyclers quote like combis, ADR waste like waste
   W.CT.quoteSpec = SPEC;   // the quote layout for each kind of unit – the Spec library asks its questions in this order
   /* a plain-English description of a unit, drafted from its inspection answers (used on quotes and as the starting point on the stock record) */
@@ -201,14 +186,17 @@
     // ---- page 1: cover ----
     const ben = (k, t, p) => `<div class="ben">${ico(k, 34)}<div><div class="bt">${t}</div><div class="bp">${p}</div></div></div>`;
     const p1 = `<div class="sheet"><img class="a" src="${P}bg_swoosh.png" style="right:-150px;top:-240px;height:700px"><img class="a" src="${P}compton-logo.png" style="right:34px;top:30px;width:210px">
-      <div class="a" style="left:40px;top:52px;height:44px;background:var(--or);color:#fff;font-weight:700;font-size:24px;display:flex;align-items:center;padding:0 22px">${SALE ? 'Sales quotation' : 'Hire quotation'}</div>
+      ${m.alt && m.alt.q ? `<div class="a" style="left:40px;top:52px;height:44px;display:flex;color:#fff;font-weight:700;font-size:24px">
+        <div style="background:var(--or);display:flex;align-items:center;padding:0 30px 0 22px;clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%)">${SALE ? 'Sales' : 'Hire'}</div>
+        <div style="background:#0B2A66;display:flex;align-items:center;padding:0 22px 0 30px;margin-left:-10px;clip-path:polygon(16px 0,100% 0,100% 100%,0 100%)">${SALE ? '&amp; hire quotation' : '&amp; sales quotation'}</div></div>`
+        : `<div class="a" style="left:40px;top:52px;height:44px;background:var(--or);color:#fff;font-weight:700;font-size:24px;display:flex;align-items:center;padding:0 22px">${SALE ? 'Sales quotation' : 'Hire quotation'}</div>`}
       <div class="a" style="left:42px;top:112px;width:440px;font-size:11px;color:var(--grey);font-weight:500;line-height:1.5">Prepared for <b style="color:var(--dk)">${esc(q.customer || '')}</b><br>${esc(q.ref || '')}${q.version > 1 ? ' v' + q.version : ''} · ${fd(q.quote_date)}</div>
       <div class="a" style="left:40px;top:172px;width:${SW - 80}px">
         <div id="c_t" style="font-size:40px;font-weight:700;color:var(--dk);letter-spacing:-.5px;line-height:1.1;max-width:${SW - 80}px">${esc(title)}</div>
         ${sub1 ? `<div style="font-size:19px;font-weight:700;color:var(--dk);margin-top:10px;text-transform:uppercase">${esc(sub1)}</div>` : ''}
         ${sub2 ? `<div style="font-size:17px;font-weight:700;color:var(--or);margin-top:4px;text-transform:uppercase">${esc(sub2)}</div>` : ''}
         <div style="display:flex;align-items:flex-end;gap:26px;margin-top:22px">${mainPriced ? `<div style="font-size:52px;font-weight:700;color:var(--or);letter-spacing:-1px;line-height:1;white-space:nowrap">${SALE ? gbp(sale) : gbp(hireWk + wkx)}<span style="font-size:19px;color:var(--dk);font-weight:600;letter-spacing:0">${SALE ? ' + VAT' : ' per week + VAT'}</span></div>` : ''}
-          <div style="font-size:10.5px;color:var(--grey);line-height:1.6;padding-bottom:4px">${SALE && mainPriced && (once || wkx) ? `Plus ${gbp(once + wkx * 52 / 12)} of extras<br>` : ''}Valid until <b style="color:var(--dk)">${fd(q.valid_until)}</b>${readyTxt ? `<br><b style="color:var(--dk)">${esc(readyTxt)}</b>` : ''}${m.alt && m.alt.q ? `<br><b style="color:var(--or)">${SALE ? 'Also available to hire' : 'Also available to buy'} – see “${SALE ? 'Rather hire?' : 'Rather buy?'}”</b>` : ''}</div></div>
+          <div style="font-size:10.5px;color:var(--grey);line-height:1.6;padding-bottom:4px">${SALE && mainPriced && (once || wkx) ? `Plus ${gbp(once + wkx * 52 / 12)} of extras<br>` : ''}Valid until <b style="color:var(--dk)">${fd(q.valid_until)}</b>${readyTxt ? `<br><b style="color:var(--dk)">${esc(readyTxt)}</b>` : ''}${m.alt && m.alt.q ? `<br><b style="color:var(--or)">${SALE ? 'Also available to hire' : 'Also available to buy'} – see page 2</b>` : ''}</div></div>
         ${heroSrc ? `<div id="c_h" style="margin-top:26px;height:470px">${heroCut ? `<img src="${heroSrc}" style="width:100%;height:100%;object-fit:contain;object-position:center bottom">` : `<img class="pic" src="${heroSrc}" style="height:100%">`}</div>` : ''}</div>
       <div class="a" style="left:20px;top:${BT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
       <div class="a" style="left:24px;top:${BT + 16}px;width:${SW - 48}px"><div style="font-size:15px;font-weight:700;color:var(--dk)">STRAIGHTFORWARD ${SALE ? 'BUYING' : 'HIRE'} FROM <span style="color:var(--or)">COMPTON TANKERS</span></div>
@@ -236,19 +224,8 @@
            <a href="${esc(LINK)}" style="display:inline-block;background:var(--or);color:#fff;font-weight:700;font-size:10.5px;padding:6px 13px;border-radius:6px;text-decoration:none">Accept &amp; sign online →</a></div>
          <div style="flex:1"><div class="body" style="font-size:9px">Or sign and return this page by email.</div><div class="sig" style="gap:6px 14px;margin-top:2px">${SIG.map((x) => `<div style="height:42px">${x}</div>`).join('')}</div></div></div>`
       : `<div class="body" style="font-size:10px">Sign and return this page, or simply reply to this quote by email.</div><div class="sig">${SIG.map((x) => `<div>${x}</div>`).join('')}</div>`;
-    const p2 = `<div class="sheet">${HDR}${head('Your quotation', `${esc((q.ref || '') + (q.version > 1 ? ' v' + q.version : ''))} · ${fd(q.quote_date).toUpperCase()} · VALID UNTIL ${fd(q.valid_until).toUpperCase()}`)}
-      <div class="stack p2" style="top:142px;height:${FT - 156}px">
-        ${q.intro ? `<div class="body" style="font-size:11px">${esc(q.intro)}</div>` : ''}
-        <div class="row">${card('contact', 'PREPARED FOR', kv([['Company', '<span style="font-weight:700">' + esc(q.customer || '') + '</span>'], ['Address', addr], ['Contact', esc(q.contact_name || '')], ['Email', esc(q.contact_email || '')], ['Phone', esc(q.contact_phone || '')]]))}
-          ${card('answers', 'YOUR CONTACT', kv([['Name', esc(m.who)], ['Phone', C.phone + (SALE ? ', option 1' : ', option 2')], ['Email', C.mail], ['Company', 'Compton Tankers']]))}</div>
-        ${card('tick', (SALE ? 'WHAT YOU ARE BUYING' : 'WHAT YOU ARE HIRING') + (m.alt && m.alt.q ? ` <span style="color:var(--or);font-size:11px;letter-spacing:.3px">· ${SALE ? 'RATHER HIRE?' : 'RATHER BUY?'} SEE THE NEXT PAGE</span>` : ''), `<table class="li"><tr><th>Description</th><th>Qty</th><th>${SALE ? 'Price' : 'Rate'}</th>${SALE ? '' : '<th>Min term</th>'}<th>Total</th></tr>${main.map(row).join('')}${ex.length ? `<tr class="sub"><td colspan="${SALE ? 4 : 5}">${ex.some(priced) ? 'EXTRAS' : 'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}` : ''}</table><div style="margin-top:auto;padding-top:10px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between"><div style="flex:0 1 280px;display:flex;flex-direction:column;gap:8px">${hoBox}${availBox}</div>${tots ? `<div class="tots" style="margin-top:0">${tots}</div>` : ''}</div>`, 'flex:1 1 auto!important;display:flex;flex-direction:column;min-height:250px')}
-        ${coverOffer}
-        ${terms.length ? card('terms', 'TERMS', `<ul class="tm" style="column-count:2;column-gap:22px">${terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
-        ${card('answers', 'TO ACCEPT', accept)}
-      </div>${FOOT}</div>`;
-
     // ---- the other way to take it: "Rather hire?" on a sales quote, "Rather buy?" on a hire quote (its own quote, linked, with its own terms) ----
-    let pAlt = '';
+    let pAlt = '', altCard = '', altTerms = '', altAccept = '';
     if (m.alt && m.alt.q) {
       const A = m.alt, aq = A.q, aSale = A.kind === 'sales', aSHOW = aq.show_prices !== false, ap = (l) => aSHOW && l.rate !== '' && l.rate != null && !isNaN(+l.rate), aamt = (l) => (ap(l) ? (+l.qty || 0) * (+l.rate || 0) : 0);
       const aMain = A.lines || [], aEx = (A.extras || []), aOnce = aEx.filter((l) => l.per !== 'week').reduce((t, l) => t + aamt(l), 0), aWkx = aEx.filter((l) => l.per === 'week').reduce((t, l) => t + aamt(l), 0);
@@ -260,15 +237,29 @@
       const aTerms = String(aq.terms || '').split('\n').map((x) => x.trim()).filter(Boolean);
       const aHO = aq.handover, aHoBox = !aHO ? '' : `<div style="flex:0 1 270px;background:#F4F7FC;border:1px solid var(--line);border-left:4px solid var(--or);border-radius:6px;padding:7px 11px;display:flex;gap:9px;align-items:flex-start">${ico('pin', 24)}<div style="font-size:9.5px;line-height:1.45;color:var(--grey)">${aHO.mode === 'delivery' ? `<b style="color:var(--dk);font-size:10.5px">Delivery to your site</b><br>${esc(aHO.address || aq.site || 'Address to be confirmed')}` : `<b style="color:var(--dk);font-size:10.5px">Collection from ${esc(aHO.place || 'Compton’s Yard')}</b><br>${esc(aHO.address || '')}`}</div></div>`;
       const TT = aSale ? 'Rather buy?' : 'Rather hire?';
-      pAlt = `<div class="sheet">${HDR}${head(TT, `${esc((aq.ref || '') + (aq.version > 1 ? ' v' + aq.version : ''))} · THE SAME ${esc((title || 'UNIT').toUpperCase())} ${aSale ? 'TO BUY OUTRIGHT' : 'ON HIRE'} · VALID UNTIL ${fd(aq.valid_until).toUpperCase()}`)}
-        <div class="stack p2" style="top:142px;height:${FT - 156}px">
-          <div class="body" style="font-size:11px">${aSale ? 'If you would rather own it, the same unit is available to buy outright. The photos and specification in this quotation apply to both options.' : 'If you would rather not buy outright, the same unit is available on hire. The photos and specification in this quotation apply to both options.'}</div>
-          ${card('tick', aSale ? 'WHAT YOU COULD BUY' : 'WHAT YOU COULD HIRE', `<table class="li"><tr><th>Description</th><th>Qty</th><th>${aSale ? 'Price' : 'Rate'}</th>${aSale ? '' : '<th>Min term</th>'}<th>Total</th></tr>${aMain.map(arow).join('')}${aEx.length ? `<tr class="sub"><td colspan="${aSale ? 4 : 5}">${aEx.some(ap) ? 'EXTRAS' : 'ALSO INCLUDED'}</td></tr>${aEx.map(arow).join('')}` : ''}</table><div style="margin-top:auto;padding-top:10px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between">${aHoBox}${atots ? `<div class="tots" style="margin-top:0">${atots}</div>` : ''}</div>`)}
-          ${aTerms.length ? card('terms', aSale ? 'PURCHASE TERMS' : 'HIRE TERMS', `<ul class="tm" style="column-count:2;column-gap:22px">${aTerms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
-          ${card('answers', 'TO TAKE THIS OPTION', `<div class="body" style="font-size:10.5px">${A.link ? `Accept online and choose <b>${aSale ? 'Buy' : 'Hire'}</b> – <a href="${esc(A.link)}" style="color:var(--or);font-weight:700">accept &amp; sign this option online →</a><br>` : ''}Or tell us you would like the ${aSale ? 'purchase' : 'hire'} option (quote ${esc(aq.ref || '')}) and we will send the paperwork.</div>`)}
-        </div>${FOOT}</div>`;
+      altCard = card('tick', (aSale ? 'OR BUY IT OUTRIGHT' : 'OR HIRE IT INSTEAD') + ` <span style="color:var(--grey);font-size:10px;font-weight:500;letter-spacing:.2px">· ${esc((aq.ref || '') + (aq.version > 1 ? ' v' + aq.version : ''))} · VALID UNTIL ${fd(aq.valid_until).toUpperCase()}</span>`, `<div class="body" style="font-size:9.5px;margin:-2px 0 6px">${aSale ? 'The same unit, to buy outright' : 'The same unit, on hire'} – choose one option or the other. The photos and specification in this quotation apply to both.</div>` + `<table class="li"><tr><th>Description</th><th>Qty</th><th>${aSale ? 'Price' : 'Rate'}</th>${aSale ? '' : '<th>Min term</th>'}<th>Total</th></tr>${aMain.map(arow).join('')}${aEx.length ? `<tr class="sub"><td colspan="${aSale ? 4 : 5}">${aEx.some(ap) ? 'EXTRAS' : 'ALSO INCLUDED'}</td></tr>${aEx.map(arow).join('')}` : ''}</table><div style="margin-top:auto;padding-top:10px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between">${aHoBox}${atots ? `<div class="tots" style="margin-top:0">${atots}</div>` : ''}</div>`);
+      altTerms = aTerms.length ? card('terms', aSale ? 'PURCHASE TERMS' : 'HIRE TERMS', `<ul class="tm" style="column-count:2;column-gap:22px">${aTerms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : '';
+      altAccept = `<div class="body" style="font-size:10.5px"><b style="color:var(--dk)">To take the ${aSale ? 'purchase' : 'hire'} option instead (${esc(aq.ref || '')}):</b> ${A.link ? `Accept online and choose <b>${aSale ? 'Buy' : 'Hire'}</b> – <a href="${esc(A.link)}" style="color:var(--or);font-weight:700">accept &amp; sign this option online →</a><br>` : ''}Or tell us you would like the ${aSale ? 'purchase' : 'hire'} option (quote ${esc(aq.ref || '')}) and we will send the paperwork.</div>`;
     }
+    const p2 = `<div class="sheet">${HDR}${head(altCard ? (SALE ? 'Your quotation – buy or hire' : 'Your quotation – hire or buy') : 'Your quotation', `${esc((q.ref || '') + (q.version > 1 ? ' v' + q.version : ''))} · ${fd(q.quote_date).toUpperCase()} · VALID UNTIL ${fd(q.valid_until).toUpperCase()}`)}
+      <div class="stack p2" style="top:142px;height:${FT - 156}px">
+        ${q.intro ? `<div class="body" style="font-size:11px">${esc(q.intro)}</div>` : ''}
+        <div class="row">${card('contact', 'PREPARED FOR', kv([['Company', '<span style="font-weight:700">' + esc(q.customer || '') + '</span>'], ['Address', addr], ['Contact', esc(q.contact_name || '')], ['Email', esc(q.contact_email || '')], ['Phone', esc(q.contact_phone || '')]]))}
+          ${card('answers', 'YOUR CONTACT', kv([['Name', esc(m.who)], ['Phone', C.phone + (SALE ? ', option 1' : ', option 2')], ['Email', C.mail], ['Company', 'Compton Tankers']]))}</div>
+        ${card('tick', (SALE ? 'WHAT YOU ARE BUYING' : 'WHAT YOU ARE HIRING') + (altCard ? ` <span style="color:var(--or);font-size:11px;letter-spacing:.3px">· OR ${SALE ? 'HIRE' : 'BUY'} IT – SEE BELOW</span>` : ''), `<table class="li"><tr><th>Description</th><th>Qty</th><th>${SALE ? 'Price' : 'Rate'}</th>${SALE ? '' : '<th>Min term</th>'}<th>Total</th></tr>${main.map(row).join('')}${ex.length ? `<tr class="sub"><td colspan="${SALE ? 4 : 5}">${ex.some(priced) ? 'EXTRAS' : 'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}` : ''}</table><div style="margin-top:auto;padding-top:10px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between"><div style="flex:0 1 280px;display:flex;flex-direction:column;gap:8px">${hoBox}${availBox}</div>${tots ? `<div class="tots" style="margin-top:0">${tots}</div>` : ''}</div>`, altCard ? '' : 'flex:1 1 auto!important;display:flex;flex-direction:column;min-height:250px')}
+        ${altCard}
+        ${coverOffer}
+        ${altCard ? '' : terms.length ? card('terms', 'TERMS', `<ul class="tm" style="column-count:2;column-gap:22px">${terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
+        ${altCard ? '' : card('answers', 'TO ACCEPT', accept)}
+      </div>${FOOT}</div>`;
 
+    // with a second option the terms of both and the acceptance go together on the next page
+    if (altCard) pAlt = `<div class="sheet">${HDR}${head('Terms &amp; acceptance', `${esc(q.ref || '')} ${SALE ? 'TO BUY' : 'ON HIRE'} · OR ${esc(m.alt.q.ref || '')} ${SALE ? 'ON HIRE' : 'TO BUY'} – ONE OPTION OR THE OTHER`)}
+      <div class="stack p2" style="top:142px;height:${FT - 156}px">
+        ${terms.length ? card('terms', SALE ? 'PURCHASE TERMS' : 'HIRE TERMS', `<ul class="tm" style="column-count:2;column-gap:22px">${terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
+        ${altTerms}
+        ${card('answers', 'TO ACCEPT', accept + `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">${altAccept}</div>`)}
+      </div>${FOOT}</div>`;
     // ---- sales: page 3 – the unit: description, highlights, compartment diagram and grouped specification ----
     let p3 = '', pph = '', p5 = '';
     const S = W.CT.unitSpec(U, ins), pick = S.pick, { HL, comps, CU, compTotal, desc, groups } = S;
@@ -280,8 +271,7 @@
       const sub = ins && ins.typical ? 'TYPICAL UNIT – THE ONE SUPPLIED MAY DIFFER IN DETAIL' : ins && ins.status === 'spec' ? 'TO THE MANUFACTURER’S SPECIFICATION' : ins ? 'INSPECTED ' + esc(ins.date).toUpperCase() + (ins.status === 'reviewed' ? ' · CHECKED BY COMPTON TANKERS' : '') : 'THE UNIT ON THIS QUOTATION';
       p3 = `<div class="sheet">${HDR}${head(esc(title), sub)}
         <div class="stack" style="top:150px;height:${FT - 162}px">
-          ${S.BIT ? `<div class="row">${card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(desc)}</div>`)}${card('heat', 'KEY POINTS', `<ul class="tm" style="font-size:10.5px">${W.CT.bitumenPoints(pick).map((t) => `<li style="font-size:10.5px">${esc(t)}</li>`).join('')}</ul>`, 'flex:0 0 46%')}</div>`
-            : card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(desc)}</div>`)}
+          ${card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(desc)}</div>`)}
           ${hl}${compBar}
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch">${cards}</div>
         </div>${FOOT}</div>`;
@@ -299,8 +289,9 @@
       }
     }
     // the back page picture: a real photo (front first); with only cut-outs (a new build) the second cut-out, or the cover one – drawn on white, never in a box
-    const BACK = (() => { const r = photos.find((x) => /front/i.test(x.label || '')) || photos[0]; if (r && r.src) return { src: r.src, cut: false };
-      const cs = (ins && ins.cuts) || []; const c = cs[1] || cs[0] || (heroCut ? heroSrc : ''); return c ? { src: c, cut: true } : { src: '', cut: false }; })();
+    const BACK = (() => { const cs = (ins && ins.cuts) || [], c = (ins && ins.backCut) || cs.find((x) => x && x !== heroSrc); if (c) return { src: c, cut: true };   // the other cut-out – the opposite side to the cover
+      const r = photos.find((x) => /rear/i.test(x.label || '')) || photos.find((x) => /front/i.test(x.label || '')) || photos[0]; if (r && r.src) return { src: r.src, cut: false };
+      return heroCut && heroSrc ? { src: heroSrc, cut: true } : { src: '', cut: false }; })();
     // ---- hire: last page – on hire, ready to go; why hire from us, workshops, buying ----
     if (!SALE && (S.has || photos.length)) {
       const front = BACK.src;

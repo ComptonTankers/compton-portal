@@ -21,9 +21,13 @@
   const num = (s) => { const n = parseFloat(String(s || '').replace(/[£,]/g, '')); return isNaN(n) ? null : n; };
   let P = [], PALL = [], SSTOCK = [], DIV = 'hire', DEALS = [], TYPES = [], FILTER = 'open';
 
+  let EO = {};
+  const eo = (d) => { const o = EO[d.id]; return o ? `<div class="small" style="color:#B45309;font-weight:600;margin-top:2px" title="Offered together on one quote – the customer takes one or the other, not both">⇄ Either/or with ${o.division === 'sales' ? 'sale' : 'hire'} ${esc(o.ref || '')} – only one will go ahead</div>` : ''; };
   async function load() {
     const [p, d, t] = await Promise.all([all('pipeline', 'updated_at.desc'), api('fleet_deals?select=local_id,name,customer,summary,payload&order=updated_at.desc').catch(() => []), api('hire_types?select=type&order=type').catch(() => [])]);
     PALL = p; P = p.filter((x) => (x.division || 'hire') === DIV); DEALS = d; TYPES = [...new Set(t.map((x) => x.type))];
+    // a sales quote and a hire quote offered together are either/or – only one can go ahead
+    try { const lq = await api('quotes?select=id,ref,division,pipeline_id,linked_id,status&linked_id=not.is.null'); EO = {}; lq.forEach((q) => { const o = lq.find((x) => x.id === q.linked_id); if (q.pipeline_id && o) EO[q.pipeline_id] = o; }); } catch (e) { EO = {}; }
     if (DIV === 'sales') SSTOCK = await api('stock?select=id,reg,asking_price,status&status=not.in.(sold,moved_to_hire,written_off)&order=reg').catch(() => []);
   }
 
@@ -52,7 +56,7 @@ tilesHtml() +
       `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="mini pri2" id="pl_new">+ New sales enquiry</button><a class="mini" href="#/p-quotes?div=sales">Sales quotes</a>
         <label class="small">Show <select id="pl_f" style="width:auto">${[['open', 'Open deals'], ['all', 'Everything'], ...STAGES.map((s) => [s, s])].map(([k, v]) => `<option value="${k}" ${k === FILTER ? 'selected' : ''}>${v}</option>`).join('')}</select></label><span id="pl_msg" class="small"></span></div><div id="pl_form"></div>
         <div class="box2" style="margin-top:10px"><table><thead><tr><th>Ref</th><th>Customer</th><th>Unit</th><th class="n">Sale price</th><th>Stage</th><th class="n" title="Your own estimate – type it in">Probability</th><th title="The month you expect the sale to complete">Completion</th><th>Next action</th><th></th></tr></thead><tbody>
-        ${shown.map((d) => { const st = STK.find((x) => x.id === d.stock_id); return `<tr><td>${esc(d.ref || '')}</td><td><b>${esc(d.customer)}</b>${d.contact_name ? `<div class="small muted">${esc(d.contact_name)}</div>` : ''}</td>
+        ${shown.map((d) => { const st = STK.find((x) => x.id === d.stock_id); return `<tr><td>${esc(d.ref || '')}</td><td><b>${esc(d.customer)}</b>${d.contact_name ? `<div class="small muted">${esc(d.contact_name)}</div>` : ''}${eo(d)}</td>
           <td>${st ? `<a href="#/p-sales?s=${st.id}">${esc(String(st.reg).split(/\s+[-–]\s+/)[0])}</a><div class="small muted">${esc(d.kit || '')}</div>` : esc(d.kit || '')}</td><td class="n"><b>${d.sale_value != null ? gbp(d.sale_value) : '–'}</b></td>
           <td><select data-stage="${d.id}" class="mini" style="width:auto">${STAGES.map((s) => `<option ${s === d.stage ? 'selected' : ''}>${s}</option>`).join('')}</select>${d.stage === 'Lost' && d.lost_reason ? `<div class="small muted">${esc(d.lost_reason)}</div>` : ''}</td><td class="n" style="white-space:nowrap"><input data-prob="${d.id}" type="number" min="0" max="100" step="5" value="${prob(d)}" style="width:62px;text-align:right" title="Your estimate of the chance this sale completes">%</td>
           <td><input data-comp="${d.id}" type="month" value="${String(d.start_date || '').slice(0, 7)}" style="width:auto" title="Month you expect the sale to complete"></td>
@@ -125,7 +129,7 @@ tilesHtml() +
         <label class="small">Show <select id="pl_f">${[['open', 'Open deals'], ['all', 'Everything'], ...STAGES.map((s) => [s, s])].map(([k, v]) => `<option value="${k}" ${k === FILTER ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <span id="pl_msg" class="small"></span></div><div id="pl_form"></div>
         <div class="box2" style="margin-top:10px"><table><thead><tr><th>Ref</th><th>Customer</th><th>Kit</th><th class="n">Qty</th><th class="n">£/wk</th><th class="n">£/month</th><th>Stage</th><th class="n">Prob.</th><th>Start</th><th>Next action</th><th class="n">Up-front cash</th><th></th></tr></thead><tbody>
-        ${shown.length ? shown.map((d) => `<tr><td>${esc(d.ref || '')}</td><td><b>${esc(d.customer)}</b>${d.sector ? `<div class="small muted">${esc(d.sector)}</div>` : ''}</td><td>${esc(d.kit || '')}${d.fleet_type ? `<div class="small muted">${esc(d.fleet_type)}</div>` : ''}</td>
+        ${shown.length ? shown.map((d) => `<tr><td>${esc(d.ref || '')}</td><td><b>${esc(d.customer)}</b>${d.sector ? `<div class="small muted">${esc(d.sector)}</div>` : ''}${eo(d)}</td><td>${esc(d.kit || '')}${d.fleet_type ? `<div class="small muted">${esc(d.fleet_type)}</div>` : ''}</td>
           <td class="n">${d.qty || 1}</td><td class="n">${d.weekly_rate != null ? gbp(d.weekly_rate) : '–'}</td><td class="n">${gbp(pm(d))}</td>
           <td><select data-stage="${d.id}" class="mini">${STAGES.map((s) => `<option ${s === d.stage ? 'selected' : ''}>${s}</option>`).join('')}</select>${d.stage === 'Lost' && d.lost_reason ? `<div class="small muted">${esc(d.lost_reason)}</div>` : ''}</td>
           <td class="n">${prob(d)}%</td><td>${fd(d.start_date) || '<span class="muted">–</span>'}</td>
