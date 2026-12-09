@@ -32,6 +32,28 @@
       ['VACUUM &amp; JETTING', 'jetting', ['Vac pump make and model=Vacuum pump', 'Vac pump type', 'Vacuum pump airflow=Vacuum airflow', 'Jetting pump make and model=Jetting pump', 'Jetting pressure+Jetting flow=Jetting output', 'Main hose reel (length / bore)=Main hose reel', 'Secondary hose reel (length / bore)=Second hose reel']],
       ['CERTIFICATES &amp; PAPERWORK', 'certs', ['MOT expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'DVS star rating', 'DVS permit (London)=DVS permit', 'V5C (logbook) present?=V5C logbook', 'Number of keys=Keys', 'Service history']]]
   };
+  SPEC.artic_bitumen = [   // bitumen: heat, insulation and discharge are what the customer asks about first
+    ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Axle layout', 'Condition']],
+    ['TANK &amp; INSULATION', 'material', ['Total plated capacity=Capacity', 'Number of compartments=Compartments', 'Tank material', 'Tank insulation=Insulation', 'Insulation thickness', 'Cladding', 'Products carried']],
+    ['HEATING &amp; DISCHARGE', 'heat', ['Heating system', 'Burner make and model=Burner', 'Maximum product temperature=Max product temperature', 'Temperature gauges / control=Temperature control', 'Discharge method', 'Pump make and model=Pump', 'Heated pipework and valves=Heated pipework']],
+    ['RUNNING GEAR &amp; CERTIFICATES', 'certs', ['Suspension', 'Brake type', 'ADR class / tank code=ADR tank code', 'MOT expiry date|MOT / annual test expiry date=MOT', 'ADR expiry date=ADR', 'Tank test due date=Tank test', 'VTG plating expiry date=VTG plating']]];
+  const degC = (v) => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(v).trim() + '°C' : String(v || '')), mmOf = (v) => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(v).trim() + ' mm' : String(v || ''));
+  const isBit = (vt, txt) => vt === 'artic_bitumen' || /bitumen/i.test(txt || '');
+  /* bitumen key points – drawn from the answers, so they only say what we know about this unit */
+  W.CT.bitumenPoints = function (pick) {
+    const heat = pick(/^heating system/i), burner = pick(/^burner make/i), maxT = degC(pick(/maximum product temperature/i)), ins = pick(/^tank insulation/i), th = mmOf(pick(/insulation thickness/i)), clad = pick(/^cladding/i), loss = pick(/heat loss/i);
+    const dis = pick(/^discharge method/i), pump = pick(/^pump make/i), hp = pick(/heated pipework/i), adr = pick(/adr class|tank code/i), cap = pick(/total plated capacity|^capacity/i), prod = pick(/products carried/i);
+    const out = [];
+    if (heat && !/^none$/i.test(heat)) out.push('Keeps product at working temperature – ' + heat.toLowerCase() + ' heating' + (burner ? ' (' + burner + ')' : '') + (maxT ? ', up to ' + maxT : '') + '.');
+    else if (maxT) out.push('Carries product at up to ' + maxT + '.');
+    if (th || clad || /^insulated/i.test(ins)) out.push('Fully insulated' + (th ? ' – ' + th : '') + (clad ? ' under ' + clad.toLowerCase() + ' cladding' : '') + (loss ? ', losing about ' + loss : '') + ', so the load arrives hot.');
+    if (dis || pump) out.push((dis || 'Pump') + ' discharge' + (pump ? ' – ' + pump : '') + (/^y/i.test(hp) ? ', with heated pipework and valves so nothing sets in the lines' : '') + '.');
+    if (adr) out.push('ADR approved (' + adr + ') for hot bitumen and binders.');
+    if (cap) out.push(cap + ' capacity' + (prod ? ' for ' + prod.toLowerCase() : '') + '.');
+    if (out.length < 4) out.push('Built for hot bitumen, binders and emulsions, plant to site.');
+    if (out.length < 5) out.push('Backed by our specialist tanker workshops – heating, testing and ADR.');
+    return out.slice(0, 6);
+  };
   SPEC.rigid_recycler = SPEC.rigid_combi; SPEC.rigid_adr_waste = SPEC.rigid_waste;   // recyclers quote like combis, ADR waste like waste
   W.CT.quoteSpec = SPEC;   // the quote layout for each kind of unit – the Spec library asks its questions in this order
   /* a plain-English description of a unit, drafted from its inspection answers (used on quotes and as the starting point on the stock record) */
@@ -60,6 +82,15 @@
       jet ? jet + ' jetting pump' + (jp || jf ? ' at ' + [jp, jf].filter(Boolean).join(' / ') : '') + (r1 || r2 ? ', with ' + [r1 ? r1 + ' main' : '', r2 ? r2 + ' secondary' : ''].filter(Boolean).join(' and ') + ' hose reels' : '') + '.' : '',
       boom ? boom + ' loading boom' + (brr ? ', ' + String(brr).replace(/\s*deg(rees?)?\b/i, '°') + ' rotation' : '') + (rc ? ', ' + rc.toLowerCase() + ' remote control' : '') + '.' : ''].filter(Boolean).join(' ') : '';
     const what2 = combi ? [yr, mk, md, 'combination (jet/vac) tanker'].filter(Boolean).join(' ') : what;
+    if (isBit('', [body, typeLabel].join(' ')) || pick(/^heating system/i)) {   // bitumen: the heat story first
+      const heat = pick(/^heating system/i), burner = pick(/^burner make/i), maxT = degC(pick(/maximum product temperature/i)), th = mmOf(pick(/insulation thickness/i)), clad = pick(/^cladding/i), dis = pick(/^discharge method/i), pp = pick(/^pump make/i), hp = pick(/heated pipework/i);
+      const w = [yr, mk, md, 'bitumen tanker'].filter(Boolean).join(' ');
+      return [w.charAt(0).toUpperCase() + w.slice(1) + (tank ? ' with ' + tank : '') + '.', th || clad ? 'Insulated with ' + [th, clad ? clad.toLowerCase() + ' cladding' : ''].filter(Boolean).join(' under ') + '.' : '',
+        heat && !/^none$/i.test(heat) ? 'Heated by ' + heat.toLowerCase() + (burner ? ' (' + burner + ')' : '') + (maxT ? ', holding product at up to ' + maxT : '') + '.' : maxT ? 'Rated for product at up to ' + maxT + '.' : '',
+        dis || pp ? (dis || 'Pump') + ' discharge' + (pp ? ' – ' + pp : '') + (/^y/i.test(hp) ? ', with heated pipework and valves' : '') + '.' : '',
+        axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
+        cond ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', /^new$/i.test(cond) || !cond && !date ? '' : 'Sold as seen.'].filter(Boolean).join(' ');
+    }
     return [what2 ? what2.charAt(0).toUpperCase() + what2.slice(1) + (!combi && tank ? ' with ' + tank : '') + '.' : '', combi ? combiTxt : pump ? pump + ' vacuum pump.' : '', eng ? eng.charAt(0).toUpperCase() + eng.slice(1) + '.' : '', axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
       cond ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', /^new$/i.test(cond) ? '' : 'Sold as seen.'].filter(Boolean).join(' ');
   };
@@ -82,7 +113,10 @@
     const axle = [pick(/axle layout/i), pick(/axle manufacturer/i)].filter(Boolean).join(' · '), susp = pick(/^suspension/i), HLPUMP = pick(/vac pump make/i).split(/\s[-–]\s|,/)[0].replace(/\.$/, '');
     const wasteC = pick(/sludge|waste compartment capacity/i), waterC = pick(/clean water capacity/i), jetP = [pick(/jetting pressure/i), pick(/jetting flow/i)].filter(Boolean).join(' · ');
     const short = (v) => String(v || '').split(/\s[-–]\s|,|\(/)[0].trim(), deg = (v) => String(v || '').replace(/\s*deg(rees?)?\b/i, '°');
-    const HL = U.vtype === 'rigid_combi' || (waterC && pick(/jetting pump/i)) ? [['capacity', [wasteC ? wasteC.trim() + (waterC ? ' waste' : '') : '', waterC ? waterC.trim() + (wasteC ? ' water' : '') : ''].filter(Boolean).join(' + '), 'Tank capacity'],
+    const BIT = isBit(U.vtype, [U.type, U.title].join(' ')) || !!pick(/^heating system/i);
+    const HL = BIT ? [['capacity', capTxt, nComp && nComp !== '1' ? nComp + ' compartments' : 'Capacity'], ['heat', pick(/^heating system/i).split('(')[0].trim(), 'Heating'], ['adr', degC(pick(/maximum product temperature/i)), 'Max product temp'],
+        ['material', mmOf(pick(/insulation thickness/i)) || pick(/^tank insulation/i), 'Insulation'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
+      : U.vtype === 'rigid_combi' || (waterC && pick(/jetting pump/i)) ? [['capacity', [wasteC ? wasteC.trim() + (waterC ? ' waste' : '') : '', waterC ? waterC.trim() + (wasteC ? ' water' : '') : ''].filter(Boolean).join(' + '), 'Tank capacity'],
         ['pump', pick(/vac pump make$|vac pump make \(?make/i) || short(pick(/vac pump make/i)).split(' ')[0], [pick(/vac pump type/i), pick(/vacuum pump airflow/i)].filter(Boolean).join(' · ') || 'Vacuum pump'],
         ['jetting', short(pick(/jetting pump make/i)), jetP || 'Jetting pump'],
         ['boom', short(pick(/loading boom/i)), pick(/boom rotation/i) ? deg(pick(/boom rotation/i)) + ' rotation' : 'Loading boom'],
@@ -102,9 +136,9 @@
     if (TPL) {   // the set template for this kind of unit replaces the inspection's own grouping
       const find1 = (alts) => { for (const a of alts.split('|')) { const r = rowsOk.find(([, l]) => l.toLowerCase() === a.toLowerCase()); if (r) return r[2]; } return ''; };
       const find = (alts) => alts.split('+').map((a) => { const v = find1(a); return /rear steer|tag axle/i.test(a) ? (/^y/i.test(v) ? 'rear steer' : '') : /rotation/i.test(a) && v ? String(v).replace(/\s*deg(rees?)?\b/i, '°') + ' rotation' : v; }).filter(Boolean).join(' · ');
-      groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.filter((x) => !(ins && ins.typical && /vin|chassis n|mileage|registration$/i.test(x.split('=')[0]) && !/year/i.test(x))).map((x) => { const [alts, shownAs] = x.split('='); const v = find(alts); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
+      groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.filter((x) => !(ins && ins.typical && /vin|chassis n|mileage|registration$/i.test(x.split('=')[0]) && !/year/i.test(x))).map((x) => { const [alts, shownAs] = x.split('='); let v = find(alts); if (v && /insulation thickness/i.test(alts)) v = mmOf(v); if (v && /product temperature/i.test(alts)) v = degC(v); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
     }
-    return { pick, desc, HL, comps, CU, compTotal, groups, has: !!(U.long || rowsOk.length), sub: ins && ins.typical ? 'Typical unit – the one supplied may differ in detail' : ins && ins.status === 'spec' ? 'To the manufacturer’s specification' : ins ? 'Inspected ' + ins.date + (ins.status === 'reviewed' ? ' · checked by Compton Tankers' : '') : '' };
+    return { pick, BIT, desc, HL, comps, CU, compTotal, groups, has: !!(U.long || rowsOk.length), sub: ins && ins.typical ? 'Typical unit – the one supplied may differ in detail' : ins && ins.status === 'spec' ? 'To the manufacturer’s specification' : ins ? 'Inspected ' + ins.date + (ins.status === 'reviewed' ? ' · checked by Compton Tankers' : '') : '' };
   };
   const SW = 794, SH = 1123;   // A4 at 96 dpi
   const CSS = `@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}html,body{background:#fff}
@@ -158,6 +192,11 @@
     const sub2 = SALE ? (U.capacity || '') : nU + ' unit' + (nU === 1 ? '' : 's') + (mainPriced ? ' · ' + gbp((hireWk + wkx) * 52 / 12) + ' a month' : '');
     const photos = (ins && ins.photos) || [], heroSrc = (ins && ins.cut) || U.cut || (photos[0] || {}).src || U.photo || '', heroCut = !!((ins && ins.cut) || U.cut);
     const BT = SH - 150;   // page 1: benefit band top
+    // availability: ready now, or ready from a date (a new build) – with the offer of a hire unit to cover the wait
+    const RD = q.ready_from ? new Date(q.ready_from) : null, LATER = !!(RD && RD > new Date(Date.now() + 7 * 864e5)), RN = String(q.ready_note || '').trim();
+    const readyTxt = RD ? (LATER ? 'Ready from ' + (RD.getDate() === 1 ? RD.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : fd(q.ready_from)) : 'Available now') : RN ? '' : '';
+    const availBox = !readyTxt && !RN ? '' : `<div style="flex:none;background:#F4F7FC;border:1px solid var(--line);border-left:4px solid var(--or);border-radius:6px;padding:7px 11px;display:flex;gap:9px;align-items:flex-start">${ico('calendar', 24)}<div style="font-size:9.5px;line-height:1.45;color:var(--grey)"><b style="color:var(--dk);font-size:10.5px">${esc(readyTxt || 'Availability')}</b>${RN ? '<br>' + esc(RN) : ''}</div></div>`;
+    const coverOffer = SALE && LATER && !(m.alt && m.alt.q && m.alt.kind === 'hire') ? `<div style="background:#0B2A66;border-radius:6px;padding:10px 16px;display:flex;gap:12px;align-items:center"><span style="background:#fff;border-radius:50%;padding:5px;display:inline-flex">${ico('fast', 28)}</span><div style="flex:1"><div style="font-size:12.5px;font-weight:700;color:#fff">NEED COVER WHILE WE BUILD YOUR NEW UNIT?</div><div style="font-size:10px;color:#DCE4F2;line-height:1.5">Hire one from our fleet of over 250 tankers until it is ready – short-term hire, no long tie-in. Ask us, or call ${C.phone}, option 2.</div></div></div>` : '';
 
     // ---- page 1: cover ----
     const ben = (k, t, p) => `<div class="ben">${ico(k, 34)}<div><div class="bt">${t}</div><div class="bp">${p}</div></div></div>`;
@@ -169,7 +208,7 @@
         ${sub1 ? `<div style="font-size:19px;font-weight:700;color:var(--dk);margin-top:10px;text-transform:uppercase">${esc(sub1)}</div>` : ''}
         ${sub2 ? `<div style="font-size:17px;font-weight:700;color:var(--or);margin-top:4px;text-transform:uppercase">${esc(sub2)}</div>` : ''}
         <div style="display:flex;align-items:flex-end;gap:26px;margin-top:22px">${mainPriced ? `<div style="font-size:52px;font-weight:700;color:var(--or);letter-spacing:-1px;line-height:1;white-space:nowrap">${SALE ? gbp(sale) : gbp(hireWk + wkx)}<span style="font-size:19px;color:var(--dk);font-weight:600;letter-spacing:0">${SALE ? ' + VAT' : ' per week + VAT'}</span></div>` : ''}
-          <div style="font-size:10.5px;color:var(--grey);line-height:1.6;padding-bottom:4px">${SALE && mainPriced && (once || wkx) ? `Plus ${gbp(once + wkx * 52 / 12)} of extras<br>` : ''}Valid until <b style="color:var(--dk)">${fd(q.valid_until)}</b>${m.alt && m.alt.q ? `<br><b style="color:var(--or)">${SALE ? 'Also available to hire' : 'Also available to buy'} – see “${SALE ? 'Rather hire?' : 'Rather buy?'}”</b>` : ''}</div></div>
+          <div style="font-size:10.5px;color:var(--grey);line-height:1.6;padding-bottom:4px">${SALE && mainPriced && (once || wkx) ? `Plus ${gbp(once + wkx * 52 / 12)} of extras<br>` : ''}Valid until <b style="color:var(--dk)">${fd(q.valid_until)}</b>${readyTxt ? `<br><b style="color:var(--dk)">${esc(readyTxt)}</b>` : ''}${m.alt && m.alt.q ? `<br><b style="color:var(--or)">${SALE ? 'Also available to hire' : 'Also available to buy'} – see “${SALE ? 'Rather hire?' : 'Rather buy?'}”</b>` : ''}</div></div>
         ${heroSrc ? `<div id="c_h" style="margin-top:26px;height:470px">${heroCut ? `<img src="${heroSrc}" style="width:100%;height:100%;object-fit:contain;object-position:center bottom">` : `<img class="pic" src="${heroSrc}" style="height:100%">`}</div>` : ''}</div>
       <div class="a" style="left:20px;top:${BT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
       <div class="a" style="left:24px;top:${BT + 16}px;width:${SW - 48}px"><div style="font-size:15px;font-weight:700;color:var(--dk)">STRAIGHTFORWARD ${SALE ? 'BUYING' : 'HIRE'} FROM <span style="color:var(--or)">COMPTON TANKERS</span></div>
@@ -185,7 +224,7 @@
       return `<tr><td><b>${esc(l.desc || '')}</b>${d || (l.units && l.units.length) ? `<div class="d">${l.units && l.units.length ? 'Unit' + (l.units.length > 1 ? 's' : '') + ': ' + esc(l.units.join(', ')) + (d ? ' · ' : '') : ''}${esc(d)}</div>` : ''}</td><td>${p || qn > 1 || l.type !== 'charge' ? qn : ''}</td><td>${p ? gbp2(l.rate) + (wk ? '<div class="d">a week</div>' : '') : ''}</td>${SALE ? '' : `<td>${hire && l.term ? l.term + ' months' : ''}</td>`}<td>${p ? `<b>${gbp2(amt(l))}</b>${wk ? '<div class="d">a week</div>' : ''}` : ''}</td></tr>`; };
     const tots = !anyPrice ? '' : SALE ? `${sale ? `<div><span>Unit price</span><b>${gbp(sale)}</b></div>` : ''}${once || wkx ? `<div><span>Extras</span><b>${gbp(once + wkx * 52 / 12)}</b></div>` : ''}<div><span>Total ex VAT</span><b>${gbp(totalEx)}</b></div><div><span>VAT 20%</span><b>${gbp(vat)}</b></div><div class="m"><span>Total to pay</span><b>${gbp(totalEx + vat)}</b><i>including VAT</i></div>`
       : `${hireWk ? `<div><span>Hire</span><b>${gbp(hireWk)} / wk</b></div>` : ''}${wkx ? `<div><span>Weekly extras</span><b>${gbp(wkx)} / wk</b></div>` : ''}${once ? `<div><span>One-off extras</span><b>${gbp(once)}</b></div>` : ''}${hireWk + wkx ? `<div class="m"><span>Per month, ex VAT</span><b>${gbp((hireWk + wkx) * 52 / 12)}</b><i>${gbp(hireWk + wkx)} a week × 52 ÷ 12</i></div>` : ''}`;
-    const hoBox = !HO ? '' : `<div style="flex:0 1 270px;background:#F4F7FC;border:1px solid var(--line);border-left:4px solid var(--or);border-radius:6px;padding:7px 11px;display:flex;gap:9px;align-items:flex-start">${ico('pin', 24)}<div style="font-size:9.5px;line-height:1.45;color:var(--grey)">${HO.mode === 'delivery'
+    const hoBox = !HO ? '' : `<div style="flex:none;background:#F4F7FC;border:1px solid var(--line);border-left:4px solid var(--or);border-radius:6px;padding:7px 11px;display:flex;gap:9px;align-items:flex-start">${ico('pin', 24)}<div style="font-size:9.5px;line-height:1.45;color:var(--grey)">${HO.mode === 'delivery'
         ? `<b style="color:var(--dk);font-size:10.5px">Delivery to your site</b><br>${esc(HO.address || q.site || 'Address to be confirmed')}`
         : `<b style="color:var(--dk);font-size:10.5px">Collection from ${esc(HO.place || 'Compton’s Yard')}</b><br>${esc(HO.address || '')}`}</div></div>`;
     const terms = String(q.terms || '').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -202,7 +241,8 @@
         ${q.intro ? `<div class="body" style="font-size:11px">${esc(q.intro)}</div>` : ''}
         <div class="row">${card('contact', 'PREPARED FOR', kv([['Company', '<span style="font-weight:700">' + esc(q.customer || '') + '</span>'], ['Address', addr], ['Contact', esc(q.contact_name || '')], ['Email', esc(q.contact_email || '')], ['Phone', esc(q.contact_phone || '')]]))}
           ${card('answers', 'YOUR CONTACT', kv([['Name', esc(m.who)], ['Phone', C.phone + (SALE ? ', option 1' : ', option 2')], ['Email', C.mail], ['Company', 'Compton Tankers']]))}</div>
-        ${card('tick', (SALE ? 'WHAT YOU ARE BUYING' : 'WHAT YOU ARE HIRING') + (m.alt && m.alt.q ? ` <span style="color:var(--or);font-size:11px;letter-spacing:.3px">· ${SALE ? 'RATHER HIRE?' : 'RATHER BUY?'} SEE THE NEXT PAGE</span>` : ''), `<table class="li"><tr><th>Description</th><th>Qty</th><th>${SALE ? 'Price' : 'Rate'}</th>${SALE ? '' : '<th>Min term</th>'}<th>Total</th></tr>${main.map(row).join('')}${ex.length ? `<tr class="sub"><td colspan="${SALE ? 4 : 5}">${ex.some(priced) ? 'EXTRAS' : 'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}` : ''}</table><div style="margin-top:auto;padding-top:10px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between">${hoBox}${tots ? `<div class="tots" style="margin-top:0">${tots}</div>` : ''}</div>`, 'flex:1 1 auto!important;display:flex;flex-direction:column;min-height:250px')}
+        ${card('tick', (SALE ? 'WHAT YOU ARE BUYING' : 'WHAT YOU ARE HIRING') + (m.alt && m.alt.q ? ` <span style="color:var(--or);font-size:11px;letter-spacing:.3px">· ${SALE ? 'RATHER HIRE?' : 'RATHER BUY?'} SEE THE NEXT PAGE</span>` : ''), `<table class="li"><tr><th>Description</th><th>Qty</th><th>${SALE ? 'Price' : 'Rate'}</th>${SALE ? '' : '<th>Min term</th>'}<th>Total</th></tr>${main.map(row).join('')}${ex.length ? `<tr class="sub"><td colspan="${SALE ? 4 : 5}">${ex.some(priced) ? 'EXTRAS' : 'ALSO INCLUDED'}</td></tr>${ex.map(row).join('')}` : ''}</table><div style="margin-top:auto;padding-top:10px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between"><div style="flex:0 1 280px;display:flex;flex-direction:column;gap:8px">${hoBox}${availBox}</div>${tots ? `<div class="tots" style="margin-top:0">${tots}</div>` : ''}</div>`, 'flex:1 1 auto!important;display:flex;flex-direction:column;min-height:250px')}
+        ${coverOffer}
         ${terms.length ? card('terms', 'TERMS', `<ul class="tm" style="column-count:2;column-gap:22px">${terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
         ${card('answers', 'TO ACCEPT', accept)}
       </div>${FOOT}</div>`;
@@ -240,14 +280,15 @@
       const sub = ins && ins.typical ? 'TYPICAL UNIT – THE ONE SUPPLIED MAY DIFFER IN DETAIL' : ins && ins.status === 'spec' ? 'TO THE MANUFACTURER’S SPECIFICATION' : ins ? 'INSPECTED ' + esc(ins.date).toUpperCase() + (ins.status === 'reviewed' ? ' · CHECKED BY COMPTON TANKERS' : '') : 'THE UNIT ON THIS QUOTATION';
       p3 = `<div class="sheet">${HDR}${head(esc(title), sub)}
         <div class="stack" style="top:150px;height:${FT - 162}px">
-          ${card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(desc)}</div>`)}
+          ${S.BIT ? `<div class="row">${card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(desc)}</div>`)}${card('heat', 'KEY POINTS', `<ul class="tm" style="font-size:10.5px">${W.CT.bitumenPoints(pick).map((t) => `<li style="font-size:10.5px">${esc(t)}</li>`).join('')}</ul>`, 'flex:0 0 46%')}</div>`
+            : card('material', 'ABOUT THIS UNIT', `<div class="body" style="font-size:11px">${nl(desc)}</div>`)}
           ${hl}${compBar}
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch">${cards}</div>
         </div>${FOOT}</div>`;
     }
     // ---- sales: every photo at its own 4:3 shape (nothing trimmed), six to a page; a short last page gets bigger photos ----
     // hire quotes show just the four corner shots; sales quotes show every photo
-    const PH = SALE ? photos : (() => { const want = [/front.*driver/i, /front.*pass/i, /rear.*driver/i, /rear.*pass/i], got = want.map((re) => photos.find((x) => re.test(x.label || ''))).filter(Boolean); return (got.length ? got : photos).slice(0, 4); })();
+    const PH = m.picked || SALE ? photos : (() => { const want = [/front.*driver/i, /front.*pass/i, /rear.*driver/i, /rear.*pass/i], got = want.map((re) => photos.find((x) => re.test(x.label || ''))).filter(Boolean); return (got.length ? got : photos).slice(0, 4); })();
     if (PH.length) {
       const photos = PH, per = 6, n = Math.ceil(photos.length / per);
       for (let k = 0; k < photos.length; k += per) {
@@ -257,15 +298,18 @@
           <div class="a" style="left:0;width:${SW}px;top:150px;display:grid;grid-template-columns:repeat(${cols},${w}px);justify-content:center;gap:10px 14px">${set.map((x) => `<figure style="margin:0"><img class="pic" src="${x.src}" style="width:${w}px;height:${Math.round(w * 3 / 4)}px;object-fit:cover"><figcaption style="font-size:9.5px;color:var(--grey);margin-top:3px">${esc(x.label || '')}</figcaption></figure>`).join('')}</div>${FOOT}</div>`;
       }
     }
+    // the back page picture: a real photo (front first); with only cut-outs (a new build) the second cut-out, or the cover one – drawn on white, never in a box
+    const BACK = (() => { const r = photos.find((x) => /front/i.test(x.label || '')) || photos[0]; if (r && r.src) return { src: r.src, cut: false };
+      const cs = (ins && ins.cuts) || []; const c = cs[1] || cs[0] || (heroCut ? heroSrc : ''); return c ? { src: c, cut: true } : { src: '', cut: false }; })();
     // ---- hire: last page – on hire, ready to go; why hire from us, workshops, buying ----
     if (!SALE && (S.has || photos.length)) {
-      const front = (photos.find((x) => /front/i.test(x.label || '')) || photos[0] || {}).src || '';
+      const front = BACK.src;
       const h0 = main.find((l) => l.type === 'hire') || {}, isADR = /petrol|fuel|bitumen|adr/i.test([U.vtype, title].join(' '));
-      const hd = [['Rate', priced(h0) ? gbp(h0.rate) + ' per week + VAT' : 'On request'], ['Minimum term', h0.term ? h0.term + ' months' : 'To be agreed'], ['Units', String(nU)], [HO && HO.mode === 'delivery' ? 'Delivery to' : 'Collection from', HO ? esc(HO.mode === 'delivery' ? (HO.address || q.site || 'Your site') : (HO.place || 'Compton’s Yard')) : 'To be agreed'], ['Quote valid until', fd(q.valid_until)]];
+      const hd = [['Rate', priced(h0) ? gbp(h0.rate) + ' per week + VAT' : 'On request'], ['Minimum term', h0.term ? h0.term + ' months' : 'To be agreed'], ['Units', String(nU)], [HO && HO.mode === 'delivery' ? 'Delivery to' : 'Collection from', HO ? esc(HO.mode === 'delivery' ? (HO.address || q.site || 'Your site') : (HO.place || 'Compton’s Yard')) : 'To be agreed'], ['Quote valid until', fd(q.valid_until)]]; if (readyTxt) hd.splice(3, 0, ['Available', esc(readyTxt.replace(/^Ready from /, 'From '))]);
       p5 = `<div class="sheet"><img class="a" src="${P}bg_swoosh.png" style="right:-150px;top:-240px;height:700px"><img class="a" src="${P}compton-logo.png" style="right:34px;top:30px;width:210px">
-        <div class="a" style="left:40px;top:60px;font-size:44px;font-weight:700;color:var(--dk);line-height:1.2;letter-spacing:-.6px">For hire.<br>Ready to go.</div><div class="a" style="left:40px;top:182px;width:52px;height:5px;background:var(--or)"></div>
-        <div class="a body" style="left:40px;top:208px;width:${front ? 390 : SW - 80}px;font-size:12px;line-height:1.65">${esc(`This ${title} is available for hire. Every unit is inspected, photographed and documented before it goes out, so you know exactly what you are getting.`)}<br><br>Compton Tankers deals straight: quick answers, clear options, fair terms and one experienced point of contact from enquiry to off-hire.</div>
-        ${front ? `<img class="a pic" src="${front}" style="left:454px;top:128px;width:300px;height:225px">` : ''}
+        <div class="a" style="left:40px;top:60px;font-size:44px;font-weight:700;color:var(--dk);line-height:1.2;letter-spacing:-.6px">For hire.<br>${LATER ? esc(readyTxt.replace(/^Ready from /, 'Ready ')) + '.' : 'Ready to go.'}</div><div class="a" style="left:40px;top:182px;width:52px;height:5px;background:var(--or)"></div>
+        <div class="a body" style="left:40px;top:208px;width:${front ? 390 : SW - 80}px;font-size:12px;line-height:1.65">${esc(`This ${title} is available for hire${LATER ? ' – ' + readyTxt.replace(/^Ready/, 'ready') : ''}. Every unit is inspected, photographed and documented before it goes out, so you know exactly what you are getting.`)}<br><br>Compton Tankers deals straight: quick answers, clear options, fair terms and one experienced point of contact from enquiry to off-hire.</div>
+        ${BACK.src ? BACK.cut ? `<img class="a" src="${BACK.src}" style="left:430px;top:112px;width:340px;height:260px;object-fit:contain;object-position:center">` : `<img class="a pic" src="${BACK.src}" style="left:454px;top:128px;width:300px;height:225px">` : ''}
         <div class="stack" style="top:400px;height:${FT - 420}px;gap:18px;justify-content:space-between">
           <div class="card" style="padding:20px 24px"><div style="display:flex;align-items:center;gap:12px">${ico('terms', 44)}<div><div style="font-size:16px;font-weight:700;color:var(--dk)">WHY HIRE FROM COMPTON TANKERS</div><div style="font-size:9.5px;color:var(--grey)">Specialists in waste, industrial and fuel tanker hire.</div></div></div>
             <div style="display:flex;gap:30px;margin-top:16px"><div style="flex:1"><ul class="tm" style="font-size:11px;line-height:1.9">${['A hire fleet of over 250 waste, industrial and fuel tankers', 'Short-term hire, long-term hire, rent to buy or outright purchase', 'One experienced contact from enquiry to off-hire', 'Backed by our own specialist tanker workshops'].map((t) => `<li>${t}</li>`).join('')}</ul></div>
@@ -284,11 +328,11 @@
     if (SALE) {
       const dims = [['Length', pick(/^length/i)], ['Width', pick(/^width/i)], ['Height', pick(/^height/i)], ['Unladen weight', pick(/^unladen/i)], ['Plated weight', pick(/^plated weight|gvw|gtw/i)]].filter((r) => r[1]).map(([a, b]) => [a, esc(b)]);
       const isADR = /petrol|fuel|bitumen|adr/i.test([U.type, title, U.long].join(' '));
-      const front = (photos.find((x) => /front/i.test(x.label || '')) || photos[0] || {}).src || '';
+      const front = BACK.src;
       p5 = `<div class="sheet"><img class="a" src="${P}bg_swoosh.png" style="right:-150px;top:-240px;height:700px"><img class="a" src="${P}compton-logo.png" style="right:34px;top:30px;width:210px">
-        <div class="a" style="left:40px;top:60px;font-size:44px;font-weight:700;color:var(--dk);line-height:1.2;letter-spacing:-.6px">For sale.<br>Ready to go.</div><div class="a" style="left:40px;top:182px;width:52px;height:5px;background:var(--or)"></div>
-        <div class="a body" style="left:40px;top:208px;width:${front ? 390 : SW - 80}px;font-size:12px;line-height:1.65">${esc(`This ${title} is for sale now. It has been inspected, photographed and documented, so you know what you are buying before you visit.`)}<br><br>Compton Tankers deals straight: quick answers, clear options, fair terms and one experienced point of contact from enquiry to handover.</div>
-        ${front ? `<img class="a pic" src="${front}" style="left:454px;top:128px;width:300px;height:225px">` : ''}
+        <div class="a" style="left:40px;top:60px;font-size:44px;font-weight:700;color:var(--dk);line-height:1.2;letter-spacing:-.6px">For sale.<br>${LATER ? esc(readyTxt.replace(/^Ready from /, 'Ready ')) + '.' : 'Ready to go.'}</div><div class="a" style="left:40px;top:182px;width:52px;height:5px;background:var(--or)"></div>
+        <div class="a body" style="left:40px;top:208px;width:${front ? 390 : SW - 80}px;font-size:12px;line-height:1.65">${esc(LATER || (ins && ins.status === 'spec') ? `This ${title} is built to order${LATER ? ' – ' + readyTxt.replace(/^Ready/, 'ready') : ''}. It is quoted to the manufacturer’s specification, and we keep you updated through the build until it is ready to collect or deliver.` : `This ${title} is for sale now. It has been inspected, photographed and documented, so you know what you are buying before you visit.`)}<br><br>Compton Tankers deals straight: quick answers, clear options, fair terms and one experienced point of contact from enquiry to handover.</div>
+        ${BACK.src ? BACK.cut ? `<img class="a" src="${BACK.src}" style="left:430px;top:112px;width:340px;height:260px;object-fit:contain;object-position:center">` : `<img class="a pic" src="${BACK.src}" style="left:454px;top:128px;width:300px;height:225px">` : ''}
         <div class="stack" style="top:400px;height:${FT - 420}px;gap:18px;justify-content:space-between">
           <div class="card" style="padding:20px 24px"><div style="display:flex;align-items:center;gap:12px">${ico('export', 44)}<div><div style="font-size:16px;font-weight:700;color:var(--dk)">UK SHIPPING OR WORLDWIDE EXPORT</div><div style="font-size:9.5px;color:var(--grey)">We support export to buyers worldwide – shipping, documents and loading.</div><div style="font-size:9px;color:var(--or);margin-top:2px;font-style:italic">Please use these as guide prices – shipping rates change regularly.</div></div></div>
             <div style="display:flex;gap:30px;margin-top:16px"><div style="width:230px"><div class="gh" style="font-size:10px;font-weight:700;color:var(--or);margin-bottom:2px">DIMENSIONS &amp; WEIGHT</div>${dims.length ? kv(dims) : '<div class="kv"><span>Details on request</span></div>'}</div>
@@ -306,7 +350,7 @@
 
     return `<!doctype html><html><head><meta charset="utf-8"><title>${SALE ? 'Sales' : 'Hire'} quotation ${esc(q.ref || '')} – ${esc(q.customer || '')}</title>
       <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body>${p1}${p2}${pAlt}${p3}${pph}${p5}
-      <script src="${base}pack/icons.js"><\/script><script>(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
+      <script src="${base}pack/icons.js?v=2"><\/script><script>(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
         (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){var t=document.getElementById('c_t');if(t){var f=40;while(t.offsetHeight>96&&f>26){f--;t.style.fontSize=f+'px';}}
         var h=document.getElementById('c_h');if(h){var room=${SH - 150 - 16} - (h.getBoundingClientRect().top - h.closest('.sheet').getBoundingClientRect().top);if(room<h.offsetHeight&&room>200)h.style.height=room+'px';}
         ${m.print ? 'setTimeout(function(){window.print()},500);' : ''}});})();<\/script></body></html>`;

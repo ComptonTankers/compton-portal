@@ -5,7 +5,7 @@
   const X = window.CT; if (!X || !X.routes) return;
   const { api, esc } = X;
   const $ = (id) => document.getElementById(id);
-  let L = [], OPEN = null, Q = '', PENDHS = null;   // PENDHS: photo conversions waiting for a new spec to be saved first
+  let L = [], OPEN = null, Q = '', PENDHS = null, AUTO = null;   // PENDHS: photo conversions waiting for a new spec to be saved first
   const NA = /^(|not available|skipped|skip|n\/a|none|-|available on request)$/i;
   const cfg = () => window.SUPABASE_CONFIG;
   const fileUrl = async (path) => { const ss = await X.session(); const r = await fetch(cfg().url + '/storage/v1/object/authenticated/inspections/' + path, { headers: { apikey: cfg().anonKey, Authorization: 'Bearer ' + ss.access_token } }); return r.ok ? URL.createObjectURL(await r.blob()) : ''; };
@@ -80,10 +80,10 @@
   }
   const W = window;
 
-  async function edit(el, id, catId, subId) {
+  async function edit(el, id, catId, subId, quiet) {
     const src = id ? L.find((s) => s.id === id) : null;
     const p = JSON.parse(JSON.stringify(src || { name: '', category_id: catId || null, subgroup_id: subId || null, typical: false, vehicle_type: '', description: '', spec: [], photos: [], files: [], notes: '' }));
-    OPEN = { id }; const box = $('sl_ed'), TYPES = (X.specQs && X.specQs.TYPES) || [];
+    OPEN = { id }; let nR = 0; const box = $('sl_ed'), TYPES = (X.specQs && X.specQs.TYPES) || [];
     const render = async () => {
       if (p.category_id && X.tax.qset(p.category_id)) p.vehicle_type = X.tax.qset(p.category_id);   // the group decides the questions
       const qs = await questions(p.vehicle_type);
@@ -197,19 +197,26 @@
         } catch (er) { pk.innerHTML = '<div class="small" style="color:#b3261e">' + esc(er.message) + '</div>'; } };
       // save / duplicate / delete
       $('sl_close').onclick = () => { OPEN = null; box.innerHTML = ''; };
-      $('sl_save').onclick = async () => { read(); if (!p.name) { msg('Give the spec a name.', true); return; } if (!p.subgroup_id && !p.category_id) { msg('Choose its group and subgroup.', true); return; }
+      // saves by itself: a new spec as soon as it has a name and a group, then every change a moment after it is made
+      const doSave = async (quiet) => { if (!$('sl_nm')) return; read(); if (!p.name) { if (!quiet) msg('Give the spec a name.', true); return; } if (!p.subgroup_id && !p.category_id) { if (!quiet) msg('Choose its group and subgroup.', true); return; }
         const body = { name: p.name, category_id: p.category_id, subgroup_id: p.subgroup_id, typical: !!p.typical, vehicle_type: p.vehicle_type || null, description: p.description || null, spec: p.spec || [], photos: p.photos || [], files: p.files || [], notes: p.notes || null, updated_at: new Date().toISOString() };
         try {
           if (p.typical) { const others = L.filter((s) => s.typical && s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)); for (const o of others) await api('spec_library?id=eq.' + o.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ typical: false }) }); }
           let sid = id; if (id) await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
           else { body.created_by = await me(); const [n] = await api('spec_library', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); sid = n.id; }
-          await load(); OPEN = null; draw(el); await edit(el, sid); const m = $('sl_m'); if (m) m.innerHTML = '<span style="color:#15803D">Saved ✓</span>';
+          if (quiet && id) { const o = L.find((s) => s.id === id); if (o) Object.assign(o, body); if (p.typical) L.forEach((s) => { if (s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)) s.typical = false; }); msg('Saved automatically ✓ ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })); return; }
+          await load(); OPEN = null; draw(el); await edit(el, sid, null, null, quiet); const m = $('sl_m'); if (m) m.innerHTML = '<span style="color:#15803D">' + (quiet ? 'Saved automatically ✓ – you can come back and change it any time' : 'Saved ✓') + '</span>';
         } catch (er) { msg('Could not save: ' + er.message, true); } };
+      $('sl_save').onclick = () => doSave(false);
+      const auto = () => { clearTimeout(AUTO); AUTO = setTimeout(() => { if (OPEN && OPEN.id === id && !PENDHS) doSave(true); }, id ? 1500 : 300); };
+      if (id && nR++) auto();   // re-drawn after a change (photos moved, files added, answers used): save it
+      if (id) { box.oninput = auto; box.onchange = (e) => { if (!e.target.matches('[data-hs],input[type=file]')) auto(); }; }
+      else { box.oninput = null; box.onchange = null; $('sl_nm').onchange = auto; if (p.name && (p.category_id || p.subgroup_id) && !PENDHS) auto(); }
       if ($('sl_dup')) $('sl_dup').onclick = async () => { read(); const body = { name: p.name + ' (copy)', category_id: p.category_id, subgroup_id: p.subgroup_id, typical: false, vehicle_type: p.vehicle_type || null, description: p.description || null, spec: p.spec || [], photos: p.photos || [], files: p.files || [], notes: p.notes || null, created_by: await me() };
         try { const [n] = await api('spec_library', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); await load(); draw(el); edit(el, n.id); } catch (er) { msg('Could not copy: ' + er.message, true); } };
       if ($('sl_del')) $('sl_del').onclick = async () => { if ($('sl_del').dataset.sure !== '1') { $('sl_del').dataset.sure = '1'; $('sl_del').textContent = 'Click again to delete'; return; }
         try { await api('spec_library?id=eq.' + id, { method: 'DELETE' }); await load(); OPEN = null; draw(el); } catch (er) { msg('Could not delete: ' + er.message, true); } };
     };
-    await render(); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await render(); if (!quiet) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 })();

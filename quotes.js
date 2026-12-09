@@ -170,6 +170,9 @@
         <label>Contact${inp('contact_name')}</label><label>Phone${inp('contact_phone')}</label><label>Email${inp('contact_email', '', 'email')}</label><label>Site / delivery to${inp('site')}</label></div></div>
         <div class="card"><h3>Quote</h3><div class="form" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>Date${inp('quote_date', '', 'date')}</label><label>Valid until${inp('valid_until', '', 'date')}</label>
         <label style="grid-column:span 2">Opening line${inp('intro')}</label>
+        <label>Ready from <span class="small muted">– blank: not shown</span><span style="display:flex;gap:6px"><input id="qe_ready_from" type="date" value="${esc(q.ready_from || '')}" ${locked ? 'disabled' : ''} title="Pick the 1st of a month to show just the month, e.g. July 2027">${locked ? '' : '<button class="mini" id="qe_rnow" type="button" title="Ready now">Now</button>'}</span></label>
+        <label>Availability note <span class="small muted">– optional</span><input id="qe_ready_note" value="${esc(q.ready_note || '')}" placeholder="e.g. New build – chassis slot confirmed" ${locked ? 'disabled' : ''}></label>
+        <div style="grid-column:span 2" class="small muted">Pick the 1st of the month to show just the month (“Ready from July 2027”). A date more than a week away on a sales quote adds “Need cover while we build your new unit? Hire one…”.</div>
         ${true ? `<label>${SALE ? 'Collection / delivery' : 'Delivery / collection'}<select id="qe_ho" ${locked ? 'disabled' : ''}>${LOCS.map((l) => `<option value="${esc(l.name)}" ${HO.mode !== 'delivery' && HO.place === l.name ? 'selected' : ''}>Collection from ${esc(l.name)}</option>`).join('')}<option value="__del" ${HO.mode === 'delivery' ? 'selected' : ''}>Delivery to the customer's site</option></select></label>
         <label>${HO.mode === 'delivery' ? 'Delivery address <span class="small muted">(add the delivery charge as a line)</span>' : 'Collection address'}<input id="qe_hoa" value="${esc(HO.mode === 'delivery' ? (HO.address || CUR.site || '') : (HO.address || ''))}" ${locked ? 'disabled' : ''}></label>` : ''}
         <label style="grid-column:span 2;display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="qe_showp" style="width:auto" ${q.show_prices !== false ? 'checked' : ''} ${locked ? 'disabled' : ''}> Show prices on this quote <span class="small muted">– untick to send details without any prices. A single price left blank also shows nothing.</span></label>
@@ -183,10 +186,11 @@
         ${locked ? '' : `<div class="qadd">${ap.length ? ap.map((c) => `<button class="mini" data-chg="${esc(c.name)}" data-pr="${c.standard_price ?? ''}" data-per="${/week/.test(c.unit) ? 'week' : 'each'}" title="${c.standard_price != null ? 'Standard price ' + gbp(c.standard_price) + ' ' + esc(c.unit) : 'No standard price set yet'}">+ ${esc(c.name)}</button>`).join('') : CHARGES.map((c) => `<button class="mini" data-chg="${esc(c)}">+ ${esc(c)}</button>`).join('')}<button class="mini" id="qa_free" title="Any line – leave the price blank to show no price">+ Any other line</button></div>`}
         <table class="qtab"><thead><tr><th>Extra</th><th class="n">Qty</th><th class="n">Price £</th><th>Charged</th><th class="n">Total</th><th></th></tr></thead><tbody id="qe_extras"></tbody></table>
         <div id="qe_tot" style="margin-top:12px"></div></div>`; })()}
+      <div class="card" id="qe_pics" style="display:none"></div>
       <div class="card"><h3>Terms</h3><textarea id="qe_terms" rows="5" style="width:100%" ${locked ? 'disabled' : ''}>${esc(q.terms || '')}</textarea></div>
       <div class="qbar">
         ${(() => { const al = altOf(q); return al ? `<div class="qgrp"><span class="qlab">${SALE ? 'Rather hire?' : 'Rather buy?'}</span><a href="#" class="qlink" id="qe_alt">${esc(al.ref)}${al.version > 1 ? ' v' + al.version : ''} · ${esc(al.status)} – open</a></div>` : locked ? '' : `<div class="qgrp"><button class="qb qb-ghost" id="qe_addalt" title="Offer the same unit ${SALE ? 'on hire' : 'to buy outright'} on this quote – it is kept as its own ${SALE ? 'hire' : 'sales'} quote for the pipeline">+ ${SALE ? 'Rather hire? Add a hire option' : 'Rather buy? Add a purchase option'}</button></div>`; })()}
-        <div class="qgrp">${locked ? '' : '<button class="qb qb-pri" id="qe_save">Save</button>'}<button class="qb qb-out" id="qe_pdf">${q.status === 'Draft' && !locked ? 'Quote PDF and mark as sent' : 'Quote PDF'}</button></div>
+        <div class="qgrp">${locked ? '' : '<button class="qb qb-pri" id="qe_save">Save</button>'}<button class="qb qb-out" id="qe_pdf" title="Opens the quotation to check – nothing is sent or marked">${q.status === 'Draft' && !locked ? 'Preview quote PDF' : 'Quote PDF'}</button>${q.status === 'Draft' && !locked ? '<button class="qb qb-acc" id="qe_sent" title="When you have checked the PDF and sent it to the customer">Mark as sent</button>' : ''}</div>
         ${q.id && !locked ? '<div class="qgrp"><span class="qlab">Customer’s answer</span><button class="qb qb-ok" id="qe_acc">✓ Accepted</button><button class="qb qb-no" id="qe_dec">✕ Declined</button></div>' : ''}
         ${q.status === 'Accepted' && (q.lines || []).some((l) => l.type !== 'hire') ? '<div class="qgrp"><span class="qlab">Invoicing</span>' + (q.invoice_no ? `<span class="qok">Invoiced ${esc(q.invoice_no)} · ${new Date(q.invoiced_at).toLocaleDateString('en-GB')}${q.paid_at ? ' · paid ' + new Date(q.paid_at).toLocaleDateString('en-GB') : ''}</span>${q.paid_at ? '' : '<button class="qb qb-out" id="qe_paid">Mark as paid</button>'}` : '<button class="qb qb-out" id="qe_dep">Deposit invoice</button><button class="qb qb-acc" id="qe_fin">Final invoice</button><a href="#" class="qlink" id="qe_inv" title="If the invoice was raised in Xero by hand">already invoiced in Xero?</a>') + '<span id="qe_invs" class="small"></span></div>' : ''}
         ${q.status === 'Accepted' && (q.lines || []).some((l) => l.type === 'hire') ? '<div class="qgrp"><span class="qlab">Hire</span>' + (HA.find((h) => h.quote_id === q.id) ? `<a class="qb qb-out" style="text-decoration:none" href="#/p-agreements?a=${HA.find((h) => h.quote_id === q.id).id}">Hire agreement ${esc(HA.find((h) => h.quote_id === q.id).ref)} (${esc(HA.find((h) => h.quote_id === q.id).status)})</a>` : '<button class="qb qb-acc" id="qe_ha">Raise hire agreement</button>') + '</div>' : ''}
@@ -196,6 +200,7 @@
   }
   function lines() {
     const q = CUR, locked = ['Accepted', 'Declined', 'Superseded'].includes(q.status), tb = $('qe_lines'), te = $('qe_extras'); if (!tb) return;
+    setTimeout(() => picPanel(locked), 0);
     const dis = locked ? 'disabled' : '', SALE = q.division === 'sales', rm = (i) => (locked ? '' : `<a href="#" data-rm="${i}" class="qrm" title="Remove">✕</a>`);
     const main = q.lines.map((l, i) => [l, i]).filter(([l]) => l.type !== 'charge'), ext = q.lines.map((l, i) => [l, i]).filter(([l]) => l.type === 'charge');
     tb.innerHTML = main.map(([l, i]) => { const hire = l.type === 'hire', tot = hire ? (+l.qty || 0) * (+l.rate || 0) * 52 / 12 : (+l.qty || 0) * (+l.rate || 0);
@@ -244,7 +249,7 @@
     draw();
   }
   function read() { const q = CUR; if ($('qe_a0')) q.customer_address = [0, 1, 2, 3, 4].map((i) => $('qe_a' + i).value.trim()).map((v, i) => (i === 4 ? v.toUpperCase() : v)).filter(Boolean).join('\n') || null;
-    ['customer', 'contact_name', 'contact_phone', 'contact_email', 'site', 'quote_date', 'valid_until', 'intro'].forEach((k) => { const e = $('qe_' + k); if (e) q[k] = e.value.trim() || null; }); if ($('qe_terms')) q.terms = $('qe_terms').value; if ($('qe_showp')) q.show_prices = $('qe_showp').checked;
+    ['customer', 'contact_name', 'contact_phone', 'contact_email', 'site', 'quote_date', 'valid_until', 'intro', 'ready_from', 'ready_note'].forEach((k) => { const e = $('qe_' + k); if (e) q[k] = e.value.trim() || null; }); if ($('qe_terms')) q.terms = $('qe_terms').value; if ($('qe_showp')) q.show_prices = $('qe_showp').checked;
     if ($('qe_ho')) { const v = $('qe_ho').value; if (v === '__del') q.handover = { mode: 'delivery', address: $('qe_hoa').value.trim() }; else { const L = LOCS.find((l) => l.name === v) || LOCS[0], was = hoOf(q); q.handover = { mode: 'yard', place: L.name, address: was.place === L.name && was.mode !== 'delivery' ? $('qe_hoa').value.trim() : L.address }; } } }
   function wire(locked) {
     // a customer we have quoted before: fill in the address and contact from their last quote (only into empty boxes)
@@ -282,8 +287,11 @@
     }
     if ($('qe_addalt')) $('qe_addalt').onclick = addOption;
     if ($('qe_alt')) $('qe_alt').onclick = (e) => { e.preventDefault(); const al = altOf(CUR); if (al) { CUR = JSON.parse(JSON.stringify(al)); DIV = CUR.division || DIV; editor(); } };
-    $('qe_pdf').onclick = async () => { if (!locked) { read(); if (!(await save())) return; } pdf(CUR);
-      if (CUR.status === 'Draft') { await setStatus('Sent', { sent_at: new Date().toISOString() }, { stage: 'Quoted', next_action: 'Follow up quote ' + CUR.ref + ' v' + CUR.version, next_action_date: addDays(today(), 5) }); msg('Marked as sent – follow-up set in the pipeline for ' + new Date(addDays(today(), 5)).toLocaleDateString('en-GB') + '.'); } };
+    if ($('qe_rnow')) $('qe_rnow').onclick = () => { $('qe_ready_from').value = today(); };
+    $('qe_pdf').onclick = async () => { if (!locked) { read(); if (!(await save())) return; } pdf(CUR, { noPrint: CUR.status === 'Draft' });
+      if (CUR.status === 'Draft') msg('Preview opened – check it, then press “Mark as sent” once it has gone to the customer.'); };
+    if ($('qe_sent')) $('qe_sent').onclick = async () => { read(); if (!(await save())) return;
+      { await setStatus('Sent', { sent_at: new Date().toISOString() }, { stage: 'Quoted', next_action: 'Follow up quote ' + CUR.ref + ' v' + CUR.version, next_action_date: addDays(today(), 5) }); msg('Marked as sent – follow-up set in the pipeline for ' + new Date(addDays(today(), 5)).toLocaleDateString('en-GB') + '.'); } };
     if ($('qe_acc')) $('qe_acc').onclick = async () => { const who = prompt('Who accepted it? (name, and PO number if they gave one)', CUR.contact_name || ''); if (who === null) return; read(); if (!(await save())) return;
       await setStatus('Accepted', { accepted_at: new Date().toISOString(), accepted_by: who || null }, { stage: 'Agreed', next_action: 'Raise hire agreement / order for ' + CUR.ref, next_action_date: today() }); afterAccept(); };
     if ($('qe_ha')) $('qe_ha').onclick = raisePanel;
@@ -361,7 +369,7 @@
       const g = l.cat_id && X.tax ? X.tax.group(l.cat_id) : null, sb = l.sub_id && X.tax ? X.tax.sub(l.sub_id) : null;
       return { type: 'hire', desc: l.desc || '', spec_id: l.spec_id || null, stock_id: l.stock_id || null, cat_id: l.cat_id || null, sub_id: l.sub_id || null, qty: +l.qty || 1, rate: sb && sb.default_weekly_rate != null ? +sb.default_weekly_rate : g && g.default_weekly_rate != null ? +g.default_weekly_rate : '', per: 'week', term: (g && g.min_term_months) || '', notes: '' }; });
     const alt = fresh({ division: toSale ? 'sales' : 'hire', customer: src.customer, customer_address: src.customer_address, contact_name: src.contact_name, contact_email: src.contact_email, contact_phone: src.contact_phone, site: src.site,
-      valid_until: src.valid_until, lines, source: 'option', linked_id: src.id, handover: toSale ? null : { mode: 'delivery', address: src.site || '' } });
+      valid_until: src.valid_until, lines, source: 'option', linked_id: src.id, ready_from: src.ready_from || null, ready_note: src.ready_note || null, handover: toSale ? null : { mode: 'delivery', address: src.site || '' } });
     CUR = alt; if (!(await save())) { CUR = src; editor(); return; }
     await api('quotes?id=eq.' + src.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ linked_id: CUR.id }) });
     await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === CUR.id))); editor(); msg((toSale ? 'Purchase' : 'Hire') + ' option added – set the ' + (toSale ? 'price' : 'weekly rate and term') + ', then save. It prints on ' + src.ref + ' under “' + (toSale ? 'Rather buy?' : 'Rather hire?') + '”.');
@@ -381,7 +389,7 @@
       else await api('pipeline?id=eq.' + q.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(deal) });
       if (!q.ref) q.ref = (P.find((p) => p.id === q.pipeline_id) || {}).ref;
       const body = { division: q.division || 'hire', ref: q.ref, version: q.version, pipeline_id: q.pipeline_id, status: q.status, customer: q.customer, customer_address: q.customer_address || null, contact_name: q.contact_name, contact_email: q.contact_email, contact_phone: q.contact_phone, site: q.site,
-        quote_date: q.quote_date, valid_until: q.valid_until, intro: q.intro, terms: q.terms, lines: q.lines, totals: t, show_prices: q.show_prices !== false, handover: q.handover || null, source: q.source, fleet_deal_id: q.fleet_deal_id || null, linked_id: q.linked_id || null, updated_at: new Date().toISOString() };
+        quote_date: q.quote_date, valid_until: q.valid_until, intro: q.intro, terms: q.terms, lines: q.lines, totals: t, show_prices: q.show_prices !== false, handover: q.handover || null, photo_pick: q.photo_pick || null, ready_from: q.ready_from || null, ready_note: q.ready_note || null, source: q.source, fleet_deal_id: q.fleet_deal_id || null, linked_id: q.linked_id || null, updated_at: new Date().toISOString() };
       if (q.id) await api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
       else { const r = await api('quotes', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); q.id = r[0].id; }
       await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === q.id))); editor(); return true;
@@ -404,8 +412,54 @@
   // ---- the inspection behind a sale line (dealership stock), for the quote ----
   const BAD = /^(|not available|n\/a|na|-|–|unknown|tbc)$/i;
   // Spec library photos: the first cut-out (white background) is the cover picture; everything else (other cut-outs included) makes the photo pages
-  async function specPhotos(list) { const L = list || [], c = L.find((x) => x && x.cut), ph = (await Promise.all(L.filter((x) => x && x !== c).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
-    return { ph, cut: c ? await photoData(c.path) : null }; }
+  // cut-outs are only for the cover and the back page – the picture pages take the real photos
+  async function specPhotos(list) { const L = (list || []).filter(Boolean), ph = (await Promise.all(L.filter((x) => !x.cut).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
+    const cutList = (await Promise.all(L.filter((x) => x.cut).map(async (x) => ({ path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
+    return { ph, cut: cutList.length ? cutList[0].src : null, cutList }; }
+  // the photos a quote could show, without loading them – for the picker in the editor
+  async function photoChoices(q) {
+    const SALE = q.division === 'sales', ls = (q.lines || []).filter((l) => l.type !== 'charge');
+    const fromJob = (j) => { const d = (j && j.data) || {}; return { from: 'inspection', photos: (d.photos || []).filter((x) => x.path && x.status !== 'skip' && x.status !== 'skipped' && !/_cert$|_plate$/.test(x.key || '')).map((x) => ({ path: x.path, label: x.label || x.key || '' })),
+      cuts: (d.cutouts || []).filter((c) => c && c.path).map((c, i) => ({ path: c.path, label: c.label || 'Cut-out ' + (i + 1) })) }; };
+    const fromSpec = (sp) => ({ from: 'spec', photos: (sp.photos || []).filter((x) => x && !x.cut).map((x) => ({ path: x.path, label: x.label || '' })), cuts: (sp.photos || []).filter((x) => x && x.cut).map((x) => ({ path: x.path, label: x.label || 'Cut-out' })) });
+    const job = async (f) => (await api('jobs?select=data&' + f + '&status=in.(submitted,reviewed)&order=created_at.desc&limit=1').catch(() => []))[0];
+    if (SALE) { const sl = ls.find((l) => l.type === 'sale'); if (!sl) return null; const st = !sl.spec_id && stockOf(sl);
+      if (st && st.id) { const j = await job('stock_id=eq.' + st.id); if (j) return fromJob(j); }
+      if (sl.spec_id && X.specLib) { const sp = await X.specLib.get(sl.spec_id); if (sp) return fromSpec(sp); } return null; }
+    const hl = ls.find((l) => l.type === 'hire' && l.units && l.units.length); if (hl) { const j = await job('reg=ilike.' + encodeURIComponent(String(hl.units[0]))); if (j) return fromJob(j); }
+    const hs = ls.find((l) => l.type === 'hire' && l.spec_id); if (hs && X.specLib) { const sp = await X.specLib.get(hs.spec_id); if (sp) return fromSpec(sp); }
+    const hc = ls.find((l) => l.type === 'hire' && (l.cat_id || l.sub_id)); if (hc && X.hireProfile) { let cid = hc.cat_id; if (!cid && hc.sub_id && X.tax) { await X.tax.load(); const sb = X.tax.sub(hc.sub_id); cid = sb && sb.category_id; }
+      const pf = cid ? await X.hireProfile(cid, hc.sub_id) : null; if (pf) return fromSpec(pf); }
+    return null; }
+  const CORNERS = [/front.*driver/i, /front.*pass/i, /rear.*driver/i, /rear.*pass/i];
+  const defaultPages = (q, photos) => { if (q.division === 'sales') return photos.map((x) => x.path); const got = CORNERS.map((re) => photos.find((x) => re.test(x.label || ''))).filter(Boolean); return (got.length ? got : photos).slice(0, 4).map((x) => x.path); };
+  async function picPanel(locked) {
+    const box = $('qe_pics'); if (!box) return; const q = CUR, me = q;
+    const key = JSON.stringify((q.lines || []).filter((l) => l.type !== 'charge').map((l) => [l.type, l.spec_id, l.stock_id, l.fa_id, l.units, l.cat_id, l.sub_id]));
+    if (box.dataset.key === key) return; box.dataset.key = key;
+    const ch = await photoChoices(q).catch(() => null); if (CUR !== me || !$('qe_pics')) return;
+    if (!ch || (!ch.photos.length && !ch.cuts.length)) { box.style.display = 'none'; return; }
+    const all = [...ch.cuts, ...ch.photos], paths = all.map((x) => x.path); let urls = {};
+    try { const cfg = window.SUPABASE_CONFIG, ss = await X.session(); const r = await fetch(cfg.url + '/storage/v1/object/sign/inspections', { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600, paths }) });
+      if (r.ok) (await r.json()).forEach((x) => { if (x.signedURL) urls[x.path] = cfg.url + '/storage/v1' + x.signedURL; }); } catch (e) { /* thumbnails missing */ }
+    if (CUR !== me) return;
+    const PK = q.photo_pick && q.photo_pick.set ? q.photo_pick : null, okPages = PK ? PK.pages.filter((p) => ch.photos.some((x) => x.path === p)) : null;
+    const pages = new Set(PK && (okPages.length || !PK.pages.length) ? okPages : defaultPages(q, ch.photos)), cover = PK && ch.cuts.some((c) => c.path === PK.cover) ? PK.cover : (ch.cuts[0] || {}).path;
+    const dis = locked ? 'disabled' : '', th = (x) => `<img src="${urls[x.path] || ''}" style="width:150px;height:112px;object-fit:${ch.cuts.includes(x) ? 'contain;background:#fff' : 'cover'};border-radius:6px;border:1px solid #E3E7EE;display:block">`;
+    box.style.display = '';
+    box.innerHTML = `<h3 style="margin-top:0">Pictures on this quote</h3><div class="hint">Cut-outs (white background) are only used on the <b>cover</b> and the <b>back page</b> – never on the picture pages. Tick the real photos you want on the picture pages.${ch.from === 'spec' ? ' Add or convert pictures in the <a href="#/p-specs">Spec library</a>.' : ''}</div>
+      <div style="margin:10px 0 4px;font-weight:700;color:#082956;font-size:13px">Cover picture</div>
+      ${ch.cuts.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${ch.cuts.map((x) => `<label style="width:150px;font-weight:500">${th(x)}<span class="small"><input type="radio" name="qe_cov" value="${esc(x.path)}" ${x.path === cover ? 'checked' : ''} ${dis} style="width:auto"> ${esc(x.label || 'Cut-out')}</span></label>`).join('')}</div>${ch.cuts.length > 1 ? '<div class="small muted">The next cut-out goes on the back page when there are no real photos.</div>' : ''}`
+        : '<div class="small" style="color:#B45309">No cut-out yet – the cover uses the first photo. Make one in the Spec library (“Make the cut-out”).</div>'}
+      <div style="margin:14px 0 4px;font-weight:700;color:#082956;font-size:13px;display:flex;gap:10px;align-items:center">Picture pages <span class="small muted" style="font-weight:500" id="qe_pn"></span>${locked || !ch.photos.length ? '' : '<a href="#" class="small" id="qe_pall">tick all</a><a href="#" class="small" id="qe_pnone">none</a>'}</div>
+      ${ch.photos.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${ch.photos.map((x) => `<label style="width:150px;font-weight:500">${th(x)}<span class="small"><input type="checkbox" data-pp="${esc(x.path)}" ${pages.has(x.path) ? 'checked' : ''} ${dis} style="width:auto"> ${esc(x.label || '')}</span></label>`).join('')}</div>`
+        : '<div class="small muted">No real photos – the quote has no picture pages (fine for a new build).</div>'}`;
+    const upd = () => { const pg = [...box.querySelectorAll('[data-pp]')].filter((c) => c.checked).map((c) => c.dataset.pp), cv = (box.querySelector('[name=qe_cov]:checked') || {}).value || null;
+      CUR.photo_pick = { set: true, cover: cv, pages: pg }; const n = $('qe_pn'); if (n) n.textContent = pg.length + ' ticked – saved when you save the quote'; };
+    const n = $('qe_pn'); if (n) n.textContent = pages.size + ' ticked';
+    box.querySelectorAll('input').forEach((i) => (i.onchange = upd));
+    if ($('qe_pall')) $('qe_pall').onclick = (e) => { e.preventDefault(); box.querySelectorAll('[data-pp]').forEach((c) => { c.checked = true; }); upd(); };
+    if ($('qe_pnone')) $('qe_pnone').onclick = (e) => { e.preventDefault(); box.querySelectorAll('[data-pp]').forEach((c) => { c.checked = false; }); upd(); }; }
   async function photoData(path) {
     try { const ss = await X.session(); const r = await fetch(window.SUPABASE_CONFIG.url + '/storage/v1/object/authenticated/inspections/' + path, { headers: { apikey: window.SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + ss.access_token } });
       if (!r.ok) return null; const b = await r.blob(); return await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); }); } catch (e) { return null; } }
@@ -416,10 +470,10 @@
     const date = ((d.rows || []).find(([g, l]) => g === 'Job' && /inspection date/i.test(l)) || [])[2] || (j.submitted_at ? new Date(j.submitted_at).toLocaleDateString('en-GB') : '');
     const W = ['front_driver', 'front_pass', 'rear_pass', 'rear_driver', 'side_driver', 'side_pass', 'square_rear', 'square_front', 'pump', 'control_box'], ky = (x) => { const i = W.indexOf(x.key); return i < 0 ? 98 : i; };
     const ph = (d.photos || []).filter((x) => x.path && x.status !== 'skip' && x.status !== 'skipped' && !/_cert$|_plate$/.test(x.key || '')).sort((a, b) => ky(a) - ky(b)).slice(0, 30);
-    const cutPath = ((d.cutouts || []).find((c) => c && c.path) || {}).path, cut = withPhotos && cutPath ? await photoData(cutPath) : null;
+    const cutList = withPhotos ? (await Promise.all((d.cutouts || []).filter((c) => c && c.path).map(async (c) => ({ path: c.path, src: await photoData(c.path) })))).filter((c) => c.src) : [], cut = cutList.length ? cutList[0].src : null;
     const photos = withPhotos ? (await Promise.all(ph.map(async (x) => ({ label: x.label, path: x.path, src: await photoData(x.path) })))).filter((x) => x.src) : ph.map((x) => ({ label: x.label }));
     const defects = (d.defects || []).filter((x) => x.note || x.path);
-    return { status: j.status, date, rows, photos, defects, cut, vtype: j.vehicle_type || '' };
+    return { status: j.status, date, rows, photos, defects, cut, cutList, vtype: j.vehicle_type || '' };
   }
   const stockOf = (l) => (l.stock_id ? STOCK.find((x) => x.id === l.stock_id) || { id: l.stock_id } : l.fa_id ? STOCK.find((x) => x.fa_id === l.fa_id && !['sold', 'written_off'].includes(x.status)) : null);
 
@@ -448,8 +502,8 @@
       if (st && st.id) insp = await inspection(st.id, true);
       let sp = null;   // a unit from the Spec library: its saved photos, specification and description
       if (!insp && sl && sl.spec_id && X.specLib) { sp = await X.specLib.get(sl.spec_id);
-        if (sp) { const { ph, cut } = await specPhotos(sp.photos);
-          insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim())), photos: ph, defects: [], cut, typical: !!sp.typical }; } }
+        if (sp) { const { ph, cut, cutList } = await specPhotos(sp.photos);
+          insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim())), photos: ph, defects: [], cut, cutList, typical: !!sp.typical }; } }
       const v = (re) => { const r = insp && insp.rows.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
       const comps = v(/number of compartments/i), sz = v(/compartment sizes/i), szT = sz ? sz.split('=')[0].split('/').reduce((t, x) => t + (+String(x).replace(/[^\d.]/g, '') || 0), 0) : 0, cap = v(/total plated capacity|^capacity/i) || (szT ? szT.toLocaleString('en-GB') + ' L' : ''), cn = parseInt(comps, 10);
       unit = { title: sl ? String(sl.desc || '').split(' – ')[0] : '', year: v(/^year/i), type: st ? (X.tax && st.category_id ? (X.tax.group(st.category_id) || {}).name : '') || String(st.vehicle_type || '').replace(/_/g, ' ') : '',
@@ -465,25 +519,30 @@
     }
     if (!SALE && !insp && X.specLib) {   // a specific Spec library entry on the hire quote
       const hl = lines.find((l) => l.type === 'hire' && l.spec_id), sp = hl ? await X.specLib.get(hl.spec_id) : null;
-      if (sp) { const { ph, cut } = await specPhotos(sp.photos);
-        insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim()) && !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut, vtype: sp.vehicle_type || '', typical: !!sp.typical };
+      if (sp) { const { ph, cut, cutList } = await specPhotos(sp.photos);
+        insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim()) && !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut, cutList, vtype: sp.vehicle_type || '', typical: !!sp.typical };
         unit = { title: String(hl.desc || sp.name || ''), year: '', type: '', capacity: '', long: String(sp.description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: sp.vehicle_type || '', typical: !!sp.typical }; } }
     if (!SALE && !insp && X.hireProfile) {   // quote by category: the Hire range profile for the line's group / subgroup
       const hl = lines.find((l) => l.type === 'hire' && (l.cat_id || l.sub_id)) || null; let cid = hl && hl.cat_id, sid = hl && hl.sub_id;
       if (hl && !cid && sid && X.tax) { await X.tax.load(); const s = X.tax.sub(sid); cid = s && s.category_id; }
       const pf = cid ? await X.hireProfile(cid, sid) : null;
-      if (pf) { const { ph, cut } = await specPhotos(pf.photos);
-        insp = { status: 'profile', date: '', rows: (pf.spec || []).filter((r) => !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut, vtype: pf.vehicle_type || '', typical: true };
+      if (pf) { const { ph, cut, cutList } = await specPhotos(pf.photos);
+        insp = { status: 'profile', date: '', rows: (pf.spec || []).filter((r) => !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut, cutList, vtype: pf.vehicle_type || '', typical: true };
         unit = { title: String(hl.desc || '').replace(/ › /, ' – '), year: '', type: '', capacity: '', long: String(pf.description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: pf.vehicle_type || '', typical: true }; }
     }
     if (!SALE && X.fleetReg) { const FR = X.fleetReg, l0 = lines[0] || {}, u = (l0.units || []).map((x) => FR.units().find((y) => FR.norm(y.unit) === FR.norm(x))).find(Boolean), c = l0.cat_id ? FR.cat(l0.cat_id) : u ? FR.cat(u.category_id) : null;
       const ph = (u && u.photo_url) || (c && c.photo_url); if (ph && !unit) unit = { photo: ph }; }
+    let picked = false;   // the pictures chosen in the editor: the cover cut-out and the photos for the picture pages
+    if (insp) { const PK = q.photo_pick && q.photo_pick.set ? q.photo_pick : null, CL = insp.cutList || [];
+      const cv = PK && CL.find((c) => c.path === PK.cover); if (cv) insp.cut = cv.src;
+      insp.cuts = [insp.cut, ...CL.map((c) => c.src).filter((x) => x !== insp.cut)].filter(Boolean);
+      if (PK && Array.isArray(PK.pages)) { const by = new Map(insp.photos.map((x) => [x.path, x])), sel = PK.pages.map((p) => by.get(p)).filter(Boolean); if (sel.length || !PK.pages.length) { insp.photos = sel; picked = true; } } }
     if (insp && insp.photos.length) makeGallery(q, insp.photos);
     if (q.id && X.unitSpec && insp) { try { const S = X.unitSpec(unit || {}, insp); if (S.has) { const snap = { title: (unit && unit.title) || '', sub: S.sub, desc: S.desc, hl: S.HL, comps: S.comps, cu: S.CU, total: S.compTotal, groups: S.groups.filter((g) => g.rows.length).map((g) => ({ t: g.t, k: g.k, rows: g.rows.map((r) => [r[1], r[2]]) })) };
         api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ unit_spec: snap }) }).catch(() => {}); } } catch (e) { /* the PDF still opens */ } }
     const link = q.share_token && q.id ? linkFor(q) : '';
     const al = altOf(q), alt = al ? { q: al, kind: al.division === 'sales' ? 'sales' : 'hire', lines: (al.lines || []).filter((l) => l.type !== 'charge'), extras: (al.lines || []).filter((l) => l.type === 'charge'), link: al.share_token && al.id ? linkFor(al) : '' } : null;
-    w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, link, alt, print: !(opt && opt.noPrint) }, base)); w.document.close();
+    w.document.open(); w.document.write(X.quoteDoc({ q, t, kind: SALE ? 'sales' : 'hire', who, lines, extras, unit, insp, link, alt, picked, print: !(opt && opt.noPrint) }, base)); w.document.close();
   }
   X.quotes = { totals, pdf: (id, opt) => { const q = Q.find((x) => x.id === id); return q ? pdf(q, opt) : null; }, load };
 })();
