@@ -119,7 +119,14 @@
     return { f, sm, t: bays.length, val: bays.reduce((t, b) => t + rate(b.kind), 0) }; };
 
   // ---------- page ----------
+  // redrawing the page must not lose your place: keep the page and side-panel scroll positions
   function draw() {
+    const keep = []; for (let n = EL; n; n = n.parentElement) if (n.scrollTop) keep.push([n, n.scrollTop]);
+    const sx = window.scrollX, sy = window.scrollY, ps = $('pm_side') ? $('pm_side').scrollTop : 0;
+    draw0();
+    keep.forEach(([n, t]) => (n.scrollTop = t)); if (window.scrollY !== sy) window.scrollTo(sx, sy); if ($('pm_side')) $('pm_side').scrollTop = ps;
+  }
+  function draw0() {
     const el = EL, site = SITES.find((s) => s.id === SITE) || {};
     const cnt = (k) => BAYS.filter((b) => stateOf(b) === k).length, kinds = [...new Set(BAYS.map((b) => b.kind))];
     const rate = (k) => +((CAP.find((c) => c.site_id === SITE && c.kind === k) || {}).list_rate || 0);
@@ -196,7 +203,9 @@
 
   // ---------- side panel ----------
   function side() {
-    const p = $('pm_side'); if (!p) return;
+    const p = $('pm_side'); if (!p) return; const ps = p.scrollTop; side0(p); p.scrollTop = ps;
+  }
+  function side0(p) {
     const sel = BAYS.filter((b) => SEL.has(b));
     if (MODE === 'view') {
       const ags = AG.filter((a) => a.site_id === SITE && ['Enquiry', 'Active', 'On notice', 'Waiting list'].includes(a.status)).sort((x, y) => (x.status === 'Enquiry' ? 0 : 1) - (y.status === 'Enquiry' ? 0 : 1) || String(x.customer).localeCompare(y.customer));
@@ -515,7 +524,8 @@
     const dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy); if (len < 1) return [];
     const d = [dx / len, dy / len], nrm = ROWOPT.flip ? [d[1], -d[0]] : [-d[1], d[0]], n = Math.floor(len / ROWOPT.w + 0.001);
     const rot = Math.round(Math.atan2(-nrm[0], nrm[1]) * 180 / Math.PI * 10) / 10;
-    return Array.from({ length: n }, (_, i) => ({ x: r1(p0[0] + d[0] * ROWOPT.w * (i + 0.5) + nrm[0] * ROWOPT.l / 2), y: r1(p0[1] + d[1] * ROWOPT.w * (i + 0.5) + nrm[1] * ROWOPT.l / 2), w: ROWOPT.w, l: ROWOPT.l, rot }));
+    const r2 = (v) => Math.round(v * 1000) / 1000;   // keep row bays exactly flush (rounding each one to the 0.25 m grid made neighbours overlap)
+    return Array.from({ length: n }, (_, i) => ({ x: r2(p0[0] + d[0] * ROWOPT.w * (i + 0.5) + nrm[0] * ROWOPT.l / 2), y: r2(p0[1] + d[1] * ROWOPT.w * (i + 0.5) + nrm[1] * ROWOPT.l / 2), w: ROWOPT.w, l: ROWOPT.l, rot }));
   }
   function rowPreview() {
     const R = PEND.row; if (!R.p1) return `<circle cx="${R.p0[0]}" cy="${R.p0[1]}" r="0.7" fill="#E4611D"/>`;
@@ -672,7 +682,7 @@
       if (Math.max(...pa) - 0.05 <= Math.min(...pb) || Math.max(...pb) - 0.05 <= Math.min(...pa)) return false; } return true; }
   function clash(list) {
     const others = BAYS.filter((b) => !list.includes(b)).map(bayPts).concat(PLAN.features.filter((f) => f.type === 'building' && f.pts.length > 2).map((f) => f.pts));
-    for (const b of list) { const P = bayPts(b), near = others.filter((o) => Math.hypot(o[0][0] - b.x, o[0][1] - b.y) < 45); if (near.some((o) => sat(P, o))) return b; } return null;
+    for (const b of list) { const P = bayPts(Object.assign({}, b, { w: b.w - 0.1, l: b.l - 0.1 })), near = others.filter((o) => Math.hypot(o[0][0] - b.x, o[0][1] - b.y) < 45); if (near.some((o) => sat(P, o))) return b; } return null;
   }
   // pull a moved group flush against a neighbouring bay at the same angle when it's within 1.5 m
   // ---- add one bay: ghost that follows the pointer ----
