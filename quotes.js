@@ -155,7 +155,7 @@
   // ---------------- editor ----------------
   let LOCS = [{ name: 'Compton’s Yard', address: 'Grovebury Road, Leighton Buzzard LU7 4TS' }];
   api('locations?select=name,address&active=is.true&order=sort').then((r) => { if (r && r.length) LOCS = r.map((l) => ({ name: l.name.replace("'", '’'), address: l.address || '' })); }).catch(() => {});
-  const hoOf = (q) => q.handover || (q.division === 'sales' ? { mode: 'yard', place: LOCS[0].name, address: LOCS[0].address } : { mode: 'delivery', address: q.site || '' });
+  const hoOf = (q) => q.handover || { mode: 'yard', place: LOCS[0].name, address: LOCS[0].address };   // standard: collection from Compton's Yard, on hire and sales
   function editor() {
     const HO = hoOf(CUR), SALE = CUR.division === 'sales';
     const q = CUR, locked = ['Accepted', 'Declined', 'Superseded'].includes(q.status), FR = X.fleetReg, cats = FR ? FR.cats().filter((c) => c.active !== false) : [];
@@ -380,7 +380,7 @@
       const g = l.cat_id && X.tax ? X.tax.group(l.cat_id) : null, sb = l.sub_id && X.tax ? X.tax.sub(l.sub_id) : null;
       return { type: 'hire', desc: l.desc || '', spec_id: l.spec_id || null, stock_id: l.stock_id || null, cat_id: l.cat_id || null, sub_id: l.sub_id || null, qty: +l.qty || 1, rate: sb && sb.default_weekly_rate != null ? +sb.default_weekly_rate : g && g.default_weekly_rate != null ? +g.default_weekly_rate : '', per: 'week', term: (g && g.min_term_months) || '', notes: '' }; });
     const alt = fresh({ division: toSale ? 'sales' : 'hire', customer: src.customer, customer_address: src.customer_address, contact_name: src.contact_name, contact_email: src.contact_email, contact_phone: src.contact_phone, site: src.site,
-      valid_until: src.valid_until, lines, source: 'option', linked_id: src.id, ready_from: src.ready_from || null, ready_note: src.ready_note || null, handover: toSale ? null : { mode: 'delivery', address: src.site || '' } });
+      valid_until: src.valid_until, lines, source: 'option', linked_id: src.id, ready_from: src.ready_from || null, ready_note: src.ready_note || null, handover: { mode: 'yard', place: LOCS[0].name, address: LOCS[0].address } });
     CUR = alt; if (!(await save())) { CUR = src; editor(); return; }
     await api('quotes?id=eq.' + src.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ linked_id: CUR.id }) });
     await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === CUR.id))); editor(); msg((toSale ? 'Purchase' : 'Hire') + ' option added – set the ' + (toSale ? 'price' : 'weekly rate and term') + ', then save. It prints on ' + src.ref + ' under “' + (toSale ? 'Rather buy?' : 'Rather hire?') + '”.');
