@@ -1,0 +1,5 @@
+-- Customers / CRM: follow-up tasks and credit account applications (applied as migrations crm_customer_details and crm_tasks_and_account_applications)
+-- crm_customers: address, trading_address, company_no, vat_no, phone, email, invoice_email, status, payment_terms, credit_limit
+-- crm_contacts.kind: Sales / orders, Accounts & invoices, Operations / site, Director, Other
+-- crm_tasks: follow-ups given to a member of staff (assigned_to = staff email), due_date, status Open / Done
+-- customer_applications: the account form sent by link (account/#<token>); account_app_public(t) and account_app_submit(...) are security definer, granted to anon

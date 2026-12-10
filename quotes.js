@@ -383,7 +383,8 @@
   // everything we know about a customer, from the CRM first, then their latest quote, hire agreement or invoice
   async function custInfo(name) { const k = ckey(name); if (!k) return null;
     const [cs, cp, ha, inv] = await Promise.all([api('crm_customers?select=*'), api('crm_contacts?select=*&order=id.asc'), api('hire_agreements?select=customer,customer_address,contact_name,contact_email,contact_phone,updated_at&order=updated_at.desc&limit=500'), api('invoices?select=customer,customer_address,contact_email,updated_at&order=updated_at.desc&limit=500')].map((p) => p.catch(() => [])));
-    const crm = cs.find((c) => ckey(c.name) === k), con = cp.filter((c) => ckey(c.customer) === k), q = Q.filter((x) => x.id !== (CUR && CUR.id) && ckey(x.customer) === k).sort((a, b) => b.id - a.id)[0], h = ha.find((x) => ckey(x.customer) === k), iv = inv.find((x) => ckey(x.customer) === k);
+    const rank = (c) => ({ 'Sales / orders': 0, 'Operations / site': 1, Director: 2, 'Accounts & invoices': 4 }[c.kind] ?? 3);
+    const crm = cs.find((c) => ckey(c.name) === k), con = cp.filter((c) => ckey(c.customer) === k).sort((a, b) => rank(a) - rank(b)), q = Q.filter((x) => x.id !== (CUR && CUR.id) && ckey(x.customer) === k).sort((a, b) => b.id - a.id)[0], h = ha.find((x) => ckey(x.customer) === k), iv = inv.find((x) => ckey(x.customer) === k);
     if (!crm && !con.length && !q && !h && !iv) return null;
     const address = (crm && crm.address) || (q && q.customer_address) || (h && h.customer_address) || (iv && iv.customer_address) || '';
     const contact = con[0] ? con[0] : q && q.contact_name ? { name: q.contact_name, email: q.contact_email, phone: q.contact_phone } : h && h.contact_name ? { name: h.contact_name, email: h.contact_email, phone: h.contact_phone } : iv ? { email: iv.contact_email } : null;

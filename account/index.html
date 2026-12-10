@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Open an account – Compton Tankers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#0B2A66;--orange:#F15C16;--grey:#6B7280;--line:#E3E7EE}
+  *{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:var(--navy);background:#F3F5F8}
+  header{background:#fff;border-bottom:3px solid var(--orange);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}header img{height:42px}header span{color:var(--grey);font-size:13px}
+  main{max-width:860px;margin:0 auto;padding:16px}
+  .card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(8,41,86,.08);padding:18px 20px;margin-bottom:14px}
+  h1{font-size:24px;margin:0 0 4px;line-height:1.2}h2{font-size:17px;margin:0 0 2px;display:flex;gap:10px;align-items:center}h2 .n{background:var(--orange);color:#fff;border-radius:50%;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+  .muted{color:var(--grey);font-size:14px}.sub{color:var(--grey);font-size:13px;margin:0 0 6px}
+  label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}label .o{font-weight:400;color:var(--grey)}
+  input[type=text],input[type=email],input[type=tel],input[type=date],input[type=number],select,textarea{width:100%;padding:10px 12px;border:1px solid #CBD2DC;border-radius:8px;font:15px Poppins,Arial,sans-serif;color:var(--navy);background:#fff}
+  textarea{min-height:76px;resize:vertical}input:focus,select:focus,textarea:focus{outline:2px solid #F7A97F;border-color:var(--orange)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 14px}@media(max-width:640px){.grid,.g3{grid-template-columns:1fr}}
+  .person{border:1px solid var(--line);border-radius:10px;padding:4px 14px 12px;margin-top:12px}.person b{display:block;margin-top:8px;font-size:14px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.chips label{display:flex;gap:6px;align-items:center;border:1px solid #CBD2DC;border-radius:20px;padding:6px 12px;margin:0;font-weight:500;cursor:pointer}
+  .terms{background:#FFF4EE;border:1px solid #FBD5C0;border-radius:10px;padding:12px 14px;font-size:14px}.terms b{color:var(--orange)}
+  .pad{border:2px dashed #9AA7BA;border-radius:10px;background:#fff;position:relative;touch-action:none}.pad canvas{width:100%;height:170px;display:block;cursor:crosshair}
+  .pad .hint{position:absolute;left:12px;top:10px;color:#AEB6C2;font-size:13px;pointer-events:none}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .agree{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14px;font-weight:500}.agree input{width:22px;height:22px;margin-top:2px;flex:none}
+  button{font:600 15px Poppins,Arial,sans-serif;border-radius:9px;border:2px solid var(--navy);background:#fff;color:var(--navy);padding:10px 16px;cursor:pointer}
+  button.go{background:var(--orange);border-color:var(--orange);color:#fff;font-size:17px;padding:13px 26px}button:disabled{opacity:.5;cursor:not-allowed}
+  .err{color:#B91C1C;font-size:14px;margin-top:10px}.req{color:var(--orange)}.bad{border-color:#DC2626!important;background:#FEF2F2!important}
+  .ok{font-size:44px}.c{text-align:center}footer{color:var(--grey);font-size:11px;text-align:center;padding:16px}
+</style></head>
+<body>
+<header><img src="../pack/brand-kit/compton-logo.png" alt="Compton Tankers"><span>Open an account</span></header>
+<main id="app"><div class="card c muted">Loading…</div></main>
+<footer>Compton Tankers is a trading name of Tanker Rent UK Limited · Registered in England and Wales No. 04432719 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
+<script>
+(function(){
+  const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
+  const token=((location.hash||'').replace(/^#/,'').match(/^[0-9a-f-]{36}/i)||[''])[0], app=document.getElementById('app');
+  const esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fd=(d)=>d?new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}):'';
+  const rpc=(fn,body)=>fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async(r)=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.hint))||('error '+r.status));return j;});
+  const fail=(t)=>{app.innerHTML=`<div class="card c"><h1>${esc(t)}</h1><p class="muted">Please call Compton Tankers on 01525 371 707 and we will help.</p></div>`};
+  const done=(a)=>{app.innerHTML=`<div class="card c"><div class="ok">✅</div><h1>Thank you – we have your details</h1><p class="muted">${a&&a.signed_name?'Sent by '+esc(a.signed_name)+(a.submitted_at?' on '+fd(a.submitted_at):'')+'. ':''}We will check everything and confirm your account. If you need anything in the meantime, call us on 01525 371 707.</p></div>`};
+  if(!token){fail('This link is not complete');return;}
+  rpc('account_app_public',{t:token}).then((a)=>{ if(!a){fail('This link is not valid any more');return;} if(a.status!=='Sent'){done(a);return;} form(a); }).catch((e)=>fail('Could not open the form: '+e.message));
+
+  // a field: [id, label, type, required, extra]
+  const f=(id,lab,type,req,x)=>{x=x||{};const r=req?' <span class="req">*</span>':(x.opt===false?'':' <span class="o">(optional)</span>');
+    if(type==='textarea')return `<label for="${id}">${lab}${r}</label><textarea id="${id}" ${req?'data-req="1"':''} placeholder="${esc(x.ph||'')}"></textarea>`;
+    if(type==='select')return `<label for="${id}">${lab}${r}</label><select id="${id}" ${req?'data-req="1"':''}><option value=""></option>${x.o.map((o)=>`<option>${esc(o)}</option>`).join('')}</select>`;
+    return `<label for="${id}">${lab}${r}</label><input type="${type}" id="${id}" ${req?'data-req="1"':''} placeholder="${esc(x.ph||'')}" ${x.v?'value="'+esc(x.v)+'"':''}>`;};
+  const person=(k,title,req,note)=>`<div class="person"><b>${title}${req?' <span class="req">*</span>':''}</b>${note?`<div class="sub">${note}</div>`:''}<div class="grid">${f(k+'_name','Name','text',req,{opt:false})}${f(k+'_position','Position','text',false,{opt:false})}${f(k+'_email','Email','email',req,{opt:false})}${f(k+'_phone','Phone','tel',req,{opt:false})}</div></div>`;
+
+  function form(a){
+    app.innerHTML=`<div class="card"><h1>Open an account with Compton Tankers</h1><p class="muted" style="margin:6px 0 0">${a.customer?'For <b>'+esc(a.customer)+'</b>. ':''}It takes about five minutes. Fields marked <span class="req">*</span> are needed; everything else helps us set your account up properly. Your details are only used to run your account.</p></div>
+    <div class="card"><h2><span class="n">1</span>Your company</h2>
+      <div class="grid">${f('company_name','Registered company name','text',true,{v:a.customer||''})}${f('trading_name','Trading name, if different','text')}
+      ${f('company_type','Business type','select',true,{o:['Limited company','PLC','LLP','Partnership','Sole trader','Public body','Other']})}${f('company_no','Company registration number','text',false,{ph:'e.g. 04432719'})}
+      ${f('vat_no','VAT number','text',false,{ph:'e.g. GB 123 4567 89'})}${f('established','Year established','text',false,{ph:'e.g. 2012'})}
+      ${f('phone','Main phone','tel',true)}${f('email','Main email','email',true)}${f('website','Website','text')}</div>
+      ${f('reg_address','Registered address (with postcode)','textarea',true)}
+      ${f('trading_address','Trading or site address, if different','textarea',false)}</div>
+    <div class="card"><h2><span class="n">2</span>Who we deal with</h2><p class="sub">So the right person gets quotes, paperwork and invoices.</p>
+      ${person('c_main','Main contact – orders, quotes and hires',true)}
+      ${person('c_acc','Accounts – invoices and payments',true)}
+      <div class="grid">${f('invoice_email','Email invoices to','email',true,{ph:'e.g. accounts@yourcompany.co.uk'})}${f('po_required','Do you need a purchase order number on invoices?','select',true,{o:['Yes','No']})}</div>
+      ${person('c_ops','Operations / site contact – deliveries and collections',false,'Optional')}
+      ${person('c_dir','Director or owner',true)}</div>
+    <div class="card"><h2><span class="n">3</span>Your account</h2>
+      <label>What will you use the account for? <span class="req">*</span></label><div class="chips" id="uses">${['Tanker hire','Buying tankers','HGV parking','Workshop work'].map((u)=>`<label><input type="checkbox" value="${u}"> ${u}</label>`).join('')}</div>
+      <div class="grid">${f('monthly_spend','Expected spend a month (£)','text',false,{ph:'e.g. 5,000'})}${f('credit_requested','Credit limit you would like (£)','text',false,{ph:'e.g. 10,000'})}</div>
+      <div class="terms" style="margin-top:12px">Payment terms: <b>${esc(a.payment_terms||'30 days end of month')}</b>, subject to approval.</div></div>
+    <div class="card"><h2><span class="n">4</span>Bank and trade references</h2><p class="sub">For our credit check. We do not ask for account numbers.</p>
+      <div class="grid">${f('bank_name','Bank','text',true)}${f('bank_branch','Branch','text',false)}</div>
+      ${[1,2].map((i)=>`<div class="person"><b>Trade reference ${i}${i===1?' <span class="req">*</span>':''}</b><div class="grid">${f('ref'+i+'_company','Company','text',i===1,{opt:false})}${f('ref'+i+'_contact','Contact name','text',i===1,{opt:false})}${f('ref'+i+'_email','Email','email',i===1,{opt:false})}${f('ref'+i+'_phone','Phone','tel',false,{opt:false})}</div></div>`).join('')}</div>
+    <div class="card"><h2><span class="n">5</span>Insurance <span class="muted" style="font-weight:400">– if you are hiring</span></h2><p class="sub">Hired equipment must be insured while it is with you. Please send a copy of your certificate to info@comptontankers.com.</p>
+      <div class="grid">${f('ins_insurer','Insurer','text',false)}${f('ins_policy','Policy number','text',false)}${f('ins_cover','Cover','select',false,{o:['Hired-in plant / equipment','Goods in transit','Fleet / motor','Other']})}${f('ins_limit','Limit of cover (£)','text',false)}${f('ins_expiry','Renewal date','date',false)}</div></div>
+    <div class="card" id="sg"><h2><span class="n">6</span>Sign and send</h2>
+      <div class="grid">${f('nm','Your name','text',true)}${f('ps','Position','text',true)}</div>
+      <label>Signature <span class="req">*</span></label><div class="pad"><span class="hint" id="ph2">Sign here with your finger or mouse</span><canvas id="cv"></canvas></div><div class="row"><button type="button" id="clr">Clear signature</button></div>
+      <label class="agree"><input type="checkbox" id="ag"><span>I am authorised to apply for an account for this company. The information I have given is correct, and I agree to Compton Tankers (Tanker Rent UK Ltd) checking it, including credit references. I accept that the account is on the payment terms above and on Compton Tankers’ standard terms and conditions.</span></label>
+      <div class="row" style="margin-top:16px"><button class="go" id="go">Send my application</button></div><div class="err" id="er"></div></div>`;
+    const cv=document.getElementById('cv'),ctx=cv.getContext('2d');let drawing=false,inked=false,last=null;
+    const size=()=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,img=inked?cv.toDataURL():null;cv.width=r.width*d;cv.height=r.height*d;ctx.scale(d,d);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#0B1F44';if(img){const i=new Image();i.onload=()=>ctx.drawImage(i,0,0,r.width,r.height);i.src=img;}};
+    size();window.addEventListener('resize',size);
+    const pt=(e)=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
+    cv.addEventListener('pointerdown',(e)=>{drawing=true;last=pt(e);cv.setPointerCapture(e.pointerId);});
+    cv.addEventListener('pointermove',(e)=>{if(!drawing)return;const p=pt(e);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.stroke();last=p;if(!inked){inked=true;document.getElementById('ph2').style.display='none';}});
+    ['pointerup','pointercancel','pointerleave'].forEach((ev)=>cv.addEventListener(ev,()=>{drawing=false;}));
+    document.getElementById('clr').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);inked=false;document.getElementById('ph2').style.display='';};
+    const v=(id)=>{const e=document.getElementById(id);return e?e.value.trim():'';};
+    app.addEventListener('input',(e)=>{if(e.target.classList)e.target.classList.remove('bad');});
+    const go=document.getElementById('go'),er=document.getElementById('er');
+    go.onclick=async()=>{er.textContent='';
+      const miss=[...app.querySelectorAll('[data-req]')].filter((e)=>!e.value.trim()); miss.forEach((e)=>e.classList.add('bad'));
+      const bademail=[...app.querySelectorAll('input[type=email]')].filter((e)=>e.value.trim()&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.value.trim())); bademail.forEach((e)=>e.classList.add('bad'));
+      const uses=[...document.querySelectorAll('#uses input:checked')].map((c)=>c.value);
+      if(miss.length||bademail.length){er.textContent=miss.length?'Please fill in the boxes marked in red.':'Please check the email addresses marked in red.';(miss[0]||bademail[0]).scrollIntoView({behavior:'smooth',block:'center'});return;}
+      if(!uses.length){er.textContent='Please tick what you will use the account for.';document.getElementById('uses').scrollIntoView({behavior:'smooth',block:'center'});return;}
+      if(!inked){er.textContent='Please sign in the box.';return;} if(!document.getElementById('ag').checked){er.textContent='Please tick the box to confirm.';return;}
+      const data={};app.querySelectorAll('input[id],select[id],textarea[id]').forEach((e)=>{if(['nm','ps','ag'].includes(e.id)||e.type==='checkbox')return;const x=e.value.trim();if(x)data[e.id]=x.slice(0,1500);});data.uses=uses;
+      const t=document.createElement('canvas'),w=cv.width,h=cv.height,d=ctx.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=0,y1=0;
+      for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if(d[(y*w+x)*4+3]>0){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}
+      x0=Math.max(0,x0-8);y0=Math.max(0,y0-8);x1=Math.min(w,x1+8);y1=Math.min(h,y1+8);t.width=Math.max(10,x1-x0);t.height=Math.max(10,y1-y0);t.getContext('2d').drawImage(cv,x0,y0,t.width,t.height,0,0,t.width,t.height);
+      go.disabled=true;go.textContent='Sending…';
+      try{const r=await rpc('account_app_submit',{t:token,p_data:data,p_name:v('nm'),p_position:v('ps'),p_signature:t.toDataURL('image/png'),p_ua:navigator.userAgent});
+        if(!r||!r.ok)throw new Error((r&&r.error)||'Could not send the form');done({signed_name:v('nm'),submitted_at:new Date().toISOString()});window.scrollTo(0,0);}
+      catch(e){er.textContent=e.message;go.disabled=false;go.textContent='Send my application';}};
+  }
+})();
+</script>
+</body></html>
