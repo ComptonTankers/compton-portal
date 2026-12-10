@@ -428,10 +428,125 @@
 
     return `<!doctype html><html><head><meta charset="utf-8"><title>${SALE ? 'Sales' : 'Hire'} quotation ${esc(q.ref || '')} – ${esc(q.customer || '')}</title>
       <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body>${p1}${p2}${pAlt}${p3}${pph}${p5}
-      <script src="${base}pack/icons.js?v=4"><\/script><script>(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
+      <script src="${base}pack/icons.js?v=5"><\/script><script>(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
         (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){var t=document.getElementById('c_t');if(t){var f=40;while(t.offsetHeight>96&&f>26){f--;t.style.fontSize=f+'px';}}
         document.querySelectorAll('[data-opt]').forEach(function(e){var st=e.parentNode;if(st&&st.scrollHeight>st.clientHeight+2)e.remove();});
         var h=document.getElementById('c_h');if(h){var room=${SH - 150 - 16} - (h.getBoundingClientRect().top - h.closest('.sheet').getBoundingClientRect().top);if(room<h.offsetHeight&&room>200)h.style.height=room+'px';}
         ${m.print ? 'setTimeout(function(){window.print()},500);' : ''}});})();<\/script></body></html>`;
+  };
+
+  /* ================= PARKING AGREEMENT – the quotation framework (cover, cards, navy/orange) for a licence to park =================
+     a = park_agreements row + { site_name, site_location, terms, rules[], map: { plan, bays[] }, people[] }   o = { base, print, who } */
+  W.CT.parkAgreementDoc = function (a, o) {
+    o = Object.assign({ base: '', print: true, who: '' }, o || {});
+    const base = o.base, P = base + 'pack/brand-kit/', FT = SH - 84, sp = +a.spaces || 0, rate = +a.weekly_rate || 0, wk = sp * rate, mo = wk * 52 / 12;
+    const FOOT = `<div class="a" style="left:20px;top:${FT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
+      <div class="a" style="left:24px;top:${FT + 20}px;display:flex;gap:20px;align-items:center">${[['phone', C.phone + ', option 4'], ['mail', C.mail], ['web', C.web]].map(([k, x]) => `<span style="display:flex;align-items:center;gap:7px">${ico(k, 22)}<span style="font-size:11.5px;font-weight:600;color:var(--dk)">${x}</span></span>`).join('')}</div>
+      <div class="a" style="right:24px;top:${FT + 6}px;display:flex;flex-direction:column;gap:2px">${[[UK, 'Leighton Buzzard'], [UK, 'Ellesmere Port'], [ZA, 'Mpumalanga']].map(([f, x]) => `<div style="display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--dk)">${f}${x}</div>`).join('')}</div>
+      <div class="a" style="left:0;top:${SH - 28}px;width:${SW}px;height:28px;background:#0F3A85;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:#fff;white-space:nowrap">${W.CT.divLine ? W.CT.divLine('parking') : 'Compton Tankers · Tanker Hire · Tanker Sales · HGV Parking · Tanker Workshops'}</div>`;
+    const HDR = `<div class="rule"></div><img class="a" src="${P}compton-logo.png" style="right:22px;top:12px;height:48px">`;
+    const kv = (rows) => rows.filter((r) => r[1]).map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('');
+    const card = (k, title, inner, style) => `<div class="card" style="${style || ''}"><div class="hd">${ico(k, 30)}<h3>${title}</h3></div><div class="ul"></div>${inner}</div>`;
+    const head = (t, sub) => `<div class="a" style="left:24px;top:88px;width:${SW - 48}px"><div class="h1">${t}</div>${sub ? `<div class="or" style="margin-top:6px">${sub}</div>` : ''}</div>`;
+    const box = (icon, title, sub, col) => `<div style="background:#F4F7FC;border:1px solid var(--line);border-left:4px solid ${col || 'var(--or)'};border-radius:6px;padding:7px 11px;display:flex;gap:9px;align-items:flex-start">${ico(icon, 24)}<div style="font-size:9.5px;line-height:1.45;color:var(--grey)"><b style="color:var(--dk);font-size:10.5px">${title}</b>${sub ? '<br>' + sub : ''}</div></div>`;
+    const ref = esc(a.ref || ''), term = a.min_term_months ? a.min_term_months + ' month' + (a.min_term_months > 1 ? 's' : '') : 'No minimum term';
+    const notice = a.notice_weeks != null ? a.notice_weeks + ' week' + (a.notice_weeks === 1 ? '' : 's') + '’ written notice, by either party' : 'As agreed';
+    const M = a.map || null, PL = (M && M.plan) || null, BAYS = (M && M.bays) || [], mine = BAYS.filter((b) => b.mine), codes = mine.map((b) => b.code).filter(Boolean).sort((x, y) => String(x).localeCompare(String(y), 'en', { numeric: true }));
+    const SAFE = ((PL && PL.safety) || []), SK = W.CT.PARK_SAFE || {}, rules = Array.isArray(a.rules) ? a.rules.filter(Boolean) : [];
+    const terms = String(a.terms || W.CT.PARK_TERMS || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const people = (a.people || []).filter((p) => p.name);
+    const short = (c) => String(c || '').split(/\s+[-–]\s+/)[0];
+    // ---- the site map: the yard, its safety points, every bay – this customer's bays in orange with their numbers, nobody else's named ----
+    const mapSvg = (hMax) => { if (!PL) return '';
+      const w = +PL.width_m || 140, h = +PL.height_m || 90, B = PL.boundary || [], pad = 3, pts = B.length > 2 ? B : [[0, 0], [w, h]];
+      let x0 = Math.min(...pts.map((p) => p[0])) - pad, y0 = Math.min(...pts.map((p) => p[1])) - pad, x1 = Math.max(...pts.map((p) => p[0])) + pad, y1 = Math.max(...pts.map((p) => p[1])) + pad;
+      const vw = x1 - x0, vh = y1 - y0, r = Math.max(1.3, vw / 58), fs = Math.max(1.4, vw / 62), bg = PL.bg;
+      const bgUrl = bg && bg.url ? String(bg.url).replace(/^(assets\/parking-lb-satellite)\.png$/, '$1.jpg') : '';   // the JPEG copy keeps the PDF small
+      let s = `<svg viewBox="${x0} ${y0} ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" style="width:100%;height:${hMax}px;display:block;background:#1F2937;border-radius:8px">`;
+      if (bgUrl) s += `<image href="${esc(/^https?:|^data:/.test(bgUrl) ? bgUrl : base + bgUrl)}" x="${bg.x}" y="${bg.y}" width="${bg.w}" height="${bg.h}" opacity="${Math.min(0.8, bg.opacity ?? 0.8)}" preserveAspectRatio="none"/>`;
+      if (B.length > 2) s += `<polygon points="${B.map((p) => p.join(',')).join(' ')}" fill="rgba(11,42,102,.18)" stroke="#E4611D" stroke-width="${vw / 260}"/>`;
+      const FC = { building: ['rgba(22,70,152,.85)', '#fff'], nogo: ['rgba(248,113,113,.35)', '#F87171'], road: ['rgba(255,255,255,.10)', '#93B4F0'], area: ['rgba(250,204,21,.22)', '#FACC15'] };
+      (PL.features || []).forEach((f) => { if (!f.pts || f.pts.length < 2) return; const pp = f.pts.map((p) => p.join(',')).join(' '), cx = f.pts.reduce((t, p) => t + p[0], 0) / f.pts.length, cy = f.pts.reduce((t, p) => t + p[1], 0) / f.pts.length;
+        if (f.type === 'gate') { s += `<polyline points="${pp}" stroke="#22C55E" stroke-width="${vw / 110}" fill="none" stroke-linecap="round"/><text x="${cx}" y="${cy - fs * 1.1}" font-size="${fs * 1.2}" fill="#86EFAC" text-anchor="middle" font-weight="700" font-family="Poppins,Arial" paint-order="stroke" stroke="#000" stroke-width="${fs / 5}">${esc(f.label || 'Gate')}</text>`; return; }
+        const c = FC[f.type] || FC.area; s += `<polygon points="${pp}" fill="${c[0]}" stroke="${c[1]}" stroke-width="${vw / 420}"/>`;
+        if (f.label && !/^(wall|\?)$/i.test(f.label) && f.type !== 'nogo') s += `<text x="${cx}" y="${cy}" font-size="${fs * 0.72}" fill="#fff" text-anchor="middle" dominant-baseline="central" font-family="Poppins,Arial" paint-order="stroke" stroke="rgba(0,0,0,.7)" stroke-width="${fs / 6}">${esc(f.label)}</text>`; });
+      BAYS.forEach((b) => { const m = b.mine; s += `<g transform="translate(${+b.x},${+b.y}) rotate(${+b.rot || 0})"><rect x="${-b.w / 2}" y="${-b.l / 2}" width="${+b.w}" height="${+b.l}" fill="${m ? '#E4611D' : 'rgba(255,255,255,.14)'}" stroke="${m ? '#fff' : 'rgba(255,255,255,.55)'}" stroke-width="${m ? 0.35 : 0.15}"/>`
+        + (m && b.code ? `<text transform="rotate(${Math.abs((((+b.rot || 0) + 180) % 360 + 360) % 360 - 180) <= 90 ? -90 : 90})" font-size="${Math.min(b.w * 0.62, fs * 1.05)}" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="Poppins,Arial">${esc(b.code)}</text>` : '') + '</g>'; });
+      SAFE.forEach((p) => { s += W.CT.parkSafeSvg ? W.CT.parkSafeSvg(p, r, false) : `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#DC2626" stroke="#fff" stroke-width="${r / 6}"/>`;
+        s += `<text x="${+p.x + r * 1.2}" y="${+p.y - r * 0.8}" font-size="${fs * 0.95}" font-weight="700" fill="#fff" font-family="Poppins,Arial" paint-order="stroke" stroke="#000" stroke-width="${fs / 5}">${esc(short(p.code))}</text>`; });
+      return s + '</svg>'; };
+    const sIco = (k) => (W.CT.parkSafeIcon ? W.CT.parkSafeIcon(k, 16) : '');
+    const legend = `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:var(--dk);margin-top:7px;align-items:center"><span style="display:flex;gap:5px;align-items:center"><i style="width:14px;height:10px;background:#E4611D;border-radius:2px;display:inline-block"></i><b>Your bays${codes.length ? ' – ' + esc(codes.join(', ')) : ''}</b></span><span style="display:flex;gap:5px;align-items:center"><i style="width:14px;height:10px;background:#CBD5E1;border:1px solid #94A3B8;border-radius:2px;display:inline-block"></i>Other bays – not for your use</span>
+      ${[...new Set(SAFE.map((p) => p.kind))].map((k) => `<span style="display:flex;gap:5px;align-items:center">${sIco(k)}${esc((SK[k] || ['Safety point'])[0])}</span>`).join('')}</div>`;
+
+    // ---- page 1: cover ----
+    const ben = (k, t, p) => `<div class="ben">${ico(k, 34)}<div><div class="bt">${t}</div><div class="bp">${p}</div></div></div>`, BT = SH - 150;
+    const p1 = `<div class="sheet"><img class="a" src="${P}bg_swoosh.png" style="right:-150px;top:-240px;height:700px"><img class="a" src="${P}compton-logo.png" style="right:34px;top:30px;width:210px">
+      <div class="a" style="left:40px;top:52px;height:44px;background:var(--or);color:#fff;font-weight:700;font-size:24px;display:flex;align-items:center;padding:0 22px">Parking agreement</div>
+      <div class="a" style="left:42px;top:112px;width:440px;font-size:11px;color:var(--grey);font-weight:500;line-height:1.5">Prepared for <b style="color:var(--dk)">${esc(a.customer || '')}</b><br>${ref}${a.start_date ? ' · starts ' + fd(a.start_date) : ''}</div>
+      <div class="a" style="left:40px;top:172px;width:${SW - 80}px">
+        <div id="c_t" style="font-size:40px;font-weight:700;color:var(--dk);letter-spacing:-.5px;line-height:1.1">${sp} × ${esc(a.kind || 'HGV')} space${sp === 1 ? '' : 's'}</div>
+        <div style="font-size:19px;font-weight:700;color:var(--dk);margin-top:10px;text-transform:uppercase">${esc(a.site_name || '')}${a.site_location ? ' · ' + esc(a.site_location) : ''}</div>
+        <div style="font-size:17px;font-weight:700;color:var(--or);margin-top:4px;text-transform:uppercase">${esc(term)}${codes.length ? ' · bay' + (codes.length > 1 ? 's ' : ' ') + esc(codes.join(', ')) : ''}</div>
+        <div style="display:flex;align-items:flex-end;gap:26px;margin-top:22px"><div style="font-size:52px;font-weight:700;color:var(--or);letter-spacing:-1px;line-height:1;white-space:nowrap">${gbp(wk)}<span style="font-size:19px;color:var(--dk);font-weight:600;letter-spacing:0"> per week + VAT</span></div>
+          <div style="font-size:10.5px;color:var(--grey);line-height:1.6;padding-bottom:4px">${gbp2(rate)} per space per week<br><b style="color:var(--dk)">${gbp(mo)} a month</b> (× 52 ÷ 12)</div></div>
+        ${PL ? `<div id="c_h" style="margin-top:22px;height:575px;display:flex;flex-direction:column"><div style="flex:1;min-height:0">${mapSvg(545)}</div><div style="font-size:9.5px;color:var(--grey);margin-top:6px"><b style="color:var(--or)">■</b> Your bay${codes.length === 1 ? '' : 's'} at ${esc(a.site_name || 'the yard')} – the full site plan, with the fire points and assembly point, is on page 3.</div></div>` : ''}</div>
+      <div class="a" style="left:20px;top:${BT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
+      <div class="a" style="left:24px;top:${BT + 16}px;width:${SW - 48}px"><div style="font-size:15px;font-weight:700;color:var(--dk)">SECURE PARKING FROM <span style="color:var(--or)">COMPTON TANKERS</span></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:12px">${ben('contact', 'ONE POINT OF CONTACT', 'One named contact for your account, drivers and invoices.') + ben('secure', '24/7 ACCESS', 'Open around the clock to your inducted drivers.') + ben('terms', 'FLEXIBLE TERMS', 'Weekly or monthly, from one space to a whole fleet.') + ben('fuel', 'FUEL &amp; WASH ON SITE', 'Refuel and use the wash bay before heading out.')}</div></div>
+      <div class="a" style="left:0;top:${SH - 8}px;width:${SW}px;height:8px;background:var(--or)"></div></div>`;
+
+    // ---- page 2: the agreement ----
+    const addr = String(a.customer_address || '').split('\n').filter(Boolean).map(esc).join('<br>');
+    const lic = card('contact', 'LICENSEE – THE CUSTOMER', kv([['Company', '<b>' + esc(a.customer || '') + '</b>'], ['Company no.', esc(a.company_no || '')], ['Address', addr], ['Contact', esc(a.contact_name || '')], ['Phone', esc(a.contact_phone || '')], ['Email', esc(a.contact_email || '')]]));
+    const lor = card('secure', 'LICENSOR – COMPTON TANKERS', kv([['Company', '<b>Compton Tankers</b>'], ['Legal entity', 'Tanker Rent UK Limited'], ['Address', 'Compton’s Yard, Grovebury Road<br>Leighton Buzzard LU7 4TS'], ['Contact', esc(o.who || 'Compton Tankers')], ['Phone', C.phone + ', option 4'], ['Email', C.mail]]));
+    const tots = `<div class="tots" style="margin-top:0"><div><span>Spaces</span><b>${sp}</b></div><div><span>Per space</span><b>${gbp2(rate)} / wk</b></div>${a.deposit ? `<div><span>Deposit</span><b>${gbp(a.deposit)}</b></div>` : ''}<div class="m"><span>Per month, ex VAT</span><b>${gbp(mo)}</b><i>${gbp2(wk)} a week × 52 ÷ 12</i></div></div>`;
+    const parking = card('pin', 'YOUR PARKING', `<table class="li"><tr><th>Site and space type</th><th>Bays</th><th>Spaces</th><th>Rate</th><th>Per week</th></tr>
+        <tr><td><b>${esc(a.site_name || '')}</b><div class="d">${esc(a.kind || '')} spaces${a.site_location ? ' · ' + esc(a.site_location) : ''}</div></td><td style="white-space:normal;max-width:150px">${esc(codes.join(', ') || a.bays || 'Allocated by us')}</td><td>${sp}</td><td>${gbp2(rate)}<div class="d">per space a week</div></td><td><b>${gbp2(wk)}</b><div class="d">a week</div></td></tr></table>
+      <div style="margin-top:10px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between"><div style="flex:0 1 300px;min-width:0;display:flex;flex-direction:column;gap:6px">${box('calendar', 'Starts ' + (a.start_date ? fd(a.start_date) : 'on the agreed date'), esc(term + (a.end_date ? ' · ends ' + fd(a.end_date) : ' · then rolling until notice is given')))}${box('terms', 'Billing: ' + esc(a.billing || 'Monthly in advance'), 'Notice: ' + esc(notice) + '. All prices exclude VAT.')}</div>${tots}</div>`);
+    const access = card('induct', 'SITE ACCESS – INDUCTED PEOPLE ONLY', `<div class="body" style="font-size:10px;line-height:1.55;color:var(--dk)">Only people who have passed the Compton Tankers online site induction may enter the yard – drivers, staff and anyone else from ${esc(a.customer || 'your company')}. Once this agreement is signed we send you one induction link to pass to everyone who will use the yard. It takes about five minutes on a phone. Out-of-hours gate access is only given to the registered mobile numbers of inducted people.</div>
+      ${people.length ? `<table class="li" style="margin-top:8px;font-size:10.5px"><tr><th>Registered</th><th>Vehicles</th><th>Induction</th></tr>${people.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.role ? `<div class="d">${esc(p.role)}</div>` : ''}</td><td style="white-space:normal">${esc((p.work_vehicles || []).map((v) => v.reg).filter(Boolean).join(', ') || '–')}</td><td>${p.induction_passed_at ? '<b style="color:#15803D">✓ ' + new Date(p.induction_passed_at).toLocaleDateString('en-GB') + '</b>' : '<b style="color:var(--or)">Not done yet</b>'}</td></tr>`).join('')}</table>` : ''}`);
+    const p2 = `<div class="sheet">${HDR}${head('Your parking agreement', `${ref} · ${esc(String(a.site_name || '').toUpperCase())} · ${a.start_date ? 'STARTS ' + fd(a.start_date).toUpperCase() : ''}`)}
+      <div class="stack p2" style="top:142px;height:${FT - 156}px" data-fitbox="1"><div class="row">${lic}${lor}</div>${parking}${access}</div>${FOOT}</div>`;
+
+    // ---- page 3: the site plan and safety ----
+    const keyList = SAFE.length ? `<div style="columns:2;column-gap:18px;margin-top:6px">${SAFE.map((p) => `<div style="break-inside:avoid;display:flex;gap:6px;align-items:flex-start;font-size:9.5px;line-height:1.35;padding:2px 0;color:var(--dk)">${sIco(p.kind)}<span><b>${esc(short(p.code))}</b> ${esc((SK[p.kind] || ['Safety point'])[0])}${/\s[-–]\s/.test(p.code || '') ? ' – ' + esc(String(p.code).split(/\s+[-–]\s+/).slice(1).join(' – ')) : ''}${p.label ? ' – ' + esc(p.label) : ''}</span></div>`).join('')}</div>` : '';
+    const hasAsm = SAFE.some((p) => p.kind === 'assembly'), asm = SAFE.filter((p) => p.kind === 'assembly').map((p) => short(p.code) + (p.label ? ' (' + p.label + ')' : '')).join(', ');
+    const emerg = card('fire', 'IN AN EMERGENCY', `<ul class="tm">${[`<b>Fire:</b> raise the alarm, call <b>999</b>, then go straight to the <b>fire assembly point</b>${hasAsm ? ' <b>' + esc(asm) + '</b> on the map' : ' (signposted on site)'}. Never go back for vehicles or belongings.`,
+        'Use a fire extinguisher only if it is safe and you have been shown how.', '<b>Spills and leaks:</b> use the spill kit, stop it reaching the drains and report it straight away.',
+        '<b>Accidents, injuries, near misses and damage:</b> call Compton Tankers on ' + C.phone + ' straight away. In an emergency call 999 first.'].map((x) => `<li>${x}</li>`).join('')}</ul>`, 'flex:1');
+    const brief = card('map', 'YOUR DRIVERS MUST KNOW THIS', `<ul class="tm">${[`Park only in <b>your bay${codes.length === 1 ? '' : 's'}${codes.length ? ' (' + esc(codes.join(', ')) + ')' : ''}</b>, reversed in. Never in another company’s bay, on a roadway, in front of the gate, the wash bay or a fire point.`,
+        'Where the fire extinguishers, fire assembly point and first aid are – shown on this plan.', 'The site rules on the next page. Every driver also sees this plan in their induction.',
+        `${esc(a.customer || 'The Licensee')} must brief every driver on this page before their first visit, and keep the induction list up to date.`].map((x) => `<li>${x}</li>`).join('')}</ul>`, 'flex:1');
+    const p3 = !PL ? '' : `<div class="sheet">${HDR}${head('Site plan and safety', `${esc(String(a.site_name || '').toUpperCase())} · YOUR BAY${codes.length === 1 ? '' : 'S'} IN ORANGE · OTHER COMPANIES’ BAYS ARE NOT NAMED`)}
+      <div class="stack" style="top:142px;height:${FT - 156}px" data-fitbox="1"><div class="card" style="padding:10px 12px">${mapSvg(500)}${legend}${keyList}</div><div class="row">${brief}${emerg}</div></div>${FOOT}</div>`;
+
+    // ---- page 4: site access, induction and the site rules – part of the agreement ----
+    const accessT = [`Only people who have passed the Compton Tankers site induction may enter the Site. This applies to every driver, member of staff and visitor from the Licensee.`,
+      `The Licensee must make sure each person completes the induction before their first visit, follows the site rules below and has been shown the site plan in this agreement – where to park, the fire points, the fire assembly point and the first aid point.`,
+      `Vehicles may only be parked in the bay${codes.length === 1 ? '' : 's'} allocated to the Licensee${codes.length ? ' (' + esc(codes.join(', ')) + ')' : ''}. Compton Tankers may move the allocation on notice.`,
+      'Out-of-hours gate access is given only to the registered mobile numbers of inducted people. The Licensee must tell Compton Tankers straight away when someone leaves, so their access can be removed.',
+      'Anyone who has not been inducted, or who breaks the site rules, may be refused entry or removed from the Site. Serious or repeated breaches may end this agreement (see the terms).'];
+    const p4 = `<div class="sheet">${HDR}${head('Site access and site rules', 'THESE FORM PART OF THIS AGREEMENT')}
+      <div class="stack" style="top:142px;height:${FT - 156}px" data-fitbox="1">${card('induct', 'SITE ACCESS AND INDUCTION', `<ul class="tm fitl">${accessT.map((x) => `<li>${x}</li>`).join('')}</ul>`)}
+        ${rules.length ? card('tick', 'SITE RULES', `<div class="body" style="font-size:9.5px;margin:-2px 0 6px">The same rules every driver reads and is tested on in the induction.</div><ul class="tm fitl" style="column-count:2;column-gap:22px">${rules.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`, 'flex:1 1 auto') : ''}</div>${FOOT}</div>`;
+
+    // ---- page 5: terms and signatures ----
+    const sig = a.signed_at
+      ? `<div style="display:flex;gap:16px;align-items:flex-start"><div style="flex:1"><div style="font-size:10px;color:var(--grey)">For ${esc(a.customer || 'the Licensee')}</div>${a.signature ? `<img src="${a.signature}" style="max-height:52px;max-width:220px;display:block;margin:4px 0">` : ''}<div style="font-size:11px;font-weight:700;color:var(--dk)">${esc(a.signed_name || '')}${a.signed_position ? ', ' + esc(a.signed_position) : ''}</div><div style="font-size:9.5px;color:var(--grey)">${new Date(a.signed_at).toLocaleString('en-GB', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div></div>
+         <div style="flex:1.2;background:#EEF6EE;border:1px solid #BBDDBB;border-radius:6px;padding:8px 12px;font-size:9.5px;line-height:1.5;color:var(--dk)">Signed electronically by <b>${esc(a.signed_name || '')}</b> using the Compton Tankers e-signature link for agreement ${ref}. By signing, the Licensee agreed to this agreement, the site rules and the terms.</div></div>`
+      : `<div class="body" style="font-size:10px">Sign online with the link we sent you, or sign and return this page by email.</div><div class="sig">${['Name', 'Position', 'Signature', 'Date', 'For Compton Tankers', 'Date'].map((x) => `<div>${x}</div>`).join('')}</div>`;
+    const tm = terms.map((t) => { const m2 = /^([^.]{2,40})\.\s+(.*)$/.exec(t); return `<li>${m2 ? '<b>' + esc(m2[1]) + '.</b> ' + esc(m2[2]) : esc(t)}</li>`; }).join('');
+    const p5 = `<div class="sheet">${HDR}${head('Terms of the agreement', `${ref} · ${esc(String(a.customer || '').toUpperCase())}`)}
+      <div class="stack" style="top:142px;height:${FT - 156}px" data-fitbox="1">${card('terms', 'TERMS', `<ol class="tm fitl" style="column-count:2;column-gap:22px;list-style:none;counter-reset:t">${tm}</ol>`, 'flex:1 1 auto')}
+        ${card('tick', 'SIGNATURES', sig)}<div style="font-size:8px;color:var(--grey);text-align:center;line-height:1.4">Compton Tankers is a trading name of Tanker Rent UK Limited · Registered in England and Wales No. 04432719 · VAT No. GB 801534565 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS</div></div>${FOOT}</div>`;
+
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Parking agreement ${ref} – ${esc(a.customer || '')}</title>
+      <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>${CSS}
+      .fitl{font-size:10px}ul.tm.fitl li{font-size:1em}ol.tm{list-style:none;counter-reset:t}ol.tm li{counter-increment:t;position:relative;color:var(--dk);line-height:1.45;padding:2px 0 2px 18px;break-inside:avoid;font-size:1em}ol.tm li:before{content:counter(t) '.';position:absolute;left:0;top:2px;color:var(--or);font-weight:700}</style></head><body>${p1}${p2}${p3}${p4}${p5}
+      <script src="${base}pack/icons.js?v=5"><\/script><script>(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
+        (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){var t=document.getElementById('c_t');if(t){var f=40;while(t.offsetHeight>96&&f>26){f--;t.style.fontSize=f+'px';}}
+        document.querySelectorAll('[data-fitbox]').forEach(function(b){var L=b.querySelectorAll('.fitl'),f=10;while(b.scrollHeight>b.clientHeight+2&&f>7&&L.length){f-=0.25;L.forEach(function(x){x.style.fontSize=f+'px';});}});
+        ${o.print ? 'setTimeout(function(){window.print()},500);' : ''}});})();<\/script></body></html>`;
   };
 })(window);

@@ -34,7 +34,7 @@
 <main id="app"><div class="card c muted">Loading…</div></main>
 <footer>Compton Tankers · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
 <script src="../doc-foot.js?v=1"></script>
-<script src="../park-doc.js?v=6"></script>
+<script src="../park-doc.js?v=6"></script><script src="../doc-foot.js?v=1"></script><script src="../pack/quote-doc.js?v=46"></script>
 <script>
 (function(){
   const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
@@ -54,7 +54,7 @@
   // ================= PARKING AGREEMENT: read, sign =================
   function sign(token){
     $('hs').textContent='Secure e-signature';
-    const showDoc=(a)=>{const f=$('doc');f.onload=()=>{try{const w=f.clientWidth,z=Math.min(1,(w-8)/820);if(z<1)f.contentDocument.body.style.zoom=z;}catch(e){}};f.srcdoc=window.CT.parkDoc(a,{base,print:false});};
+    const showDoc=(a)=>{const f=$('doc');f.onload=()=>{try{const w=f.clientWidth,z=Math.min(1,(w-8)/820);if(z<1)f.contentDocument.body.style.zoom=z;}catch(e){}};f.srcdoc=(window.CT.parkAgreementDoc||window.CT.parkDoc)(a,{base,print:false});};
     const done=(a)=>{app.innerHTML=`<div class="card c"><div class="ok">✅</div><h1>Signed – thank you</h1><p class="muted">Parking agreement ${esc(a.ref)} was signed by ${esc(a.signed_name)} on ${new Date(a.signed_at).toLocaleString('en-GB')}. Compton Tankers has a copy. You can save or print yours below.</p><div class="row" style="justify-content:center"><button id="pr">Save or print a copy</button></div></div><div class="card"><iframe id="doc" title="Signed parking agreement"></iframe></div>`;
       showDoc(a);$('pr').onclick=()=>{const f=$('doc');f.contentWindow.focus();f.contentWindow.print();};};
     rpc('park_agreement_to_sign',{t:token}).then((a)=>{ if(!a){fail('This signing link is not valid any more');return;} a.signed_at?done(a):render(a); }).catch((e)=>fail('Could not open the agreement: '+e.message));

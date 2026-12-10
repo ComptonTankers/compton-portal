@@ -394,9 +394,10 @@
       try { const [r] = await api(a.id ? 'park_agreements?id=eq.' + a.id : 'park_agreements', { method: a.id ? 'PATCH' : 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(b) });
         if (!a.id && r.pipeline_id) await api('pipeline?id=eq.' + r.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ stage: 'Agreed', probability: PROB.Agreed }) }).catch(() => {});
         Object.assign(a, r); await load(); return r; } catch (e) { msg('Could not save: ' + esc(e.message)); return null; } };
-    const doc = async (print) => Object.assign({}, a, { site_name: site(a.site_id).name, site_location: site(a.site_id).location, terms: (a.signed_snapshot && a.signed_snapshot.terms) || terms(), people: D.PEO.filter((p) => p.agreement_id === a.id) });
+    const doc = async (print) => { const map = a.id ? await api('rpc/park_map_for', { method: 'POST', body: JSON.stringify({ a_id: a.id }) }).catch(() => null) : null;
+      return Object.assign({}, a, { site_name: site(a.site_id).name, site_location: site(a.site_id).location, terms: (a.signed_snapshot && a.signed_snapshot.terms) || terms(), rules: (a.signed_snapshot && a.signed_snapshot.rules) || settings().induction_rules || [], map, people: D.PEO.filter((p) => p.agreement_id === a.id) }); };
     $('#ae_save').onclick = async () => { const r = await save(); if (r) { if (location.hash !== '#/p-parkag?id=' + r.id) location.hash = '#/p-parkag?id=' + r.id; else agEd(el, D.AG.find((x) => x.id === r.id)); } };
-    $('#ae_pdf').onclick = async () => { if (!signed && !(await save())) return; const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal.'); return; } w.document.write(X.parkDoc(await doc(), { base: base(), print: true, who: await who() })); w.document.close(); };
+    $('#ae_pdf').onclick = async () => { if (!signed && !(await save())) return; const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal.'); return; } w.document.write((X.parkAgreementDoc || X.parkDoc)(await doc(), { base: base(), print: true, who: await who() })); w.document.close(); };
     if ($('#ae_send')) $('#ae_send').onclick = async () => {
       const r0 = await save(); if (!r0) return; if (!a.contact_email && !confirm('There is no email on the agreement. Make the link anyway?')) return;
       const tok = a.sign_token || crypto.randomUUID();
