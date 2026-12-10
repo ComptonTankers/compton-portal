@@ -73,7 +73,7 @@
   }
 
   // the questions for a type: the quote layout's lines first (so every box on the quote can be filled), then any other questions the inspection asks
-  const SKIP = /chassis number|vin|mileage|registration$/i;
+  const SKIP = /^registration$/i;   // year, mileage and VIN are asked: specs are often for a real unit (used tractors)
   async function questions(type) {
     if (!type) return [];
     const base = X.specQs ? await X.specQs.list(type) : [], T = (W.CT && W.CT.quoteSpec || {})[type], out = [], seen = new Set(),
