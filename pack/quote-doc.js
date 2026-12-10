@@ -40,7 +40,7 @@
   SPEC.tractor_unit = [   // tractor units: the truck itself – engine and driveline, the cab, chassis and paperwork
     ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Mileage', 'Colour', 'Condition']],
     ['ENGINE &amp; DRIVELINE', 'running', ['Engine power', 'Engine capacity', 'Emission class', 'Gearbox', 'Axle layout', 'Suspension', 'Brake type', 'Wet kit fitted?=Wet kit']],
-    ['CAB &amp; COMFORT', 'contact', ['Cab type=Cab', 'Bunks', 'Climate control / air con=Climate control', 'Fridge', 'Radio / sat nav', 'Sunroof / sunblind', 'Cruise control', 'Safety systems']],
+    ['CAB &amp; COMFORT', 'cab', ['Cab type=Cab', 'Bunks', 'Climate control / air con=Climate control', 'Fridge', 'Radio / sat nav', 'Sunroof / sunblind', 'Cruise control', 'Safety systems']],
     ['CHASSIS &amp; PAPERWORK', 'certs', ['Wheelbase', 'Fifth wheel', 'Plated weight (GVW / GTW)=Plated weight (GTW)', 'MOT expiry date|MOT / annual test expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'Service history', 'Warranty']]];
   SPEC.artic_water = [   // clean (drinking) water: approval and hygiene first, no ADR
     ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Axle layout', 'Condition']],
@@ -135,7 +135,7 @@
     const pickAny = (re) => { const r = ins && ins.rows.find(([, l, v]) => re.test(l) && String(v ?? '').trim() && !NA.test(String(v).trim())); return r ? tidy(r[2]) : ''; };   // spec-only details too
     const TRAC = U.vtype === 'tractor_unit' || /tractor/i.test([U.type, U.title].join(' '));
     const mil = pick(/^mileage/i), milT = mil ? (/^\d{4,}$/.test(mil.replace(/,/g, '')) ? (+mil.replace(/,/g, '')).toLocaleString('en-GB') : mil) + (/mile|km/i.test(mil) ? '' : ' miles') : '';
-    const HL = TRAC ? [['running', pick(/engine power/i), 'Engine'], ['contact', pick(/^cab type/i), 'Cab'], ['condition', pick(/emission class/i), 'Emissions'], ['weights', pick(/axle layout/i), 'Axles'], ['year', milT, 'Mileage'], ['running', pick(/^gearbox$/i), 'Gearbox'], ['pump', /^y/i.test(pick(/wet kit/i)) ? 'Wet kit' : '', 'Fitted'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
+    const HL = TRAC ? [['running', pick(/engine power/i), 'Engine'], ['cab', pick(/^cab type/i), 'Cab'], ['condition', pick(/emission class/i), 'Emissions'], ['weights', pick(/axle layout/i), 'Axles'], ['year', milT, 'Mileage'], ['running', pick(/^gearbox$/i), 'Gearbox'], ['pump', /^y/i.test(pick(/wet kit/i)) ? 'Wet kit' : '', 'Fitted'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
       : WAT ? [['capacity', capTxt, nComp && nComp !== '1' ? nComp + ' compartments' : 'Capacity'], ['tick', pick(/^water approval/i).replace(/\s*approved$/i, ''), 'Drinking water approval'], ['material', (pickAny(/material grade/i) || pick(/tank material/i)).split(/[;,]/)[0].replace(/stainless steel/i, 'stainless').replace(/ barrel$/i, ''), 'Tank'],
         ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
       : BIT ? [['capacity', capTxt, nComp && nComp !== '1' ? nComp + ' compartments' : 'Capacity'], ['heat', pick(/^heating system/i).split('(')[0].trim(), 'Heating'], ['adr', degC(pick(/maximum product temperature/i)), 'Max product temp'],
@@ -419,7 +419,7 @@
 
     return `<!doctype html><html><head><meta charset="utf-8"><title>${SALE ? 'Sales' : 'Hire'} quotation ${esc(q.ref || '')} – ${esc(q.customer || '')}</title>
       <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body>${p1}${p2}${pAlt}${p3}${pph}${p5}
-      <script src="${base}pack/icons.js?v=2"><\/script><script>(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
+      <script src="${base}pack/icons.js?v=3"><\/script><script>(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
         (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){var t=document.getElementById('c_t');if(t){var f=40;while(t.offsetHeight>96&&f>26){f--;t.style.fontSize=f+'px';}}
         document.querySelectorAll('[data-opt]').forEach(function(e){var st=e.parentNode;if(st&&st.scrollHeight>st.clientHeight+2)e.remove();});
         var h=document.getElementById('c_h');if(h){var room=${SH - 150 - 16} - (h.getBoundingClientRect().top - h.closest('.sheet').getBoundingClientRect().top);if(room<h.offsetHeight&&room>200)h.style.height=room+'px';}
