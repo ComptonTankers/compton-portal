@@ -152,6 +152,22 @@ Deno.serve(async (req) => {
       const pdf = await xero('/Invoices/' + row.xero_invoice_id, { accept: 'application/pdf' }) as Uint8Array;
       return json({ name: (row.number || 'invoice') + '.pdf', base64: b64(pdf) });
     }
+    if (A === 'customer') {   // the customer page: what they owe in Xero and their recent invoices
+      const { data: a } = await admin.from('xero_auth').select('refresh_token').eq('id', 1).maybeSingle();
+      if (!a?.refresh_token) return json({ connected: false });
+      const name = String(body.name || '').trim(); if (!name) return json({ connected: true, contact: null });
+      let cur: any = null;
+      if (body.contact_id) cur = (await xero('/Contacts/' + body.contact_id)).Contacts?.[0];
+      if (!cur) cur = (await xero('/Contacts?where=' + encodeURIComponent('Name=="' + name.replace(/"/g, '') + '"'))).Contacts?.[0];
+      if (!cur) { const f = await xero('/Contacts?searchTerm=' + encodeURIComponent(name.replace(/\s+(ltd|limited|plc)\.?$/i, '')) + '&summaryOnly=true'); if ((f.Contacts || []).length === 1) cur = (await xero('/Contacts/' + f.Contacts[0].ContactID)).Contacts?.[0]; }
+      if (!cur) return json({ connected: true, contact: null });
+      const ar = cur.Balances?.AccountsReceivable || {};
+      const inv = await xero('/Invoices?ContactIDs=' + cur.ContactID + '&order=Date%20DESC&page=1&summaryOnly=true');
+      const today = new Date().toISOString().slice(0, 10);
+      const list = (inv.Invoices || []).filter((x: any) => x.Type === 'ACCREC' && !['DELETED', 'VOIDED', 'DRAFT'].includes(x.Status)).slice(0, 25).map((x: any) => ({ number: x.InvoiceNumber, ref: x.Reference || '', date: fromXeroDate(x.DateString || x.Date), due: fromXeroDate(x.DueDateString || x.DueDate), total: x.Total, due_amt: x.AmountDue, status: x.Status }));
+      const overdue = list.filter((x: any) => x.due_amt > 0 && x.due && x.due < today).reduce((t: number, x: any) => t + x.due_amt, 0);
+      return json({ connected: true, contact: { id: cur.ContactID, name: cur.Name }, outstanding: ar.Outstanding ?? list.reduce((t: number, x: any) => t + (x.due_amt || 0), 0), overdue: ar.Overdue ?? overdue, invoices: list });
+    }
     return json({ error: 'Unknown action' }, 400);
   } catch (e) {
     return json({ error: String((e as Error).message || e) }, 500);

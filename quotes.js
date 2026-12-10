@@ -60,6 +60,7 @@
       if (dSale && dst && d.sale_value != null && dLines[0]) dLines[0].rate = +d.sale_value;
       CUR = ex ? JSON.parse(JSON.stringify(ex)) : d ? fresh({ division: dSale ? 'sales' : 'hire', pipeline_id: d.id, ref: d.ref, customer: d.customer, contact_name: d.contact_name, contact_email: d.contact_email, contact_phone: d.contact_phone,
         lines: dLines, fleet_deal_id: d.fleet_deal_id ? +d.fleet_deal_id : null, source: dSale ? 'dealership' : 'pipeline' }) : null; }
+    else if (prm.get('cust')) { CUR = fresh({ customer: prm.get('cust') }); setTimeout(() => { const c = $('qe_customer'); if (c) c.dispatchEvent(new Event('change')); }, 0); }   // "New quote" from a customer page
     else CUR = null;
     CUR ? editor() : list();
   };
