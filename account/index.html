@@ -46,6 +46,10 @@
     if(type==='textarea')return `<label for="${id}">${lab}${r}</label><textarea id="${id}" ${req?'data-req="1"':''} placeholder="${esc(x.ph||'')}"></textarea>`;
     if(type==='select')return `<label for="${id}">${lab}${r}</label><select id="${id}" ${req?'data-req="1"':''}><option value=""></option>${x.o.map((o)=>`<option>${esc(o)}</option>`).join('')}</select>`;
     return `<label for="${id}">${lab}${r}</label><input type="${type}" id="${id}" ${req?'data-req="1"':''} placeholder="${esc(x.ph||'')}" ${x.v?'value="'+esc(x.v)+'"':''}>`;};
+  // an address, one line per box
+  const addr=(k,title,req,note)=>`<div class="person"><b>${title}${req?' <span class="req">*</span>':' <span class="o" style="font-weight:400;color:var(--grey)">(optional)</span>'}</b>${note?`<div class="sub">${note}</div>`:''}
+    ${f(k+'_l1','Address line 1','text',req,{opt:false,ph:'Building and street'})}${f(k+'_l2','Address line 2','text',false,{opt:false})}
+    <div class="g3">${f(k+'_town','Town / city','text',req,{opt:false})}${f(k+'_county','County','text',false,{opt:false})}${f(k+'_pc','Postcode','text',req,{opt:false})}</div></div>`;
   const person=(k,title,req,note)=>`<div class="person"><b>${title}${req?' <span class="req">*</span>':''}</b>${note?`<div class="sub">${note}</div>`:''}<div class="grid">${f(k+'_name','Name','text',req,{opt:false})}${f(k+'_position','Position','text',false,{opt:false})}${f(k+'_email','Email','email',req,{opt:false})}${f(k+'_phone','Phone','tel',req,{opt:false})}</div></div>`;
 
   function form(a){
@@ -55,8 +59,8 @@
       ${f('company_type','Business type','select',true,{o:['Limited company','PLC','LLP','Partnership','Sole trader','Public body','Other']})}${f('company_no','Company registration number','text',false,{ph:'e.g. 04432719'})}
       ${f('vat_no','VAT number','text',false,{ph:'e.g. GB 123 4567 89'})}${f('established','Year established','text',false,{ph:'e.g. 2012'})}
       ${f('phone','Main phone','tel',true)}${f('email','Main email','email',true)}${f('website','Website','text')}</div>
-      ${f('reg_address','Registered address (with postcode)','textarea',true)}
-      ${f('trading_address','Trading or site address, if different','textarea',false)}</div>
+      ${addr('reg','Registered address',true)}
+      ${addr('trd','Trading or site address',false,'Only if it is different from the registered address')}</div>
     <div class="card"><h2><span class="n">2</span>Who we deal with</h2><p class="sub">So the right person gets quotes, paperwork and invoices.</p>
       ${person('c_main','Main contact – orders, quotes and hires',true)}
       ${person('c_acc','Accounts – invoices and payments',true)}
@@ -70,8 +74,9 @@
     <div class="card"><h2><span class="n">4</span>Bank and trade references</h2><p class="sub">For our credit check. We do not ask for account numbers.</p>
       <div class="grid">${f('bank_name','Bank','text',true)}${f('bank_branch','Branch','text',false)}</div>
       ${[1,2].map((i)=>`<div class="person"><b>Trade reference ${i}${i===1?' <span class="req">*</span>':''}</b><div class="grid">${f('ref'+i+'_company','Company','text',i===1,{opt:false})}${f('ref'+i+'_contact','Contact name','text',i===1,{opt:false})}${f('ref'+i+'_email','Email','email',i===1,{opt:false})}${f('ref'+i+'_phone','Phone','tel',false,{opt:false})}</div></div>`).join('')}</div>
-    <div class="card"><h2><span class="n">5</span>Insurance <span class="muted" style="font-weight:400">– if you are hiring</span></h2><p class="sub">Hired equipment must be insured while it is with you. Please send a copy of your certificate to info@comptontankers.com.</p>
-      <div class="grid">${f('ins_insurer','Insurer','text',false)}${f('ins_policy','Policy number','text',false)}${f('ins_cover','Cover','select',false,{o:['Hired-in plant / equipment','Goods in transit','Fleet / motor','Other']})}${f('ins_limit','Limit of cover (£)','text',false)}${f('ins_expiry','Renewal date','date',false)}</div></div>
+    <div class="card"><h2><span class="n">5</span>Insurance <span class="muted" style="font-weight:400">– if you are hiring</span></h2><p class="sub">Hired equipment must be insured while it is with you. Please attach a copy of your HGV / fleet insurance certificate.</p>
+      <div class="grid">${f('ins_insurer','Insurer','text',false)}${f('ins_policy','Policy number','text',false)}${f('ins_cover','Cover','select',false,{o:['Hired-in plant / equipment','Goods in transit','Fleet / motor','Other']})}${f('ins_limit','Limit of cover (£)','text',false)}${f('ins_expiry','Renewal date','date',false)}</div>
+      <label for="ins_file">Insurance certificate <span class="o">(PDF or photo, up to 10 MB each)</span></label><input type="file" id="ins_file" accept=".pdf,application/pdf,image/*" multiple style="font:14px Poppins,Arial,sans-serif"><div class="sub" id="ins_files" style="margin-top:4px"></div></div>
     <div class="card" id="sg"><h2><span class="n">6</span>Sign and send</h2>
       <div class="grid">${f('nm','Your name','text',true)}${f('ps','Position','text',true)}</div>
       <label>Signature <span class="req">*</span></label><div class="pad"><span class="hint" id="ph2">Sign here with your finger or mouse</span><canvas id="cv"></canvas></div><div class="row"><button type="button" id="clr">Clear signature</button></div>
@@ -86,7 +91,8 @@
     ['pointerup','pointercancel','pointerleave'].forEach((ev)=>cv.addEventListener(ev,()=>{drawing=false;}));
     document.getElementById('clr').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);inked=false;document.getElementById('ph2').style.display='';};
     const v=(id)=>{const e=document.getElementById(id);return e?e.value.trim():'';};
-    app.addEventListener('input',(e)=>{if(e.target.classList)e.target.classList.remove('bad');});
+    app.addEventListener('input',(e)=>{if(e.target.classList)e.target.classList.remove('bad');if(/_pc$/.test(e.target.id||''))e.target.value=e.target.value.toUpperCase();});
+    const fi=document.getElementById('ins_file');fi.onchange=()=>{document.getElementById('ins_files').textContent=[...fi.files].map((x)=>x.name+(x.size>10485760?' – too big, max 10 MB':'')).join(' · ');};
     const go=document.getElementById('go'),er=document.getElementById('er');
     go.onclick=async()=>{er.textContent='';
       const miss=[...app.querySelectorAll('[data-req]')].filter((e)=>!e.value.trim()); miss.forEach((e)=>e.classList.add('bad'));
@@ -95,12 +101,17 @@
       if(miss.length||bademail.length){er.textContent=miss.length?'Please fill in the boxes marked in red.':'Please check the email addresses marked in red.';(miss[0]||bademail[0]).scrollIntoView({behavior:'smooth',block:'center'});return;}
       if(!uses.length){er.textContent='Please tick what you will use the account for.';document.getElementById('uses').scrollIntoView({behavior:'smooth',block:'center'});return;}
       if(!inked){er.textContent='Please sign in the box.';return;} if(!document.getElementById('ag').checked){er.textContent='Please tick the box to confirm.';return;}
-      const data={};app.querySelectorAll('input[id],select[id],textarea[id]').forEach((e)=>{if(['nm','ps','ag'].includes(e.id)||e.type==='checkbox')return;const x=e.value.trim();if(x)data[e.id]=x.slice(0,1500);});data.uses=uses;
+      const files=[...fi.files];if(files.some((x)=>x.size>10485760)){er.textContent='An insurance file is bigger than 10 MB – please attach a smaller copy.';return;}if(files.length>3){er.textContent='Please attach no more than 3 insurance files.';return;}
+      const data={};app.querySelectorAll('input[id],select[id],textarea[id]').forEach((e)=>{if(['nm','ps','ag'].includes(e.id)||e.type==='checkbox'||e.type==='file')return;const x=e.value.trim();if(x)data[e.id]=x.slice(0,1500);});data.uses=uses;
+      ['reg','trd'].forEach((k)=>{const L=[data[k+'_l1'],data[k+'_l2'],data[k+'_town'],data[k+'_county'],data[k+'_pc']].filter(Boolean);if(L.length)data[k==='reg'?'reg_address':'trading_address']=L.join('\n');});
       const t=document.createElement('canvas'),w=cv.width,h=cv.height,d=ctx.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=0,y1=0;
       for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if(d[(y*w+x)*4+3]>0){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}
       x0=Math.max(0,x0-8);y0=Math.max(0,y0-8);x1=Math.min(w,x1+8);y1=Math.min(h,y1+8);t.width=Math.max(10,x1-x0);t.height=Math.max(10,y1-y0);t.getContext('2d').drawImage(cv,x0,y0,t.width,t.height,0,0,t.width,t.height);
       go.disabled=true;go.textContent='Sending…';
-      try{const r=await rpc('account_app_submit',{t:token,p_data:data,p_name:v('nm'),p_position:v('ps'),p_signature:t.toDataURL('image/png'),p_ua:navigator.userAgent});
+      try{if(files.length){data.ins_files=[];for(let i=0;i<files.length;i++){go.textContent='Uploading '+(i+1)+' of '+files.length+'…';const x=files[i],path='applications/'+token+'/'+Date.now()+'-'+String(x.name||'insurance').replace(/[^\w.\-]+/g,'_').slice(-60);
+          const up=await fetch(CFG.url+'/storage/v1/object/inspections/'+path,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':x.type||'application/octet-stream'},body:x});
+          if(!up.ok)throw new Error('Could not upload '+x.name+' – please try again, or email it to info@comptontankers.com.');data.ins_files.push({path,name:x.name});}go.textContent='Sending…';}
+        const r=await rpc('account_app_submit',{t:token,p_data:data,p_name:v('nm'),p_position:v('ps'),p_signature:t.toDataURL('image/png'),p_ua:navigator.userAgent});
         if(!r||!r.ok)throw new Error((r&&r.error)||'Could not send the form');done({signed_name:v('nm'),submitted_at:new Date().toISOString()});window.scrollTo(0,0);}
       catch(e){er.textContent=e.message;go.disabled=false;go.textContent='Send my application';}};
   }
