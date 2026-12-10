@@ -102,7 +102,7 @@
 
         <h4 style="margin:16px 0 6px">Manufacturer / seller spec <span class="small muted">– optional: drop the PDF or photos of it and let the reader fill in the answers below</span></h4>
         <div id="sl_drop" style="border:2px dashed #9db0d3;border-radius:8px;padding:12px;text-align:center;background:#fff">Drop spec files here or <label style="display:inline;color:#164698;text-decoration:underline;cursor:pointer">choose files<input type="file" id="sl_sf" multiple accept=".pdf,application/pdf,image/*" style="display:none"></label></div>
-        <div class="small" style="margin-top:4px">${(p.files || []).map((f, i) => `<span style="display:inline-block;margin:2px 8px 2px 0">📄 ${esc(f.name)} <a href="#" data-fx="${i}" style="color:#B91C1C">✕</a></span>`).join('') || '<span class="muted">No spec files yet.</span>'}</div>
+        <div class="small" style="margin-top:4px">${(p.files || []).map((f, i) => `<span style="display:inline-block;margin:2px 10px 2px 0">📄 <a href="#" data-fo="${i}" title="Open the spec">${esc(f.name)}</a> <a href="#" data-fx="${i}" style="color:#B91C1C" title="Remove">✕</a></span>`).join('') || '<span class="muted">No spec files yet.</span>'}</div>
         ${(p.files || []).length ? `<div style="margin-top:6px"><button class="mini pri2" id="sl_fill" ${p.vehicle_type ? '' : 'disabled title="Choose the group first"'}>Fill in answers from the spec</button> <span class="small muted">You check every answer before it’s used.</span></div>` : ''}<div id="sl_rev"></div>
 
         <h4 style="margin:16px 0 6px">Specification</h4>${!qs.length ? '<div class="hint">Choose the type of tanker to get its questions.</div>' : secs.map((sec) => `<div style="margin:8px 0 2px;font-weight:700;color:#082956;font-size:13px">${esc(sec)}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 18px">${qs.filter((q) => q[0] === sec).map(([s2, lab, kind]) => `<label style="display:flex;gap:8px;align-items:center;font-weight:500;margin:0"><span style="flex:0 0 46%;font-size:13px">${esc(lab)}</span>${Array.isArray(kind)
@@ -141,6 +141,9 @@
         render(); };
       const dz = $('sl_drop'); dz.ondragover = (e) => { e.preventDefault(); dz.style.background = '#FFF5EE'; }; dz.ondragleave = () => { dz.style.background = '#fff'; }; dz.ondrop = (e) => { e.preventDefault(); dz.style.background = '#fff'; addFiles(e.dataTransfer.files); };
       $('sl_sf').onchange = (e) => addFiles(e.target.files);
+      box.querySelectorAll('[data-fo]').forEach((a) => (a.onclick = async (e) => { e.preventDefault(); const f = p.files[+a.dataset.fo], w = window.open('', '_blank');   // opened first so the browser doesn't block it
+        if (w) w.document.write('<p style="font-family:Arial;padding:30px;color:#164698">Opening ' + esc(f.name) + '…</p>');
+        const u = await fileUrl(f.path); if (!u) { if (w) w.document.body.innerHTML = '<p style="font-family:Arial;padding:30px">Could not open the file.</p>'; return; } if (w) w.location.href = u; else window.open(u, '_blank'); }));
       box.querySelectorAll('[data-fx]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); read(); p.files.splice(+a.dataset.fx, 1); render(); }));
       if ($('sl_fill')) $('sl_fill').onclick = async () => {
         read(); const rev = $('sl_rev'); const flds = qs.map(([, lab, kind]) => ({ label: lab, options: Array.isArray(kind) ? kind : null, unit: typeof kind === 'string' && /^(kg|mm|litres|miles)$/.test(kind) ? kind : null, current: val(lab) || '' }));
