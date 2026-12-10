@@ -164,7 +164,7 @@
     EL.innerHTML = X.head((q.division === 'sales' ? 'Sales quote' : 'Hire quote') + (q.ref ? ' ' + q.ref + ' v' + q.version : ' – new'), (deal ? 'Pipeline: ' + esc(deal.stage) + ' · ' : '') + 'Status: ' + esc(q.status) + (locked ? ' – this version is closed; make a new version to change it.' : '')) +
       `<div style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="qe_back">← All ${q.division === 'sales' ? 'sales' : 'hire'} quotes</button>${versions.length > 1 ? 'Versions: ' + versions.map((v) => `<a href="#" data-ver="${v.id}" style="${v.id === q.id ? 'font-weight:700' : ''}">v${v.version} (${esc(v.status)})</a>`).join(' · ') : ''}</div>
       <div class="grid2"><div class="card"><h3>Customer</h3><div class="form" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <label style="grid-column:span 2">Customer<input id="qe_customer" list="qe_cl" value="${esc(q.customer || '')}" ${locked ? 'disabled' : ''}><datalist id="qe_cl">${CUST.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+        <label style="grid-column:span 2">Customer<input id="qe_customer" list="qe_cl" value="${esc(q.customer || '')}" ${locked ? 'disabled' : ''} placeholder="Start typing – known customers fill in their address and contact"><datalist id="qe_cl">${CUST.map((c) => `<option value="${esc(c)}">`).join('')}</datalist><span id="qe_cfill" class="small" style="font-weight:400"></span></label>
         ${(() => { const a = splitAddr(q.customer_address), d = locked ? 'disabled' : ''; return `<label style="grid-column:span 2">Address line 1<input id="qe_a0" value="${esc(a[0])}" ${d}></label><label style="grid-column:span 2">Address line 2<input id="qe_a1" value="${esc(a[1])}" ${d}></label>
         <label>Town / city<input id="qe_a2" value="${esc(a[2])}" ${d}></label><label>County<input id="qe_a3" value="${esc(a[3])}" ${d}></label><label>Postcode<input id="qe_a4" value="${esc(a[4])}" style="text-transform:uppercase" ${d}></label><span></span>`; })()}
         <label>Contact${inp('contact_name')}</label><label>Phone${inp('contact_phone')}</label><label>Email${inp('contact_email', '', 'email')}</label><label>Site / delivery to${inp('site')}</label></div></div>
@@ -253,9 +253,14 @@
     if ($('qe_ho')) { const v = $('qe_ho').value; if (v === '__del') q.handover = { mode: 'delivery', address: $('qe_hoa').value.trim() }; else { const L = LOCS.find((l) => l.name === v) || LOCS[0], was = hoOf(q); q.handover = { mode: 'yard', place: L.name, address: was.place === L.name && was.mode !== 'delivery' ? $('qe_hoa').value.trim() : L.address }; } } }
   function wire(locked) {
     // a customer we have quoted before: fill in the address and contact from their last quote (only into empty boxes)
-    if ($('qe_customer') && !locked) $('qe_customer').onchange = () => { const nm = $('qe_customer').value.trim().toLowerCase(), prev = Q.find((x) => x.id !== CUR.id && String(x.customer || '').trim().toLowerCase() === nm); if (!prev) return;
-      const a = splitAddr(prev.customer_address); if (![0, 1, 2, 3, 4].some((i) => $('qe_a' + i).value.trim())) a.forEach((v, i) => { $('qe_a' + i).value = v; });
-      [['contact_name', 'contact_name'], ['contact_phone', 'contact_phone'], ['contact_email', 'contact_email']].forEach(([k]) => { const e = $('qe_' + k); if (e && !e.value.trim() && prev[k]) e.value = prev[k]; }); };
+    // a customer we know: fill the address and contact from the CRM (then their last quote, hire agreement or invoice) – only into empty boxes
+    if ($('qe_customer') && !locked) $('qe_customer').onchange = async () => { const nm = $('qe_customer').value.trim(); if (!nm || $('qe_customer').dataset.filled === nm) return; $('qe_customer').dataset.filled = nm; const ci = await custInfo(nm); const h = $('qe_cfill'); if (!ci) { if (h) h.innerHTML = '<span class="muted">New customer – their details are saved to Customers when you save this quote.</span>'; return; }
+      if (ci.name && ci.name !== nm) { $('qe_customer').value = ci.name; $('qe_customer').dataset.filled = ci.name; }
+      const a = splitAddr(ci.address); if (ci.address && ![0, 1, 2, 3, 4].some((i) => $('qe_a' + i).value.trim())) a.forEach((v, i) => { $('qe_a' + i).value = v; });
+      const put = (c) => { if (!c) return; [['contact_name', c.name], ['contact_phone', c.phone], ['contact_email', c.email]].forEach(([k, v]) => { const e = $('qe_' + k); if (e && !e.value.trim() && v) e.value = v; }); };
+      put(ci.contact); if ($('qe_site') && !$('qe_site').value.trim() && ci.site) $('qe_site').value = ci.site;
+      if (h) { h.innerHTML = '<span style="color:#15803D">✓ Filled from ' + esc(ci.from) + '</span>' + (ci.contacts.length > 1 ? ' · other contacts: ' + ci.contacts.slice(1).map((c, i) => `<a href="#" data-oc="${i + 1}">${esc(c.name)}</a>`).join(', ') : '');
+        h.querySelectorAll('[data-oc]').forEach((x) => (x.onclick = (e) => { e.preventDefault(); const c = ci.contacts[+x.dataset.oc]; ['contact_name', 'contact_phone', 'contact_email'].forEach((k) => { $('qe_' + k).value = ''; }); put(c); })); } };
     $('qe_back').onclick = () => { DIV = CUR.division || DIV; const h = '#/p-quotes?div=' + DIV; if (location.hash !== h) location.hash = h; else { CUR = null; list(); } };
     EL.querySelectorAll('[data-ver]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === +a.dataset.ver))); editor(); }));
     if (!locked) {
@@ -374,6 +379,23 @@
     await api('quotes?id=eq.' + src.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ linked_id: CUR.id }) });
     await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === CUR.id))); editor(); msg((toSale ? 'Purchase' : 'Hire') + ' option added – set the ' + (toSale ? 'price' : 'weekly rate and term') + ', then save. It prints on ' + src.ref + ' under “' + (toSale ? 'Rather buy?' : 'Rather hire?') + '”.');
   }
+  const ckey = (s) => String(s || '').trim().toUpperCase().replace(/\s+(LIMITED|LTD\.?|PLC)$/, '').replace(/[^A-Z0-9]/g, '');
+  // everything we know about a customer, from the CRM first, then their latest quote, hire agreement or invoice
+  async function custInfo(name) { const k = ckey(name); if (!k) return null;
+    const [cs, cp, ha, inv] = await Promise.all([api('crm_customers?select=*'), api('crm_contacts?select=*&order=id.asc'), api('hire_agreements?select=customer,customer_address,contact_name,contact_email,contact_phone,updated_at&order=updated_at.desc&limit=500'), api('invoices?select=customer,customer_address,contact_email,updated_at&order=updated_at.desc&limit=500')].map((p) => p.catch(() => [])));
+    const crm = cs.find((c) => ckey(c.name) === k), con = cp.filter((c) => ckey(c.customer) === k), q = Q.filter((x) => x.id !== (CUR && CUR.id) && ckey(x.customer) === k).sort((a, b) => b.id - a.id)[0], h = ha.find((x) => ckey(x.customer) === k), iv = inv.find((x) => ckey(x.customer) === k);
+    if (!crm && !con.length && !q && !h && !iv) return null;
+    const address = (crm && crm.address) || (q && q.customer_address) || (h && h.customer_address) || (iv && iv.customer_address) || '';
+    const contact = con[0] ? con[0] : q && q.contact_name ? { name: q.contact_name, email: q.contact_email, phone: q.contact_phone } : h && h.contact_name ? { name: h.contact_name, email: h.contact_email, phone: h.contact_phone } : iv ? { email: iv.contact_email } : null;
+    return { name: (crm && crm.name) || (con[0] && con[0].customer) || null, address, contact, contacts: con, site: q && q.site, from: crm || con.length ? 'Customers' : q ? 'their last quote ' + q.ref : h ? 'their hire agreement' : 'their last invoice' }; }
+  // save what this quote taught us about the customer – new customers, a changed address and new contacts go into Customers
+  async function rememberCust(q) { const k = ckey(q.customer); if (!k) return; const now = new Date().toISOString();
+    const cs = await api('crm_customers?select=name,address'); let c = cs.find((x) => ckey(x.name) === k);
+    if (!c) { c = { name: q.customer.trim() }; await api('crm_customers', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ name: c.name, address: q.customer_address || null, updated_at: now }) }); }
+    else if (q.customer_address && q.customer_address !== c.address) await api('crm_customers?name=eq.' + encodeURIComponent(c.name), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ address: q.customer_address, updated_at: now }) });
+    if (!q.contact_name) return; const cp = (await api('crm_contacts?select=id,customer,name,email,phone')).filter((x) => ckey(x.customer) === k), m = cp.find((x) => String(x.name).trim().toLowerCase() === q.contact_name.trim().toLowerCase());
+    if (!m) await api('crm_contacts', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ customer: c.name, name: q.contact_name.trim(), email: q.contact_email || null, phone: q.contact_phone || null }) });
+    else if ((!m.email && q.contact_email) || (!m.phone && q.contact_phone)) await api('crm_contacts?id=eq.' + m.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ email: m.email || q.contact_email || null, phone: m.phone || q.contact_phone || null }) }); }
   async function save() {
     const q = CUR, t = totals(q);
     if (!q.customer) { msg('Add the customer first.'); return false; }
@@ -391,11 +413,12 @@
       const body = { division: q.division || 'hire', ref: q.ref, version: q.version, pipeline_id: q.pipeline_id, status: q.status, customer: q.customer, customer_address: q.customer_address || null, contact_name: q.contact_name, contact_email: q.contact_email, contact_phone: q.contact_phone, site: q.site,
         quote_date: q.quote_date, valid_until: q.valid_until, intro: q.intro, terms: q.terms, lines: q.lines, totals: t, show_prices: q.show_prices !== false, handover: q.handover || null, photo_pick: q.photo_pick || null, ready_from: q.ready_from || null, ready_note: q.ready_note || null, source: q.source, fleet_deal_id: q.fleet_deal_id || null, linked_id: q.linked_id || null, updated_at: new Date().toISOString() };
       if (q.id) await api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+      else { const r = await api('quotes', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); q.id = r[0].id; }
       // the linked sale / hire option is the same unit: keep its ready date and note the same
       const lk = q.linked_id && Q.find((x) => x.id === q.linked_id);
       if (lk && !['Accepted', 'Declined', 'Superseded'].includes(lk.status) && ((lk.ready_from || null) !== (q.ready_from || null) || (lk.ready_note || null) !== (q.ready_note || null)))
         await api('quotes?id=eq.' + lk.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ ready_from: q.ready_from || null, ready_note: q.ready_note || null }) }).catch(() => {});
-      else { const r = await api('quotes', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); q.id = r[0].id; }
+      try { await rememberCust(q); } catch (e) { /* the quote is saved either way */ }
       await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === q.id))); editor(); return true;
     } catch (e) { msg('Could not save: ' + e.message); return false; }
   }
