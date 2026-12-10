@@ -450,7 +450,7 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
   async function cutoutPanel(host, reg, j, d, refresh) {
     d.photos = d.photos || []; d.cutouts = d.cutouts || [];
     host.insertAdjacentHTML('beforeend', `<div style="margin-top:16px;padding-top:12px;border-top:1px solid #e3e7ee"><h3 style="margin:0 0 4px">Asset-pack cut-outs (ChatGPT)</h3>
-      <div class="hint">3 cut-out pictures on a plain white background, used <b>only</b> in the asset pack (cover, specification page and last page). They are never added to the advert, the website or the public links. If a slot is empty the pack uses a framed photo instead.</div>
+      <div class="hint">3 cut-out pictures on a plain white background, used <b>only</b> in the asset pack (cover, specification page and last page). They are never added to the advert, the website or the public links. If a slot is empty the pack uses a framed photo instead.</div><div id="cu_ai"></div>
       <div style="margin:8px 0"><button class="mini" id="cu_cp">Copy cut-out prompt</button> <span class="small muted">Attach the picture shown for each slot to ChatGPT and paste this prompt. No logo needed.</span>
         <textarea readonly rows="5" id="cu_pr" style="width:100%;margin-top:6px;font-size:12px">${esc(CUTPROMPT)}</textarea></div><div style="margin:8px 0"><button class="mini" id="cu_all">Download all source photos</button> <span class="small muted">(named cutout-1, -2, -3)</span></div><div id="cu_slots" class="phg"></div>
       <div id="cu_drop" style="margin-top:10px;border:2px dashed #9db0d3;border-radius:8px;padding:14px;text-align:center;background:#f6f8fc"><b>Drag and drop the finished cut-outs here</b> (pictures or a zip), or <a href="#" id="cu_pick">choose files</a><div class="small muted">Matched by the number in the file name (cutout-1, cutout-2, cutout-3), otherwise in order into the empty slots.</div></div><div id="cu_msg" class="small muted" style="margin-top:6px"></div></div>`);
@@ -478,6 +478,40 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     dz.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files.length) addCuts(e.dataTransfer.files); });
     q('#cu_pick').onclick = (e) => { e.preventDefault(); const f = document.createElement('input'); f.type = 'file'; f.multiple = true; f.accept = 'image/*,.zip,application/zip'; f.onchange = () => { if (f.files.length) addCuts(f.files); }; f.click(); };
     q('#cu_slots').querySelectorAll('[data-rm]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); d.cutouts = d.cutouts.filter((c) => c.n !== +a.dataset.rm); await saveJob(j, d); await refresh(); });
+    cutAI(q, reg, j, d, refresh);
+  }
+  /* the cut-outs made by OpenAI from the inspection's own photos – the front and rear three-quarter shots the quotes use on the cover and the back page.
+     Runs in the background (badge in the corner); you check each one before it is saved. */
+  function cutAI(q, reg, j, d, refresh) {
+    const box = q('#cu_ai'); if (!box) return; const BGK = 'cuts-' + j.id, cfg = window.SUPABASE_CONFIG;
+    const orig = (p) => (p.enhanced ? ((d.archive || []).filter((a) => a.key === p.key && !a.enhanced).pop() || {}).path : p.path);   // never the picture that already has the logo and label on it
+    const srcOf = (sl) => sl.src ? orig(sl.src) : null, has = (n) => (d.cutouts || []).some((c) => c.n === n);
+    box.innerHTML = `<div style="margin:10px 0;padding:10px 12px;border:2px solid #F15C16;border-radius:8px;background:#FFF7F2"><b>Make the cut-outs with OpenAI</b> <span class="small muted">– the quotes use cut-out 1 (rear, the cover) and cut-out 3 (front, the back page). About a minute each; you can carry on using the portal, and you check each one before it is saved.</span>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">${CUT_SLOTS.map((sl) => `<label class="small" style="font-weight:600"><input type="checkbox" data-ca="${sl.n}" ${sl.n !== 2 && !has(sl.n) ? 'checked' : ''} ${srcOf(sl) ? '' : 'disabled'}> Cut-out ${sl.n} – ${sl.use}${sl.src ? ' <span class="muted" style="font-weight:400">from ' + esc(sl.src.label || sl.src.key) + '</span>' : ' <span class="muted">(no photo)</span>'}${has(sl.n) ? ' <span class="muted" style="font-weight:400">· replaces the one there</span>' : ''}</label>`).join('')}</div>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="mini pri2" id="ca_go">Make the cut-outs</button><span id="ca_m" class="small"></span></div><div id="ca_rev"></div></div>`;
+    const m = q('#ca_m'), btn = q('#ca_go');
+    const review = async (res) => { const rv = q('#ca_rev'); if (!rv || !document.contains(rv)) return; if (!res.length) { rv.innerHTML = ''; return; }
+      const before = await Promise.all(res.map((r) => fileUrl(r.src)));
+      rv.innerHTML = res.map((r, k) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;padding:8px;background:#fff;border:1px solid #e3e7ee;border-radius:8px"><figure style="margin:0"><img src="${before[k] || ''}" style="width:100%;border-radius:6px"><figcaption class="small muted">Cut-out ${r.n} – original</figcaption></figure>
+        <figure style="margin:0">${r.b64 ? `<div style="background:#fff;border:1px solid #e3e7ee;border-radius:6px"><img src="data:image/png;base64,${r.b64}" style="width:100%"></div><label class="small" style="font-weight:600"><input type="checkbox" data-cu="${k}" checked> use this</label>` : `<div class="phs" style="color:#b3261e">${esc(r.err || 'not made')}</div>`}</figure></div>`).join('') +
+        `<div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="mini pri2" id="ca_keep">Save the ticked cut-outs</button><button class="mini" id="ca_drop">Discard</button><span id="ca_km" class="small"></span></div>`;
+      q('#ca_drop').onclick = () => { rv.innerHTML = ''; X.bg && X.bg.clear(BGK); };
+      q('#ca_keep').onclick = async () => { const keep = [...rv.querySelectorAll('[data-cu]:checked')].map((c) => res[+c.dataset.cu]); const km = q('#ca_km');
+        try { for (let k = 0; k < keep.length; k++) { km.textContent = `Saving ${k + 1} of ${keep.length}…`; const bin = atob(keep[k].b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            const path = await uploadCut(new File([u8], 'cutout-' + keep[k].n + '.jpg', { type: 'image/jpeg' }), j.id, keep[k].n); d.cutouts = (d.cutouts || []).filter((c) => c.n !== keep[k].n).concat([{ n: keep[k].n, path }]); }
+          if (keep.length) await saveJob(j, d); X.bg && X.bg.clear(BGK); await refresh(); } catch (er) { km.innerHTML = '<span style="color:#b3261e">' + esc(er.message || 'could not save') + '</span>'; } }; };
+    btn.onclick = async () => { const pick = [...box.querySelectorAll('[data-ca]:checked')].map((c) => CUT_SLOTS.find((x) => x.n === +c.dataset.ca)).filter((sl) => srcOf(sl));
+      if (!pick.length) { m.textContent = 'Tick at least one cut-out.'; return; }
+      if (X.bg && !X.bg.start(BGK, { label: 'Making cut-outs – ' + reg, link: '#/p-stock?open=' + j.stock_id, open: '#s_salesbtn', total: pick.length })) { m.textContent = 'Already making the cut-outs for this unit.'; return; }
+      btn.disabled = true; const res = [];
+      for (let k = 0; k < pick.length; k++) { const sl = pick[k], src = srcOf(sl); if (X.bg) X.bg.step(BGK, k, 'cut-out ' + sl.n + ' (' + sl.use.toLowerCase() + ')'); m.textContent = `Making cut-out ${sl.n} (${k + 1} of ${pick.length}) – you can carry on using the portal meanwhile`;
+        try { const ss = await X.session(); const r = await fetch(cfg.url + '/functions/v1/photo-edit', { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ job_id: j.id, path: src, mode: 'cut', note: d.photo_note || '' }) });
+          const o = await r.json().catch(() => ({})); if (!o.image) throw new Error(o.message || 'not made'); res.push({ n: sl.n, src, b64: o.image }); } catch (er) { res.push({ n: sl.n, src, err: er.message }); } }
+      const ok = res.filter((r) => r.b64).length; if (X.bg) X.bg.finish(BGK, res, `${ok} of ${res.length} cut-outs ready – click to check and save`, !ok);
+      if (document.contains(btn)) { btn.disabled = false; m.textContent = 'Done – check them below.'; review(res); } };
+    // made earlier while you were on another page, or still going
+    if (X.bg && X.bg.get(BGK)) { const show = (x) => { if (!document.contains(btn)) return; if (x.status === 'running') { btn.disabled = true; m.textContent = `Making cut-outs in the background: ${x.done + 1} of ${x.total}`; } else { btn.disabled = false; m.textContent = 'Done – check them below.'; review(x.results); } };
+      X.bg.watch(BGK, show, btn); show(X.bg.get(BGK)); }
   }
 
   /* ---------- sales details: the fields the asset pack (and Truck Locator) need ---------- */
