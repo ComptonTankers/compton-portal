@@ -457,7 +457,7 @@
     const people = (a.people || []).filter((p) => p.name);
     const short = (c) => String(c || '').split(/\s+[-–]\s+/)[0];
     // ---- the site map: the yard, its safety points, every bay – this customer's bays in orange with their numbers, nobody else's named ----
-    const mapSvg = (hMax) => { if (!PL) return '';
+    const mapSvg = (hMax, mode) => { if (!PL) return '';   /* mode 'cover': every bay, theirs in orange with their name, the rest blank · 'safety': no bays, only the gate and the safety points */
       const w = +PL.width_m || 140, h = +PL.height_m || 90, B = PL.boundary || [], pad = 3, pts = B.length > 2 ? B : [[0, 0], [w, h]];
       let x0 = Math.min(...pts.map((p) => p[0])) - pad, y0 = Math.min(...pts.map((p) => p[1])) - pad, x1 = Math.max(...pts.map((p) => p[0])) + pad, y1 = Math.max(...pts.map((p) => p[1])) + pad;
       const vw = x1 - x0, vh = y1 - y0, r = Math.max(1.3, vw / 58), fs = Math.max(1.4, vw / 62), bg = PL.bg;
@@ -470,13 +470,18 @@
         if (f.type === 'gate') { s += `<polyline points="${pp}" stroke="#22C55E" stroke-width="${vw / 110}" fill="none" stroke-linecap="round"/><text x="${cx}" y="${cy - fs * 1.1}" font-size="${fs * 1.2}" fill="#86EFAC" text-anchor="middle" font-weight="700" font-family="Poppins,Arial" paint-order="stroke" stroke="#000" stroke-width="${fs / 5}">${esc(f.label || 'Gate')}</text>`; return; }
         const c = FC[f.type] || FC.area; s += `<polygon points="${pp}" fill="${c[0]}" stroke="${c[1]}" stroke-width="${vw / 420}"/>`;
         if (f.label && !/^(wall|\?)$/i.test(f.label) && f.type !== 'nogo') s += `<text x="${cx}" y="${cy}" font-size="${fs * 0.72}" fill="#fff" text-anchor="middle" dominant-baseline="central" font-family="Poppins,Arial" paint-order="stroke" stroke="rgba(0,0,0,.7)" stroke-width="${fs / 6}">${esc(f.label)}</text>`; });
-      /* only this customer's full-size bays – small bays are never drawn */ BAYS.filter((b) => b.mine && !SMALL(b)).forEach((b) => { const m = b.mine; s += `<g transform="translate(${+b.x},${+b.y}) rotate(${+b.rot || 0})"><rect x="${-b.w / 2}" y="${-b.l / 2}" width="${+b.w}" height="${+b.l}" fill="${m ? '#E4611D' : 'rgba(255,255,255,.14)'}" stroke="${m ? '#fff' : 'rgba(255,255,255,.55)'}" stroke-width="${m ? 0.35 : 0.15}"/>`
+      if (mode === 'cover') BAYS.forEach((b) => { const m = b.mine; s += `<g transform="translate(${+b.x},${+b.y}) rotate(${+b.rot || 0})"><rect x="${-b.w / 2}" y="${-b.l / 2}" width="${+b.w}" height="${+b.l}" fill="${m ? '#E4611D' : 'rgba(255,255,255,.14)'}" stroke="${m ? '#fff' : 'rgba(255,255,255,.55)'}" stroke-width="${m ? 0.35 : 0.15}"/>`
         + (m && b.code ? `<text transform="rotate(${Math.abs((((+b.rot || 0) + 180) % 360 + 360) % 360 - 180) <= 90 ? -90 : 90})" font-size="${Math.min(b.w * 0.62, fs * 1.05)}" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="Poppins,Arial">${esc(b.code)}</text>` : '') + '</g>'; });
-      SAFE.forEach((p) => { s += W.CT.parkSafeSvg ? W.CT.parkSafeSvg(p, r, false) : `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#DC2626" stroke="#fff" stroke-width="${r / 6}"/>`;
+      if (mode === 'cover') {   // their name on each group of their bays
+        const G = []; mine.forEach((b) => { const g = G.find((x) => x.some((y) => Math.hypot(y.x - b.x, y.y - b.y) < 9)); if (g) g.push(b); else G.push([b]); });
+        G.forEach((g) => { const cx = g.reduce((t, b) => t + +b.x, 0) / g.length, top = Math.min(...g.map((b) => +b.y)) - Math.max(...g.map((b) => Math.max(+b.l, +b.w))) / 2 - fs * 1.4, nm = String(a.customer || 'Your bays'), tw = nm.length * fs * 0.78 + fs * 1.6;
+          s += `<rect x="${cx - tw / 2}" y="${top - fs * 1.05}" width="${tw}" height="${fs * 2.1}" rx="${fs * 0.4}" fill="#fff" stroke="#E4611D" stroke-width="${fs / 8}"/><text x="${cx}" y="${top}" font-size="${fs * 1.3}" font-weight="700" fill="#E4611D" text-anchor="middle" dominant-baseline="central" font-family="Poppins,Arial">${esc(nm)}</text>`; });
+      }
+      if (mode !== 'cover') SAFE.forEach((p) => { s += W.CT.parkSafeSvg ? W.CT.parkSafeSvg(p, r, false) : `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#DC2626" stroke="#fff" stroke-width="${r / 6}"/>`;
         s += `<text x="${+p.x + r * 1.2}" y="${+p.y - r * 0.8}" font-size="${fs * 0.95}" font-weight="700" fill="#fff" font-family="Poppins,Arial" paint-order="stroke" stroke="#000" stroke-width="${fs / 5}">${esc(short(p.code))}</text>`; });
       return s + '</svg>'; };
     const sIco = (k) => (W.CT.parkSafeIcon ? W.CT.parkSafeIcon(k, 16) : '');
-    const legend = `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:var(--dk);margin-top:7px;align-items:center">${mine.some((b) => !SMALL(b)) ? `<span style="display:flex;gap:5px;align-items:center"><i style="width:14px;height:10px;background:#E4611D;border-radius:2px;display:inline-block"></i><b>Your bays${codes.length ? ' – ' + esc(mine.filter((b) => !SMALL(b)).map((b) => b.code).filter(Boolean).join(', ')) : ''}</b></span>` : ''}<span style="display:flex;gap:5px;align-items:center"><i style="width:14px;height:3px;background:#22C55E;display:inline-block"></i>Gate</span>
+    const legend = `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:var(--dk);margin-top:7px;align-items:center"><span style="display:flex;gap:5px;align-items:center"><i style="width:14px;height:3px;background:#22C55E;display:inline-block"></i>Gate</span>
       ${[...new Set(SAFE.map((p) => p.kind))].map((k) => `<span style="display:flex;gap:5px;align-items:center">${sIco(k)}${esc((SK[k] || ['Safety point'])[0])}</span>`).join('')}</div>`;
 
     // ---- page 1: cover ----
@@ -490,7 +495,7 @@
         <div style="font-size:17px;font-weight:700;color:var(--or);margin-top:4px;text-transform:uppercase">${esc(term)}${codes.length ? ' · bay' + (codes.length > 1 ? 's ' : ' ') + esc(codes.join(', ')) : ''}</div>
         <div style="display:flex;align-items:flex-end;gap:26px;margin-top:22px"><div style="font-size:52px;font-weight:700;color:var(--or);letter-spacing:-1px;line-height:1;white-space:nowrap">${gbp(wk)}<span style="font-size:19px;color:var(--dk);font-weight:600;letter-spacing:0"> per week + VAT</span></div>
           <div style="font-size:10.5px;color:var(--grey);line-height:1.6;padding-bottom:4px">${gbp2(rate)} per space per week<br><b style="color:var(--dk)">${gbp(mo)} a month</b> (× 52 ÷ 12)</div></div>
-        ${PL ? `<div id="c_h" style="margin-top:22px;height:575px;display:flex;flex-direction:column"><div style="flex:1;min-height:0">${mapSvg(545)}</div><div style="font-size:9.5px;color:var(--grey);margin-top:6px">${mine.some((b) => !SMALL(b)) ? `<b style="color:var(--or)">■</b> Your bay${codes.length === 1 ? '' : 's'} at ${esc(a.site_name || 'the yard')} – the` : esc(a.site_name || 'The yard') + ' – the'} full site plan, with the fire points and assembly point, is on page 3.</div></div>` : ''}</div>
+        ${PL ? `<div id="c_h" style="margin-top:22px;height:575px;display:flex;flex-direction:column"><div style="flex:1;min-height:0">${mapSvg(545, 'cover')}</div><div style="font-size:9.5px;color:var(--grey);margin-top:6px">${mine.length ? `<b style="color:var(--or)">■</b> Your bay${codes.length === 1 ? '' : 's'} at ${esc(a.site_name || 'the yard')}${codes.length ? ' (' + esc(codes.join(', ')) + ')' : ''} – the` : esc(a.site_name || 'The yard') + ' – the'} full site plan, with the fire points and assembly point, is on page 3.</div></div>` : ''}</div>
       <div class="a" style="left:20px;top:${BT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
       <div class="a" style="left:24px;top:${BT + 16}px;width:${SW - 48}px"><div style="font-size:15px;font-weight:700;color:var(--dk)">SECURE PARKING FROM <span style="color:var(--or)">COMPTON TANKERS</span></div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:12px">${ben('contact', 'ONE POINT OF CONTACT', 'One named contact for your account, drivers and invoices.') + ben('secure', '24/7 ACCESS', 'Open around the clock to your inducted drivers.') + ben('terms', 'FLEXIBLE TERMS', 'Weekly or monthly, from one space to a whole fleet.') + ben('fuel', 'FUEL &amp; WASH ON SITE', 'Refuel and use the wash bay before heading out.')}</div></div>
@@ -518,8 +523,8 @@
     const brief = card('map', 'YOUR DRIVERS MUST KNOW THIS', `<ul class="tm">${[`Park only in <b>your bay${codes.length === 1 ? '' : 's'}${codes.length ? ' (' + esc(codes.join(', ')) + ')' : ''}</b>, reversed in. Never in another company’s bay, on a roadway, in front of the gate, the wash bay or a fire point.`,
         'Where the fire extinguishers, fire assembly point and first aid are – shown on this plan.', 'The site rules on the next page. Every driver also sees this plan in their induction.',
         `${esc(a.customer || 'The Licensee')} must brief every driver on this page before their first visit, and keep the induction list up to date.`].map((x) => `<li>${x}</li>`).join('')}</ul>`, 'flex:1');
-    const p3 = !PL ? '' : `<div class="sheet">${HDR}${head('Site plan and safety', `${esc(String(a.site_name || '').toUpperCase())} · ${mine.some((b) => !SMALL(b)) ? 'YOUR BAY' + (codes.length === 1 ? '' : 'S') + ' IN ORANGE · ' : ''}FIRE AND SAFETY POINTS`)}
-      <div class="stack" style="top:142px;height:${FT - 156}px" data-fitbox="1"><div class="card" style="padding:10px 12px">${mapSvg(500)}${legend}${keyList}</div><div class="row">${brief}${emerg}</div></div>${FOOT}</div>`;
+    const p3 = !PL ? '' : `<div class="sheet">${HDR}${head('Site plan and safety', `${esc(String(a.site_name || '').toUpperCase())} · FIRE AND SAFETY POINTS · THE GATE`)}
+      <div class="stack" style="top:142px;height:${FT - 156}px" data-fitbox="1"><div class="card" style="padding:10px 12px">${mapSvg(500, 'safety')}${legend}${keyList}</div><div class="row">${brief}${emerg}</div></div>${FOOT}</div>`;
 
     // ---- page 4: site access, induction and the site rules – part of the agreement ----
     const accessT = [`Only people who have passed the Compton Tankers site induction may enter the Site. This applies to every driver, member of staff and visitor from the Licensee.`,
