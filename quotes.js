@@ -391,6 +391,10 @@
       const body = { division: q.division || 'hire', ref: q.ref, version: q.version, pipeline_id: q.pipeline_id, status: q.status, customer: q.customer, customer_address: q.customer_address || null, contact_name: q.contact_name, contact_email: q.contact_email, contact_phone: q.contact_phone, site: q.site,
         quote_date: q.quote_date, valid_until: q.valid_until, intro: q.intro, terms: q.terms, lines: q.lines, totals: t, show_prices: q.show_prices !== false, handover: q.handover || null, photo_pick: q.photo_pick || null, ready_from: q.ready_from || null, ready_note: q.ready_note || null, source: q.source, fleet_deal_id: q.fleet_deal_id || null, linked_id: q.linked_id || null, updated_at: new Date().toISOString() };
       if (q.id) await api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+      // the linked sale / hire option is the same unit: keep its ready date and note the same
+      const lk = q.linked_id && Q.find((x) => x.id === q.linked_id);
+      if (lk && !['Accepted', 'Declined', 'Superseded'].includes(lk.status) && ((lk.ready_from || null) !== (q.ready_from || null) || (lk.ready_note || null) !== (q.ready_note || null)))
+        await api('quotes?id=eq.' + lk.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ ready_from: q.ready_from || null, ready_note: q.ready_note || null }) }).catch(() => {});
       else { const r = await api('quotes', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); q.id = r[0].id; }
       await load(); CUR = JSON.parse(JSON.stringify(Q.find((x) => x.id === q.id))); editor(); return true;
     } catch (e) { msg('Could not save: ' + e.message); return false; }
