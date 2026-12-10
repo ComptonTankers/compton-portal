@@ -31,6 +31,13 @@
       api('quotes?select=*&division=eq.parking&order=id.desc').catch(() => []), api('invoices?select=*&park_agreement_id=not.is.null&order=issue_date.desc').catch(() => []),
       api('park_settings?select=*&id=eq.1').catch(() => [])]);
     Object.assign(D, { PEO: peo, DEALS: deals, QUO: quo, INV: inv, SET: set[0] || null });
+    // changes to the number of spaces: any whose start date has come are applied to the agreement
+    D.SC = await api('park_space_changes?select=*&order=effective_date.asc,id.asc').catch(() => []);
+    const due = D.SC.filter((c) => !c.applied && c.effective_date <= today());
+    for (const c of due) { try { const b = { spaces: c.to_spaces }; if (c.to_rate != null) b.weekly_rate = c.to_rate; if (c.bays) b.bays = c.bays;
+      await api('park_agreements?id=eq.' + c.agreement_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(b) });
+      await api('park_space_changes?id=eq.' + c.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ applied: true }) }); c.applied = true;
+      const ag = (D.AG || []).find((x) => x.id === c.agreement_id); if (ag) Object.assign(ag, b); } catch (e) { /* tried again next time */ } }
   }
   const site = (id) => D.SITES.find((s) => s.id === id) || {};
   const weekly = (a) => (+a.spaces || 0) * (+a.weekly_rate || 0);
@@ -344,6 +351,32 @@
   const compMsg = (a, long) => { const link = base() + 'park/#c=' + a.induct_token, sn = site(a.site_id).name || 'our yard';
     return long ? `Hello${a.contact_name ? ' ' + a.contact_name.split(' ')[0] : ''},\n\nBefore any of your drivers or staff park at Compton Tankers (${sn}), each person needs to complete our short online site induction. Please forward this link to everyone who will use the yard – each person opens it on their phone, fills in their details and vehicle registrations, and answers a few safety questions. It takes about 5 minutes.\n\n${link}\n\nTheir mobile number is used to open the gate out of hours, so it must be their own.\n\nKind regards,\nCompton Tankers · 01525 371 707`
       : `Compton Tankers site induction for ${a.customer} drivers (${sn}): everyone must complete this before coming on site – about 5 minutes on your phone: ${link}`; };
+  // ---- adding or removing spaces on an agreement: a dated change, agreed in writing, kept alongside the signed agreement ----
+  const scOf = (a) => (D.SC || []).filter((c) => c.agreement_id === a.id);
+  function spacesCard(a) {
+    const L = scOf(a), first = L.length ? (L[0].from_spaces ?? a.spaces) : a.spaces, firstRate = L.length ? (L[0].from_rate ?? a.weekly_rate) : a.weekly_rate;
+    return `<div class="card"><h3>Spaces</h3><div class="hint">Customer adding or giving up a space? Record the change here – no new agreement needed. It starts on the date you give, updates the weekly charge from then, and prints on the agreement with who agreed it.</div>
+      <table><thead><tr><th>From</th><th class="n">Spaces</th><th class="n">£ per space / week</th><th class="n">£ a week</th><th>Bays</th><th>Agreed</th><th></th></tr></thead><tbody>
+      <tr><td>${fd(a.start_date) || 'Start'}</td><td class="n">${first}</td><td class="n">${gbp(firstRate)}</td><td class="n">${gbp((+first || 0) * (+firstRate || 0))}</td><td class="small">–</td><td class="small muted">${a.signed_at ? 'Signed agreement' : 'The agreement'}</td><td></td></tr>
+      ${L.map((c) => `<tr><td>${fd(c.effective_date)}${c.applied ? '' : ' <span class="small" style="color:#B45309">(coming)</span>'}</td><td class="n"><b>${c.to_spaces}</b> <span class="small ${c.to_spaces > c.from_spaces ? '' : 'muted'}">(${c.to_spaces > c.from_spaces ? '+' : ''}${c.to_spaces - (c.from_spaces || 0)})</span></td><td class="n">${gbp(c.to_rate ?? c.from_rate)}</td><td class="n">${gbp(c.to_spaces * +(c.to_rate ?? c.from_rate ?? 0))}</td><td class="small">${esc(c.bays || '')}</td>
+        <td class="small">${esc([c.agreed_by, c.agreed_how].filter(Boolean).join(' · '))}${c.notes ? `<div class="muted">${esc(c.notes)}</div>` : ''}</td><td>${c.applied ? '' : `<a href="#" class="small" data-scx="${c.id}" style="color:#B3261E">cancel</a>`}</td></tr>`).join('')}</tbody></table>
+      <div class="form" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px">
+        <label>New number of spaces<input id="sc_n" type="number" min="0" value="${+a.spaces || 0}"></label><label>From (date)<input id="sc_d" type="date" value="${today()}"></label><label>£ per space per week<input id="sc_r" type="number" step="0.01" value="${a.weekly_rate ?? ''}"></label><label>Bays (optional)<input id="sc_b" placeholder="e.g. B12–B15" value="${esc(a.bays || '')}"></label>
+        <label>Agreed by (their name)<input id="sc_by" value="${esc(a.contact_name || '')}"></label><label>How<select id="sc_how"><option>Email</option><option>Phone, confirmed by email</option><option>Signed letter</option><option>In person</option></select></label><label style="grid-column:span 2">Notes<input id="sc_no" placeholder="e.g. email from Gary 10 Dec – one extra trailer bay"></label></div>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="pri2" id="sc_go">Record the change</button><span id="sc_m" class="small"></span></div></div>`; }
+  function wireSpaces(el, a) {
+    const $ = (s) => el.querySelector(s); if (!$('#sc_go')) return;
+    const re = async () => { await load(); agEd(el, D.AG.find((x) => x.id === a.id)); };
+    $('#sc_go').onclick = async () => { const n = +$('#sc_n').value, d = $('#sc_d').value, r = $('#sc_r').value === '' ? +a.weekly_rate : +$('#sc_r').value, m = $('#sc_m');
+      if (!d) { m.innerHTML = '<span style="color:#B3261E">Give the date it starts.</span>'; return; } if (n === +a.spaces && r === +a.weekly_rate) { m.innerHTML = '<span style="color:#B3261E">That is the same as now.</span>'; return; }
+      if (!$('#sc_by').value.trim()) { m.innerHTML = '<span style="color:#B3261E">Who agreed it on their side?</span>'; return; }
+      if (n < +a.spaces && !confirm(`Reduce from ${a.spaces} to ${n} spaces from ${fdl(d)}? Check the notice period${a.notice_weeks ? ' (' + a.notice_weeks + ' weeks)' : ''} and the minimum term.`)) return;
+      const prev = scOf(a).filter((c) => !c.applied).pop(), from = prev ? prev.to_spaces : +a.spaces, fromR = prev ? +(prev.to_rate ?? a.weekly_rate) : +a.weekly_rate;
+      try { const who = await X.session().then((s) => s && s.user && s.user.email).catch(() => null);
+        await api('park_space_changes', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ agreement_id: a.id, effective_date: d, from_spaces: from, to_spaces: n, from_rate: fromR, to_rate: r, bays: $('#sc_b').value.trim() || null, agreed_by: $('#sc_by').value.trim(), agreed_how: $('#sc_how').value, notes: $('#sc_no').value.trim() || null, created_by: who }) });
+        await re(); } catch (er) { m.innerHTML = `<span style="color:#B3261E">Could not save: ${esc(er.message)}</span>`; } };
+    el.querySelectorAll('[data-scx]').forEach((x) => (x.onclick = async (e) => { e.preventDefault(); if (!confirm('Cancel this change? It has not started yet.')) return; await api('park_space_changes?id=eq.' + x.dataset.scx, { method: 'DELETE' }); await re(); }));
+  }
   function agEd(el, a) {
     const people = a.id ? D.PEO.filter((p) => p.agreement_id === a.id) : [], invs = a.id ? D.INV.filter((i) => i.park_agreement_id === a.id) : [], addr = splitAddr(a.customer_address);
     const signed = !!a.signed_at, f = (k) => esc(a[k] ?? ''), s = site(a.site_id), np = a.id && xeroBilled(a) ? nextPeriod(a) : null;
@@ -364,6 +397,7 @@
         <label>Deposit £<input id="ae_deposit" type="number" step="0.01" value="${f('deposit')}" ${signed ? 'disabled' : ''}></label><label>Invoiced in<select id="ae_invoiced_in">${['Xero', 'MCS', 'Not invoiced yet'].map((k) => `<option ${k === a.invoiced_in ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
         <label>Status<select id="ae_status">${AST.map((k) => `<option ${k === a.status ? 'selected' : ''}>${k}</option>`).join('')}</select></label><label style="grid-column:span 3">Internal notes (not on the agreement)<input id="ae_notes" value="${f('notes')}"></label></div>
         <div id="ae_sum" class="small" style="margin-top:8px"></div></div>
+      ${a.id ? spacesCard(a) : ''}
       <div class="card" style="position:sticky;bottom:0;z-index:5"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pri2" id="ae_save">Save</button><button id="ae_pdf">${signed ? 'Signed copy (PDF)' : 'Preview / PDF'}</button>
         ${a.id && !signed ? '<button class="pri2" id="ae_send">Send for e-signature</button>' : ''}${a.id && xeroBilled(a) && live(a) ? '<button id="ae_inv">Raise invoice</button>' : ''}<span id="ae_msg" class="small"></span></div><div id="ae_box"></div></div>
       ${a.id ? `<div class="card"><h3>Drivers and vehicles</h3><div class="hint">Everyone from ${esc(a.customer)} who parks here. Send each one their own link: they fill in their contact details, emergency contacts and vehicle registrations, read the site rules and pass the induction questions. It's all stored here.</div>
@@ -395,7 +429,7 @@
         if (!a.id && r.pipeline_id) await api('pipeline?id=eq.' + r.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ stage: 'Agreed', probability: PROB.Agreed }) }).catch(() => {});
         Object.assign(a, r); await load(); return r; } catch (e) { msg('Could not save: ' + esc(e.message)); return null; } };
     const doc = async (print) => { const map = a.id ? await api('rpc/park_map_for', { method: 'POST', body: JSON.stringify({ a_id: a.id }) }).catch(() => null) : null;
-      return Object.assign({}, a, { site_name: site(a.site_id).name, site_location: site(a.site_id).location, terms: (a.signed_snapshot && a.signed_snapshot.terms) || terms(), rules: (a.signed_snapshot && a.signed_snapshot.rules) || settings().induction_rules || [], map, people: D.PEO.filter((p) => p.agreement_id === a.id) }); };
+      return Object.assign({}, a, { site_name: site(a.site_id).name, site_location: site(a.site_id).location, terms: (a.signed_snapshot && a.signed_snapshot.terms) || terms(), rules: (a.signed_snapshot && a.signed_snapshot.rules) || settings().induction_rules || [], map, space_changes: scOf(a), people: D.PEO.filter((p) => p.agreement_id === a.id) }); };
     $('#ae_save').onclick = async () => { const r = await save(); if (r) { if (location.hash !== '#/p-parkag?id=' + r.id) location.hash = '#/p-parkag?id=' + r.id; else agEd(el, D.AG.find((x) => x.id === r.id)); } };
     $('#ae_pdf').onclick = async () => { if (!signed && !(await save())) return; const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal.'); return; } w.document.write((X.parkAgreementDoc || X.parkDoc)(await doc(), { base: base(), print: true, who: await who() })); w.document.close(); };
     if ($('#ae_send')) $('#ae_send').onclick = async () => {
@@ -412,6 +446,7 @@
     };
     if ($('#ae_inv')) $('#ae_inv').onclick = async () => { const r = await save(); if (r) invoice(D.AG.find((x) => x.id === r.id), async () => { await load(); agEd(el, D.AG.find((x) => x.id === r.id)); }); };
     if (!a.id) return;
+    wireSpaces(el, a);
     if ($('#cl_copy')) $('#cl_copy').onclick = async () => { try { await navigator.clipboard.writeText(compMsg(a)); $('#cl_copy').textContent = 'Copied ✓'; } catch (e) { prompt('Copy this message', compMsg(a)); } };
     // drivers
     $('#pp_add').onclick = async () => { const n = $('#pp_n').value.trim(); if (!n) { $('#pp_n').focus(); return; }
