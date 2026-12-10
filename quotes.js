@@ -472,11 +472,13 @@
       if (r.ok) (await r.json()).forEach((x) => { if (x.signedURL) urls[x.path] = cfg.url + '/storage/v1' + x.signedURL; }); } catch (e) { /* thumbnails missing */ }
     if (CUR !== me) return;
     const PK = q.photo_pick && q.photo_pick.set ? q.photo_pick : null, okPages = PK ? PK.pages.filter((p) => ch.photos.some((x) => x.path === p)) : null;
-    const pages = new Set(PK && (okPages.length || !PK.pages.length) ? okPages : defaultPages(q, ch.photos)), cover = PK && ch.cuts.some((c) => c.path === PK.cover) ? PK.cover : (ch.cuts[0] || {}).path,
+    if (PK && Array.isArray(PK.order) && PK.order.length) { const at = (x) => { const i = PK.order.indexOf(x.path); return i < 0 ? 9999 : i; }; ch.photos.sort((a, b) => at(a) - at(b)); }   // the order chosen here; otherwise the inspection's own order
+    let pages = new Set(PK && (okPages.length || !PK.pages.length) ? okPages : defaultPages(q, ch.photos)), cover = PK && ch.cuts.some((c) => c.path === PK.cover) ? PK.cover : (ch.cuts[0] || {}).path,
       back = PK && ch.cuts.some((c) => c.path === PK.back) ? PK.back : (ch.cuts.find((c) => c.path !== cover) || {}).path || null;
     const dis = locked ? 'disabled' : '', th = (x) => `<img src="${urls[x.path] || ''}" style="width:150px;height:112px;object-fit:${ch.cuts.includes(x) ? 'contain;background:#fff' : 'cover'};border-radius:6px;border:1px solid #E3E7EE;display:block">`;
     box.style.display = '';
-    box.innerHTML = `<h3 style="margin-top:0">Pictures on this quote</h3><div class="hint">Cut-outs (white background) are only used on the <b>cover</b> and the <b>back page</b> – never on the picture pages. Tick the real photos you want on the picture pages.${ch.from === 'spec' ? ' Add or convert pictures in the <a href="#/p-specs">Spec library</a>.' : ''}</div>
+    const render = () => {
+    box.innerHTML = `<h3 style="margin-top:0">Pictures on this quote</h3><div class="hint">Cut-outs (white background) are only used on the <b>cover</b> and the <b>back page</b> – never on the picture pages. Tick the real photos you want on the picture pages and use ◀ ▶ to put them in order – they start in the same order as the inspection.${ch.from === 'spec' ? ' Add or convert pictures in the <a href="#/p-specs">Spec library</a>.' : ''}</div>
       <div style="margin:10px 0 4px;font-weight:700;color:#082956;font-size:13px">Cut-outs – front cover and back page</div>
       ${ch.cuts.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${ch.cuts.map((x) => `<div style="width:150px">${th(x)}<div class="small" style="margin-top:2px">${esc(x.label || 'Cut-out')}</div>
           <label class="small" style="font-weight:500;display:block"><input type="radio" name="qe_cov" value="${esc(x.path)}" ${x.path === cover ? 'checked' : ''} ${dis} style="width:auto"> Front cover</label>
@@ -484,14 +486,16 @@
         ${ch.cuts.length < 2 ? '<div class="small" style="color:#B45309;margin-top:4px">Only one cut-out – make a second from the opposite side in the Spec library for the back page.</div>' : ''}`
         : '<div class="small" style="color:#B45309">No cut-out yet – the cover uses the first photo. Make one in the Spec library (“Make the cut-out”).</div>'}
       <div style="margin:14px 0 4px;font-weight:700;color:#082956;font-size:13px;display:flex;gap:10px;align-items:center">Picture pages <span class="small muted" style="font-weight:500" id="qe_pn"></span>${locked || !ch.photos.length ? '' : '<a href="#" class="small" id="qe_pall">tick all</a><a href="#" class="small" id="qe_pnone">none</a>'}</div>
-      ${ch.photos.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${ch.photos.map((x) => `<label style="width:150px;font-weight:500">${th(x)}<span class="small"><input type="checkbox" data-pp="${esc(x.path)}" ${pages.has(x.path) ? 'checked' : ''} ${dis} style="width:auto"> ${esc(x.label || '')}</span></label>`).join('')}</div>`
+      ${ch.photos.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${ch.photos.map((x, i) => `<div style="width:150px"><label style="font-weight:500">${th(x)}<span class="small"><input type="checkbox" data-pp="${esc(x.path)}" ${pages.has(x.path) ? 'checked' : ''} ${dis} style="width:auto"> ${esc(x.label || '')}</span></label>${locked ? '' : `<div class="small"><a href="#" data-pmv="${i}" data-d="-1" title="Move earlier">◀</a> <span class="muted">${i + 1}</span> <a href="#" data-pmv="${i}" data-d="1" title="Move later">▶</a></div>`}</div>`).join('')}</div>`
         : '<div class="small muted">No real photos – the quote has no picture pages (fine for a new build).</div>'}`;
-    const upd = () => { const pg = [...box.querySelectorAll('[data-pp]')].filter((c) => c.checked).map((c) => c.dataset.pp), cv = (box.querySelector('[name=qe_cov]:checked') || {}).value || null, bk = (box.querySelector('[name=qe_back]:checked') || {}).value || null;
-      CUR.photo_pick = { set: true, cover: cv, back: bk, pages: pg }; const n = $('qe_pn'); if (n) n.textContent = pg.length + ' ticked – saved when you save the quote'; };
+    const upd = (moved) => { const pg = [...box.querySelectorAll('[data-pp]')].filter((c) => c.checked).map((c) => c.dataset.pp); cover = (box.querySelector('[name=qe_cov]:checked') || {}).value || null; back = (box.querySelector('[name=qe_back]:checked') || {}).value || null; pages = new Set(pg);
+      CUR.photo_pick = { set: true, cover, back, pages: pg, order: ch.photos.map((x) => x.path) }; const n = $('qe_pn'); if (n) n.textContent = pg.length + ' ticked – saved when you save the quote'; };
     const n = $('qe_pn'); if (n) n.textContent = pages.size + ' ticked';
+    box.querySelectorAll('[data-pmv]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); upd(); const i = +a.dataset.pmv, j = i + +a.dataset.d; if (j < 0 || j >= ch.photos.length) return; [ch.photos[i], ch.photos[j]] = [ch.photos[j], ch.photos[i]]; render(); upd(); }));
     box.querySelectorAll('input').forEach((i) => (i.onchange = upd));
     if ($('qe_pall')) $('qe_pall').onclick = (e) => { e.preventDefault(); box.querySelectorAll('[data-pp]').forEach((c) => { c.checked = true; }); upd(); };
-    if ($('qe_pnone')) $('qe_pnone').onclick = (e) => { e.preventDefault(); box.querySelectorAll('[data-pp]').forEach((c) => { c.checked = false; }); upd(); }; }
+    if ($('qe_pnone')) $('qe_pnone').onclick = (e) => { e.preventDefault(); box.querySelectorAll('[data-pp]').forEach((c) => { c.checked = false; }); upd(); }; };
+    render(); }
   async function photoData(path) {
     try { const ss = await X.session(); const r = await fetch(window.SUPABASE_CONFIG.url + '/storage/v1/object/authenticated/inspections/' + path, { headers: { apikey: window.SUPABASE_CONFIG.anonKey, Authorization: 'Bearer ' + ss.access_token } });
       if (!r.ok) return null; const b = await r.blob(); return await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); }); } catch (e) { return null; } }
@@ -501,7 +505,7 @@
     const rows = (d.rows || []).filter(([g, l, v]) => g !== 'Job' && !BAD.test(String(v ?? '').trim()));
     const date = ((d.rows || []).find(([g, l]) => g === 'Job' && /inspection date/i.test(l)) || [])[2] || (j.submitted_at ? new Date(j.submitted_at).toLocaleDateString('en-GB') : '');
     const W = ['front_driver', 'front_pass', 'rear_pass', 'rear_driver', 'side_driver', 'side_pass', 'square_rear', 'square_front', 'pump', 'control_box'], ky = (x) => { const i = W.indexOf(x.key); return i < 0 ? 98 : i; };
-    const ph = (d.photos || []).filter((x) => x.path && x.status !== 'skip' && x.status !== 'skipped' && !/_cert$|_plate$/.test(x.key || '')).sort((a, b) => ky(a) - ky(b)).slice(0, 30);
+    const ph = (d.photos || []).filter((x) => x.path && x.status !== 'skip' && x.status !== 'skipped' && !/_cert$|_plate$/.test(x.key || '')).slice(0, 30);   // the inspection's own order
     const cutList = withPhotos ? (await Promise.all((d.cutouts || []).filter((c) => c && c.path).map(async (c) => ({ path: c.path, src: await photoData(c.path) })))).filter((c) => c.src) : [], cut = cutList.length ? cutList[0].src : null;
     const photos = withPhotos ? (await Promise.all(ph.map(async (x) => ({ label: x.label, path: x.path, src: await photoData(x.path) })))).filter((x) => x.src) : ph.map((x) => ({ label: x.label }));
     const defects = (d.defects || []).filter((x) => x.note || x.path);
