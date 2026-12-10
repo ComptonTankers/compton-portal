@@ -10,6 +10,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 // the fixed script – every photo gets exactly the same instructions
 const PROMPT = `Edit this photo of a commercial tanker vehicle for a sales listing.
 STRICT RULES – follow every one:
+0. If this photo is NOT the outside of a vehicle – for example the inside of the cab, seats, dashboard, engine bay, a plate or any close-up – change nothing at all and return the photo exactly as it is.
 1. Keep the vehicle as it is – its shape, colours, wheels, equipment, dents and wear – with TWO changes only: (a) remove every company name, logo and livery graphic from the cab, tank and body, filling those areas with the plain base paint colour around them; (b) blur every number plate so it cannot be read. Keep hazard (ADR) plates, capacity plates and compartment numbers exactly as they are. Do not otherwise redraw, sharpen, clean or "improve" the vehicle.
 2. Never cut off any part of the vehicle. Keep the same camera angle. Make the vehicle the clear focus: centred, filling about three quarters of the picture width, with the yard extended evenly on both sides and a little above and below, so no part of the vehicle touches the edges. Landscape picture.
 3. Replace the background and the ground with a clean, realistic UK commercial yard: a modern grey industrial building behind, clean concrete hardstanding, soft overcast daylight and a natural sky.
@@ -17,7 +18,7 @@ STRICT RULES – follow every one:
 5. Do not add any people, other vehicles, text, logos, labels or watermarks.
 6. Photorealistic, professional dealer-quality photograph.`;
 const REF = `
-7. The SECOND image is the approved reference. Use EXACTLY its background: the same building, doors, ground, sky, colours and lighting style, so every photo in the set matches. Do NOT copy anything else from the second image – the vehicle must come only from the FIRST image, unchanged.`;
+7. The SECOND image is the approved reference. Use EXACTLY its background: the same building, doors, ground, sky, colours and lighting style, so every photo in the set matches. Do NOT copy anything else from the second image – the vehicle must come only from the FIRST image, unchanged. Never return the second image itself, and never put the vehicle from the second image into the picture.`;
 
 // cut-out: the vehicle alone on pure white – the cover picture on quotes and packs (used for new machines that only have a manufacturer's picture)
 const CUT = `Cut out this commercial tanker vehicle for use in a brochure.
