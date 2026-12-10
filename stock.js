@@ -519,6 +519,11 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     ['Heating & discharge', 'Discharge method', ['Heated pump', 'Pump', 'Air pressure', 'Gravity'], 0, ['artic_bitumen']], ['Heating & discharge', 'Discharge valve / outlet size', 'text', 0, ['artic_bitumen']],
     ['Heating & discharge', 'Heated pipework and valves', ['Yes', 'No'], 0, ['artic_bitumen']], ['Heating & discharge', 'Heat loss (°C per day)', 'text', 0, ['artic_bitumen']],
     ['Tank & equipment', 'Insulation thickness', 'mm', 0, ['artic_bitumen']],
+    // tractor units: the cab and the things a driver and a buyer ask about
+    ['Vehicle', 'Colour', 'text', 0, ['tractor_unit']], ['Chassis & driveline', 'Engine capacity', 'text', 0, ['tractor_unit']], ['Chassis & driveline', 'Wheelbase', 'mm', 0, ['tractor_unit']], ['Chassis & driveline', 'Fifth wheel', ['Sliding', 'Fixed'], 0, ['tractor_unit']],
+    ['Cab & comfort', 'Cab type', ['Day cab', 'Sleeper', 'High-roof sleeper', 'Other'], 0, ['tractor_unit']], ['Cab & comfort', 'Bunks', ['1', '2'], 0, ['tractor_unit']], ['Cab & comfort', 'Climate control / air con', ['Climate control', 'Air con', 'None'], 0, ['tractor_unit']],
+    ['Cab & comfort', 'Fridge', 'text', 0, ['tractor_unit']], ['Cab & comfort', 'Radio / sat nav', 'text', 0, ['tractor_unit']], ['Cab & comfort', 'Sunroof / sunblind', 'text', 0, ['tractor_unit']], ['Cab & comfort', 'Cruise control', ['Yes', 'No'], 0, ['tractor_unit']],
+    ['Cab & comfort', 'Safety systems', 'text', 0, ['tractor_unit']], ['Dates & certificates', 'Warranty', 'text', 0, ['tractor_unit']],
     // clean (drinking) water: approval, hygiene finish, outlet and cleaning
     ['Approval & discharge', 'Water approval', ['WRAS / Reg 31 approved', 'WRAS approved', 'Reg 31 approved', 'Not approved for drinking water'], 0, ['artic_water']], ['Tank & equipment', 'Internal finish', 'text', 0, ['artic_water']],
     ['Approval & discharge', 'Outlet valve / connection', 'text', 0, ['artic_water']], ['Approval & discharge', 'Vent / breather', 'text', 0, ['artic_water']], ['Approval & discharge', 'Sample valve', ['Yes', 'No'], 0, ['artic_water']],

@@ -37,11 +37,11 @@
     ['TANK &amp; INSULATION', 'material', ['Total plated capacity|Water capacity=Capacity', 'Number of compartments=Compartments', 'Tank material', 'Material grade / specification=Material grade', 'Tank insulation=Insulation', 'Insulation thickness', 'Tank test pressure']],
     ['HEATING &amp; DISCHARGE', 'heat', ['Heating system', 'Burner make and model=Burner', 'Maximum product temperature=Max product temperature', 'Temperature gauges / control=Temperature control', 'Discharge method', 'Pump make and model=Pump', 'Heated pipework and valves=Heated pipework']],
     ['RUNNING GEAR &amp; CERTIFICATES', 'certs', ['Suspension', 'Brake type', 'ADR class / tank code=ADR tank code', 'MOT expiry date|MOT / annual test expiry date=MOT', 'ADR expiry date=ADR', 'Tank test due date=Tank test', 'VTG plating expiry date=VTG plating']]];
-  SPEC.tractor_unit = [   // tractor units: the truck itself – engine, driveline, wet kit and paperwork
-    ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Mileage', 'Condition']],
-    ['ENGINE &amp; DRIVELINE', 'running', ['Engine power', 'Emission class', 'Gearbox', 'Axle layout', 'Suspension', 'Axle manufacturer', 'Brake type']],
-    ['EQUIPMENT &amp; WEIGHTS', 'pump', ['Wet kit fitted?=Wet kit', 'Plated weight (GVW / GTW)=Plated weight (GTW)', 'Unladen weight', 'Tyre make(s)=Tyres', 'Tyre size']],
-    ['CERTIFICATES &amp; PAPERWORK', 'certs', ['MOT expiry date|MOT / annual test expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'VTG plating expiry date=VTG plating', 'DVS star rating', 'V5C (logbook) present?=V5C logbook', 'Number of keys=Keys', 'Service history']]];
+  SPEC.tractor_unit = [   // tractor units: the truck itself – engine and driveline, the cab, chassis and paperwork
+    ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Mileage', 'Colour', 'Condition']],
+    ['ENGINE &amp; DRIVELINE', 'running', ['Engine power', 'Engine capacity', 'Emission class', 'Gearbox', 'Axle layout', 'Suspension', 'Brake type', 'Wet kit fitted?=Wet kit']],
+    ['CAB &amp; COMFORT', 'contact', ['Cab type=Cab', 'Bunks', 'Climate control / air con=Climate control', 'Fridge', 'Radio / sat nav', 'Sunroof / sunblind', 'Cruise control', 'Safety systems']],
+    ['CHASSIS &amp; PAPERWORK', 'certs', ['Wheelbase', 'Fifth wheel', 'Plated weight (GVW / GTW)=Plated weight (GTW)', 'MOT expiry date|MOT / annual test expiry date=MOT', 'Tacho calibration due date=Tacho calibration', 'Service history', 'Warranty']]];
   SPEC.artic_water = [   // clean (drinking) water: approval and hygiene first, no ADR
     ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Axle layout', 'Condition']],
     ['TANK', 'material', ['Total plated capacity|Water capacity=Capacity', 'Number of compartments=Compartments', 'Tank material', 'Material grade / specification=Material grade', 'Internal finish', 'Baffles / surge plates=Baffles', 'Manways (number / size / type)=Manways']],
@@ -63,7 +63,7 @@
     const mk = pick(/^make$/i), md = pick(/^model$/i), yr = pick(/^year/i), body = pick(/body type/i) || typeLabel || '';
     const what = [yr, mk, md && !body.toLowerCase().includes(md.toLowerCase()) ? md : '', body.toLowerCase()].filter(Boolean).join(' ').replace(/\s+/g, ' ');
     const tm = pick(/tank material/i), tank = [tm ? (/^[aeiou]/i.test(tm) ? 'an ' : 'a ') + tm.toLowerCase() + ' tank' : '', capTxt ? capTxt + ' total' + (comps.length > 1 ? ' across ' + comps.length + ' compartments' : '') : ''].filter(Boolean).join(', ');
-    const gear = [axle ? axle.toLowerCase() : '', axm, 'running gear'].filter(Boolean).join(' ') + (susp ? ' on ' + susp.toLowerCase() + ' suspension' : '') + (pick(/brake type/i) ? ' with ' + pick(/brake type/i).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase()) + ' brakes' : '');
+    const gear = [axle ? axle.toLowerCase() : '', axm, 'running gear'].filter(Boolean).join(' ') + (susp ? ' on ' + susp.toLowerCase() + ' suspension' : '') + (pick(/brake type/i) ? ' with ' + pick(/brake type/i).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase()) + (/brake/i.test(pick(/brake type/i)) ? '' : ' brakes') : '');
     const pump = pick(/vac pump make/i).replace(/\.$/, ''), eng = [pick(/engine power/i), pick(/emission class/i), pick(/^gearbox$/i) ? pick(/^gearbox$/i).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase()) + ' gearbox' : ''].filter(Boolean).join(', ');
     const cond = pick(/^condition$/i);
     const bodyMk = [pick(/body manufacturer/i), pick(/body model/i)].filter(Boolean).join(' '), bodyYr = pick(/body build year/i);
@@ -77,6 +77,20 @@
       jet ? jet + ' jetting pump' + (jp || jf ? ' at ' + [jp, jf].filter(Boolean).join(' / ') : '') + (r1 || r2 ? ', with ' + [r1 ? r1 + ' main' : '', r2 ? r2 + ' secondary' : ''].filter(Boolean).join(' and ') + ' hose reels' : '') + '.' : '',
       boom ? boom + ' loading boom' + (brr ? ', ' + String(brr).replace(/\s*deg(rees?)?\b/i, '°') + ' rotation' : '') + (rc ? ', ' + rc.toLowerCase() + ' remote control' : '') + '.' : ''].filter(Boolean).join(' ') : '';
     const what2 = combi ? [yr, mk, md, 'combination (jet/vac) tanker'].filter(Boolean).join(' ') : what;
+    if (pick(/^cab type/i) || /tractor/i.test([body, typeLabel].join(' '))) {   // tractor units: engine, cab and equipment
+      const cab = pick(/^cab type/i), bunks = pick(/^bunks/i), list = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || '');
+      const lc = (v) => String(v).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase());
+      const kit = [bunks === '2' ? 'two bunks' : '', /^(climate|air)/i.test(pick(/climate control/i)) ? lc(pick(/climate control/i)) : '', pick(/^fridge/i) ? lc(pick(/^fridge/i)) : '', pick(/radio/i) ? lc(pick(/radio/i)) : '', pick(/sunroof/i) ? lc(pick(/sunroof/i)) : '', /^y/i.test(pick(/cruise control/i)) ? 'cruise control' : ''].filter(Boolean);
+      const md2 = md && mk && md.toLowerCase().startsWith(mk.toLowerCase()) ? md : [mk, md].filter(Boolean).join(' ');
+      const w = [yr, md2, /tractor/i.test(md2) ? '' : 'tractor unit'].filter(Boolean).join(' ');
+      const engT = [pick(/engine power/i), pick(/engine capacity/i), pick(/emission class/i), pick(/^gearbox$/i) ? lc(pick(/^gearbox$/i)) + ' gearbox' : ''].filter(Boolean).join(', ');
+      const mil = pick(/^mileage/i), milT = mil ? (/^\d{4,}$/.test(mil.replace(/,/g, '')) ? (+mil.replace(/,/g, '')).toLocaleString('en-GB') : mil) + (/mile|km/i.test(mil) ? '' : ' miles') : '';
+      return [w ? w.charAt(0).toUpperCase() + w.slice(1) + '.' : '', engT ? engT.charAt(0).toUpperCase() + engT.slice(1) + '.' : '',
+        cab ? cab + ' cab' + (kit.length ? ' with ' + list(kit) : '') + '.' : kit.length ? 'Fitted with ' + list(kit) + '.' : '', pick(/safety systems/i) ? pick(/safety systems/i) + '.' : '',
+        [pick(/fifth wheel/i) ? pick(/fifth wheel/i) + ' fifth wheel' : '', /^y/i.test(pick(/wet kit/i)) ? 'wet kit fitted' : ''].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) + ([pick(/fifth wheel/i), /^y/i.test(pick(/wet kit/i))].some(Boolean) ? '.' : ''),
+        milT ? 'Showing ' + milT + '.' : '', axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
+        cond && !/^new$/i.test(cond) ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', /^new$/i.test(cond) || !cond && !date ? '' : 'Sold as seen.'].filter(Boolean).join(' ');
+    }
     if (pick(/^water approval/i) || /clean water|drinking water/i.test([body, typeLabel].join(' '))) {   // clean water: approval and hygiene first
       const ap = pick(/^water approval/i), gr = pick(/material grade/i), fin = pick(/^internal finish/i), out = pick(/^outlet valve/i), pp = pick(/^pump make/i), sv = pick(/^sample valve/i);
       const w = [/^new$/i.test(cond) && !/^\d{4}$/.test(yr) ? 'new' : yr, mk, md, /water/i.test(md) ? '' : 'clean water tanker'].filter(Boolean).join(' ').replace(/\s+/g, ' ');
@@ -120,7 +134,8 @@
     const WAT = U.vtype === 'artic_water' || !!pick(/^water approval/i);
     const pickAny = (re) => { const r = ins && ins.rows.find(([, l, v]) => re.test(l) && String(v ?? '').trim() && !NA.test(String(v).trim())); return r ? tidy(r[2]) : ''; };   // spec-only details too
     const TRAC = U.vtype === 'tractor_unit' || /tractor/i.test([U.type, U.title].join(' '));
-    const HL = TRAC ? [['running', pick(/engine power/i), 'Engine'], ['condition', pick(/emission class/i), 'Emissions'], ['running', pick(/^gearbox$/i), 'Gearbox'], ['weights', pick(/axle layout/i), 'Axles'], ['year', pick(/^mileage/i) ? pick(/^mileage/i) + (/mile|km/i.test(pick(/^mileage/i)) ? '' : ' miles') : '', 'Mileage'], ['pump', /^y/i.test(pick(/wet kit/i)) ? 'Wet kit' : '', 'Fitted'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
+    const mil = pick(/^mileage/i), milT = mil ? (/^\d{4,}$/.test(mil.replace(/,/g, '')) ? (+mil.replace(/,/g, '')).toLocaleString('en-GB') : mil) + (/mile|km/i.test(mil) ? '' : ' miles') : '';
+    const HL = TRAC ? [['running', pick(/engine power/i), 'Engine'], ['contact', pick(/^cab type/i), 'Cab'], ['condition', pick(/emission class/i), 'Emissions'], ['weights', pick(/axle layout/i), 'Axles'], ['year', milT, 'Mileage'], ['running', pick(/^gearbox$/i), 'Gearbox'], ['pump', /^y/i.test(pick(/wet kit/i)) ? 'Wet kit' : '', 'Fitted'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
       : WAT ? [['capacity', capTxt, nComp && nComp !== '1' ? nComp + ' compartments' : 'Capacity'], ['tick', pick(/^water approval/i).replace(/\s*approved$/i, ''), 'Drinking water approval'], ['material', (pickAny(/material grade/i) || pick(/tank material/i)).split(/[;,]/)[0].replace(/stainless steel/i, 'stainless').replace(/ barrel$/i, ''), 'Tank'],
         ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
       : BIT ? [['capacity', capTxt, nComp && nComp !== '1' ? nComp + ' compartments' : 'Capacity'], ['heat', pick(/^heating system/i).split('(')[0].trim(), 'Heating'], ['adr', degC(pick(/maximum product temperature/i)), 'Max product temp'],
@@ -133,7 +148,7 @@
     // a written description: the one saved on the stock record, otherwise drafted from the inspection
     const autoLine = /inspected .* full report attached|sold as seen$/i.test(String(U.long || '').trim()) && String(U.long || '').length < 200;
     const draftDesc = () => W.CT.draftUnitDesc(ins ? ins.rows : [], ins ? ins.date : '', U.type);
-    const desc = U.long && !autoLine ? U.long : draftDesc();
+    const desc0 = U.long && !autoLine ? U.long : draftDesc(), desc = U.hire ? desc0.replace(/\s*Sold as seen\.?/gi, '').trim() : desc0;   // hire units are not sold
     const MAP = [['VEHICLE', 'condition', /^vehicle$/i], ['TANK &amp; EQUIPMENT', 'material', /tank|equipment|pump|vacuum|jetting/i], ['RUNNING GEAR', 'running', /chassis|driveline|tyre|axle|brake|engine/i], ['CERTIFICATES', 'certs', /certificat|dates/i], ['WEIGHTS &amp; DIMENSIONS', 'dimensions', /weight|dimension/i], ['PAPERWORK &amp; KEYS', 'answers', /paperwork|keys|history/i]];
     const RG = /axle|suspension|brake|tyre|landing leg|gearbox|engine|mileage/i, whereG = (g, l) => (RG.test(l) ? 2 : MAP.findIndex(([, , re]) => re.test(g)));
     const ALWAYS = (g, l) => /certificat|dates/i.test(g) || /api coupler|vapour recovery|control box|tank insulation/i.test(l);   // listed even when blank, so the page keeps its shape
@@ -146,7 +161,7 @@
       const rowsT = ins ? ins.rows.filter(([g, l, v]) => !/^job$|walkaround/i.test(g) && String(v ?? '').trim() && !NA.test(String(v).trim()) && !/^not stated$/i.test(String(v).trim())).map(([g, l, v]) => [g, l, tidy(v)]) : [];   // the template may show spec-only details too
       const find1 = (alts) => { for (const a of alts.split('|')) { const r = rowsOk.find(([, l]) => l.toLowerCase() === a.toLowerCase()) || rowsT.find(([, l]) => l.toLowerCase() === a.toLowerCase()); if (r) return r[2]; } return ''; };
       const find = (alts) => alts.split('+').map((a) => { const v = find1(a); return /rear steer|tag axle/i.test(a) ? (/^y/i.test(v) ? 'rear steer' : '') : /rotation/i.test(a) && v ? String(v).replace(/\s*deg(rees?)?\b/i, '°') + ' rotation' : v; }).filter(Boolean).join(' · ');
-      groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.filter((x) => !(ins && ins.typical && /vin|chassis n|mileage|registration$/i.test(x.split('=')[0]) && !/year/i.test(x))).map((x) => { const [alts, shownAs] = x.split('='); let v = find(alts); if (v && /insulation thickness/i.test(alts)) v = mmOf(v); if (v && /weight/i.test(alts) && /^\d{3,}$/.test(String(v).replace(/,/g, ''))) v = (+String(v).replace(/,/g, '')).toLocaleString('en-GB') + ' kg'; if (v && /product temperature/i.test(alts)) v = degC(v); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
+      groups.length = 0; TPL.forEach(([t, k, lines]) => groups.push({ t, k, rows: lines.filter((x) => !(ins && ins.typical && /vin|chassis n|mileage|registration$/i.test(x.split('=')[0]) && !/year/i.test(x)) && !(/chassis number \(vin\)/i.test(x) && !find(x.split('=')[0]))).map((x) => { const [alts, shownAs] = x.split('='); let v = find(alts); if (v && /insulation thickness/i.test(alts)) v = mmOf(v); if (v && /weight/i.test(alts) && /^\d{3,}$/.test(String(v).replace(/,/g, ''))) v = (+String(v).replace(/,/g, '')).toLocaleString('en-GB') + ' kg'; if (v && /product temperature/i.test(alts)) v = degC(v); return ['', shownAs || alts.split('|')[0], v || 'Available on request']; }) }));
     }
     return { pick, BIT, desc, HL, comps, CU, compTotal, groups, has: !!(U.long || rowsOk.length), sub: ins && ins.typical ? 'Typical unit – the one supplied may differ in detail' : ins && ins.status === 'spec' ? 'To the manufacturer’s specification' : ins ? 'Inspected ' + ins.date + (ins.status === 'reviewed' ? ' · checked by Compton Tankers' : '') : '' };
   };
@@ -175,7 +190,7 @@
     @media screen{body{background:#e4e8ef}.sheet{margin:18px auto;box-shadow:0 4px 18px rgba(8,41,86,.18)}}@media print{.sheet{margin:0!important;box-shadow:none!important}}`;
 
   W.CT.quoteDoc = function (m, base) {
-    const P = base + 'pack/brand-kit/', q = m.q, SALE = m.kind === 'sales', U = m.unit || {}, ins = m.insp || null, LINK = m.link || '';
+    const P = base + 'pack/brand-kit/', q = m.q, SALE = m.kind === 'sales', U = Object.assign({}, m.unit || {}, m.kind === 'sales' ? {} : { hire: true }), ins = m.insp || null, LINK = m.link || '';
     const FT = SH - 84;   // footer top
     const FOOT = `<div class="a" style="left:20px;top:${FT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
       <div class="a" style="left:24px;top:${FT + 20}px;display:flex;gap:20px;align-items:center">${[['phone', C.phone + (SALE ? ', option 1' : ', option 2')], ['mail', C.mail], ['web', C.web]].map(([k, x]) => `<span style="display:flex;align-items:center;gap:7px">${ico(k, 22)}<span style="font-size:11.5px;font-weight:600;color:var(--dk)">${x}</span></span>`).join('')}</div>

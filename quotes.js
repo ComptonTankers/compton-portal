@@ -592,7 +592,7 @@
       const bk = PK && CL.find((c) => c.path === PK.back); if (bk) insp.backCut = bk.src;
       if (PK && Array.isArray(PK.pages)) { const by = new Map(insp.photos.map((x) => [x.path, x])), sel = PK.pages.map((p) => by.get(p)).filter(Boolean); if (sel.length || !PK.pages.length) { insp.photos = sel; picked = true; } } }
     if (insp && insp.photos.length) makeGallery(q, insp.photos);
-    if (q.id && X.unitSpec && insp) { try { const S = X.unitSpec(unit || {}, insp); if (S.has) { const snap = { title: (unit && unit.title) || '', sub: S.sub, desc: S.desc, hl: S.HL, comps: S.comps, cu: S.CU, total: S.compTotal, groups: S.groups.filter((g) => g.rows.length).map((g) => ({ t: g.t, k: g.k, rows: g.rows.map((r) => [r[1], r[2]]) })) };
+    if (q.id && X.unitSpec && insp) { try { const S = X.unitSpec(Object.assign({}, unit || {}, SALE ? {} : { hire: true }), insp); if (S.has) { const snap = { title: (unit && unit.title) || '', sub: S.sub, desc: S.desc, hl: S.HL, comps: S.comps, cu: S.CU, total: S.compTotal, groups: S.groups.filter((g) => g.rows.length).map((g) => ({ t: g.t, k: g.k, rows: g.rows.map((r) => [r[1], r[2]]) })) };
         api('quotes?id=eq.' + q.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ unit_spec: snap }) }).catch(() => {}); } } catch (e) { /* the PDF still opens */ } }
     const link = q.share_token && q.id ? linkFor(q) : '';
     const al = altOf(q), alt = al ? { q: al, kind: al.division === 'sales' ? 'sales' : 'hire', lines: (al.lines || []).filter((l) => l.type !== 'charge'), extras: (al.lines || []).filter((l) => l.type === 'charge'), link: al.share_token && al.id ? linkFor(al) : '' } : null;
