@@ -473,6 +473,7 @@
     if (SALE) { const sl = ls.find((l) => l.type === 'sale'); if (!sl) return null; const st = !sl.spec_id && stockOf(sl);
       if (st && st.id) { const j = await job('stock_id=eq.' + st.id); if (j) return fromJob(j); }
       if (sl.spec_id && X.specLib) { const sp = await X.specLib.get(sl.spec_id); if (sp) return fromSpec(sp); } return null; }
+    const hst = ls.find((l) => l.type === 'hire' && l.stock_id); if (hst) { const st = stockOf(hst); if (st && st.id) { const j = await job('stock_id=eq.' + st.id); if (j) return fromJob(j); } }   // a stock unit offered on hire
     const hl = ls.find((l) => l.type === 'hire' && l.units && l.units.length); if (hl) { const j = await job('reg=ilike.' + encodeURIComponent(String(hl.units[0]))); if (j) return fromJob(j); }
     const hs = ls.find((l) => l.type === 'hire' && l.spec_id); if (hs && X.specLib) { const sp = await X.specLib.get(hs.spec_id); if (sp) return fromSpec(sp); }
     const hc = ls.find((l) => l.type === 'hire' && (l.cat_id || l.sub_id)); if (hc && X.hireProfile) { let cid = hc.cat_id; if (!cid && hc.sub_id && X.tax) { await X.tax.load(); const sb = X.tax.sub(hc.sub_id); cid = sb && sb.category_id; }
@@ -575,7 +576,13 @@
         capacity: [cap, cn > 1 ? cn + ' compartments' : ''].filter(Boolean).join(' · ') || (sl ? String(sl.desc || '').split(' – ')[1] || '' : ''), long: (st && st.long_description) || (sp && sp.description) || (sl ? sl.notes : ''), vtype: st ? st.vehicle_type : sp ? sp.vehicle_type || '' : '' };
       if (sp && !unit.type && X.tax && sp.category_id) unit.type = (X.tax.group(sp.category_id) || {}).name || '';
     }
-    if (!SALE) {   // hire: the first unit's latest inspection gives the photos and specification
+    if (!SALE) {   // hire of a unit from dealership stock (e.g. a sale + hire quote): its inspection, as on the sales quote
+      const hs = lines.find((l) => l.type === 'hire' && l.stock_id), st = hs && stockOf(hs);
+      if (st && st.id) { insp = await inspection(st.id, true);
+        if (insp) { const v = (re) => { const r = insp.rows.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
+          const sz = v(/compartment sizes/i), szT = sz ? sz.split('=')[0].split('/').reduce((t, x) => t + (+String(x).replace(/[^\d.]/g, '') || 0), 0) : 0, cap = v(/total plated capacity|^capacity/i) || (szT ? szT.toLocaleString('en-GB') + ' L' : ''), cn = parseInt(v(/number of compartments/i), 10);
+          unit = { title: String(hs.desc || '').split(' – ')[0], year: v(/^year/i), type: '', capacity: [cap, cn > 1 ? cn + ' compartments' : ''].filter(Boolean).join(' · '), long: String(st.long_description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: st.vehicle_type || insp.vtype }; } } }
+    if (!SALE && !insp) {   // hire: the first unit's latest inspection gives the photos and specification
       const hl = lines.find((l) => l.type === 'hire' && l.units && l.units.length), reg = hl ? String(hl.units[0]) : '';
       if (reg) insp = await inspection(null, true, reg);
       if (insp) { const v = (re) => { const r = insp.rows.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
