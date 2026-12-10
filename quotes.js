@@ -440,9 +440,21 @@
   // ---- the inspection behind a sale line (dealership stock), for the quote ----
   const BAD = /^(|not available|n\/a|na|-|–|unknown|tbc)$/i;
   // Spec library photos: the first cut-out (white background) is the cover picture; everything else (other cut-outs included) makes the photo pages
+  // a cut-out's white background made see-through, so only the vehicle sits on the page. Only white joined to the edge of the picture goes – a white cab stays white.
+  async function clearBg(src) { try {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+    const k = Math.min(1, 1600 / Math.max(im.width, im.height)), W = Math.round(im.width * k), H = Math.round(im.height * k), c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0, W, H); const id = g.getImageData(0, 0, W, H), d = id.data, seen = new Uint8Array(W * H), st = [];
+    const white = (p) => { const i = p * 4; return d[i + 3] < 20 || (d[i] > 232 && d[i + 1] > 232 && d[i + 2] > 232); };
+    for (let x = 0; x < W; x++) { st.push(x, (H - 1) * W + x); } for (let y = 0; y < H; y++) { st.push(y * W, y * W + W - 1); }
+    while (st.length) { const p = st.pop(); if (seen[p] || !white(p)) continue; seen[p] = 1; d[p * 4 + 3] = 0; const x = p % W, y = (p / W) | 0;
+      if (x > 0) st.push(p - 1); if (x < W - 1) st.push(p + 1); if (y > 0) st.push(p - W); if (y < H - 1) st.push(p + W); }
+    for (let p = 0; p < W * H; p++) { if (seen[p]) continue; const x = p % W, y = (p / W) | 0;   // soften the edge: light pixels next to the cleared background fade out
+      if ((x > 0 && seen[p - 1]) || (x < W - 1 && seen[p + 1]) || (y > 0 && seen[p - W]) || (y < H - 1 && seen[p + W])) { const i = p * 4, m = Math.min(d[i], d[i + 1], d[i + 2]); if (m > 200) d[i + 3] = Math.round(255 * (255 - m) / 55); } }
+    g.putImageData(id, 0, 0); return c.toDataURL('image/png'); } catch (e) { return src; } }
   // cut-outs are only for the cover and the back page – the picture pages take the real photos
   async function specPhotos(list) { const L = (list || []).filter(Boolean), ph = (await Promise.all(L.filter((x) => !x.cut).map(async (x) => ({ label: x.label || '', path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
-    const cutList = (await Promise.all(L.filter((x) => x.cut).map(async (x) => ({ path: x.path, src: await photoData(x.path) })))).filter((x) => x.src);
+    const cutList = (await Promise.all(L.filter((x) => x.cut).map(async (x) => { const s0 = await photoData(x.path); return { path: x.path, src: s0 ? await clearBg(s0) : null }; }))).filter((x) => x.src);
     return { ph, cut: cutList.length ? cutList[0].src : null, cutList }; }
   // the photos a quote could show, without loading them – for the picker in the editor
   async function photoChoices(q) {
@@ -511,7 +523,7 @@
     const date = ((d.rows || []).find(([g, l]) => g === 'Job' && /inspection date/i.test(l)) || [])[2] || (j.submitted_at ? new Date(j.submitted_at).toLocaleDateString('en-GB') : '');
     const W = ['front_driver', 'front_pass', 'rear_pass', 'rear_driver', 'side_driver', 'side_pass', 'square_rear', 'square_front', 'pump', 'control_box'], ky = (x) => { const i = W.indexOf(x.key); return i < 0 ? 98 : i; };
     const ph = (d.photos || []).filter((x) => x.path && x.status !== 'skip' && x.status !== 'skipped' && !/_cert$|_plate$/.test(x.key || '')).slice(0, 30);   // the inspection's own order
-    const cutList = withPhotos ? (await Promise.all((d.cutouts || []).filter((c) => c && c.path).map(async (c) => ({ path: c.path, src: await photoData(c.path) })))).filter((c) => c.src) : [], cut = cutList.length ? cutList[0].src : null;
+    const cutList = withPhotos ? (await Promise.all((d.cutouts || []).filter((c) => c && c.path).map(async (c) => { const s0 = await photoData(c.path); return { path: c.path, src: s0 ? await clearBg(s0) : null }; }))).filter((c) => c.src) : [], cut = cutList.length ? cutList[0].src : null;
     const photos = withPhotos ? (await Promise.all(ph.map(async (x) => ({ label: x.label, path: x.path, src: await photoData(x.path) })))).filter((x) => x.src) : ph.map((x) => ({ label: x.label }));
     const defects = (d.defects || []).filter((x) => x.note || x.path);
     return { status: j.status, date, rows, photos, defects, cut, cutList, vtype: j.vehicle_type || '' };
