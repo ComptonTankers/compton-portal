@@ -593,9 +593,10 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
     q('#ss_none').onclick = (e) => { e.preventDefault(); sl.querySelectorAll('[data-cv]').forEach((c) => { c.checked = false; }); };
     // convert one picture and return the result (nothing is saved until it is approved)
     const origOf = (o) => (o.p.enhanced ? ((d.archive || []).filter((a) => a.key === o.p.key && !a.enhanced).pop() || {}).path : o.p.path);
-    const convertOne = async (o) => { const orig = origOf(o); if (!orig) throw new Error('original not found');
+    const BGK = 'photos-' + j.id, BGL = '#/p-stock?open=' + j.stock_id;   // a conversion keeps going in the background while you use other pages
+    const convertOne = async (o, note) => { const orig = origOf(o); if (!orig) throw new Error('original not found');
       if (!o.walk) { const u = await fileUrl(orig); if (!u) throw new Error('could not read the original'); return await (await fetch(u)).blob(); }
-      const r = await fnCall({ job_id: j.id, path: orig, note: (q('#ss_note') && q('#ss_note').value.trim()) || d.photo_note || '' }); if (!r.image) throw new Error(r.message || 'not converted');
+      const r = await fnCall({ job_id: j.id, path: orig, note: note != null ? note : (q('#ss_note') && q('#ss_note').value.trim()) || d.photo_note || '' }); if (!r.image) throw new Error(r.message || 'not converted');
       const bin = atob(r.image), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Blob([u8], { type: 'image/png' }); };
     let REV = [];
     const drawReview = async () => { let box2 = q('#ss_rev'); if (!box2) { q('#ss_cv').closest('div[style*="F15C16"]').insertAdjacentHTML('beforeend', '<div id="ss_rev" style="margin-top:12px"></div>'); box2 = q('#ss_rev'); }
@@ -608,13 +609,13 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
         `<div style="display:flex;gap:8px;align-items:center"><button class="mini pri2" id="ss_keep">Save the ticked pictures</button><button class="mini" id="ss_drop">Discard all</button><span id="ss_km" class="small"></span></div>`;
       box2.querySelectorAll('[data-use]').forEach((c) => c.onchange = () => { REV[+c.dataset.use].use = c.checked; });
       box2.querySelectorAll('[data-again]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); const it = REV[+a.dataset.again]; a.textContent = 'converting…'; try { it.blob = await convertOne(it.o); it.err = ''; it.use = true; } catch (er) { it.err = (er && er.message) || 'failed'; } drawReview(); });
-      q('#ss_drop').onclick = () => { if (confirm('Discard these converted pictures? Nothing on the unit changes.')) { REV = []; drawReview(); } };
+      q('#ss_drop').onclick = () => { if (confirm('Discard these converted pictures? Nothing on the unit changes.')) { REV = []; X.bg && X.bg.clear(BGK); drawReview(); } };
       q('#ss_keep').onclick = async () => { const keep = REV.filter((it) => it.blob && it.use !== false), km = q('#ss_km'); if (!keep.length) { km.textContent = 'Nothing ticked.'; return; }
         const av = avOf((ST.find((x) => x.id == j.stock_id) || {}).advert);
         try { for (let k = 0; k < keep.length; k++) { km.textContent = `Saving ${k + 1} of ${keep.length}…`;
             if (keep[k].o.walk) { const r = await saveYard(keep[k].blob, j.id, av); putEnhanced(d, keep[k].o.i, r.path, r.base, av); }   // 1448×1086, logo and sale / hire label
             else { const path = await uploadPic(new File([keep[k].blob], 'photo.png', { type: keep[k].blob.type }), j.id, 'house'); putEnhanced(d, keep[k].o.i, path); } }
-          await saveJob(j, d); REV = []; await refresh(); } catch (er) { km.innerHTML = '<span style="color:#b3261e">' + esc((er && er.message) || 'could not save') + '</span>'; } };
+          await saveJob(j, d); REV = []; X.bg && X.bg.clear(BGK); await refresh(); } catch (er) { km.innerHTML = '<span style="color:#b3261e">' + esc((er && er.message) || 'could not save') + '</span>'; } };
     };
     q('#ss_rules').onclick = async (e) => { e.preventDefault(); let bx = q('#ss_rbox'); if (bx) { bx.remove(); return; }
       const [st] = await api('photo_settings?id=eq.1&select=rules').catch(() => [null]);
@@ -630,11 +631,20 @@ Keep the same camera angle. Leave a small even white margin around the whole veh
       if (!pick.length) { cm.textContent = 'Tick at least one picture first.'; return; }
       const nW = pick.filter((o) => o.walk).length;
       if (!confirm(`Convert ${pick.length} picture${pick.length === 1 ? '' : 's'}?\n\n${nW} walkaround shot${nW === 1 ? '' : 's'}: new background (about 30–60 seconds each)\n${pick.length - nW} other: logo only\n\nYou check every one before anything is saved.`)) return;
-      const btn = q('#ss_cv'); btn.disabled = true; REV = [];
-      for (let k = 0; k < pick.length; k++) { const o = pick[k]; cm.textContent = `${k + 1} of ${pick.length}: ${o.p.label || o.p.key}${o.walk ? ' – changing the background…' : ''}`;
-        const it = { o, use: true }; try { it.blob = await convertOne(o); } catch (er) { it.err = (er && er.message) || 'failed'; } REV.push(it); }
-      btn.disabled = false; cm.textContent = 'Done – check them below.'; await drawReview(); q('#ss_rev').scrollIntoView({ behavior: 'smooth' });
+      const btn = q('#ss_cv'), note = (q('#ss_note') && q('#ss_note').value.trim()) || d.photo_note || '', out = [];
+      if (X.bg && !X.bg.start(BGK, { label: 'Converting pictures – ' + reg, link: BGL, open: '#s_salesbtn', total: pick.length })) { cm.textContent = 'Already converting this unit’s pictures.'; return; }
+      btn.disabled = true; REV = []; cm.textContent = 'Converting – you can carry on using the portal; a badge in the bottom corner shows progress and brings you back here.';
+      for (let k = 0; k < pick.length; k++) { const o = pick[k], t = `${o.p.label || o.p.key}${o.walk ? ' – changing the background…' : ''}`; if (X.bg) X.bg.step(BGK, k, t); cm.textContent = `${k + 1} of ${pick.length}: ${t} – you can carry on using the portal meanwhile`;
+        const it = { o, use: true }; try { it.blob = await convertOne(o, note); } catch (er) { it.err = (er && er.message) || 'failed'; } out.push(it); }
+      const nOk = out.filter((it) => it.blob).length;
+      if (X.bg) X.bg.finish(BGK, out, `${nOk} of ${out.length} ready – click to check and save`, !nOk);
+      if (document.contains(btn)) { REV = out; btn.disabled = false; cm.textContent = 'Done – check them below.'; await drawReview(); q('#ss_rev').scrollIntoView({ behavior: 'smooth' }); }   // still on this page
     };
+    // a conversion started earlier: still running (show its progress) or finished (show the pictures to check)
+    if (X.bg && X.bg.get(BGK)) { const jb = X.bg.get(BGK), cm = q('#ss_cvm'), btn = q('#ss_cv');
+      const show = async (x) => { if (!document.contains(btn)) return; if (x.status === 'running') { btn.disabled = true; cm.textContent = `Converting in the background: ${x.done + 1} of ${x.total} – ${x.text}`; }
+        else { btn.disabled = false; cm.textContent = 'Done – check them below.'; REV = x.results.map((it) => Object.assign(it, { o: slots.find((s2) => s2.i === it.o.i) || it.o })); await drawReview(); const rv = q('#ss_rev'); if (rv) rv.scrollIntoView({ behavior: 'smooth' }); } };
+      X.bg.watch(BGK, show, btn); show(jb); }
     sl.querySelectorAll('[data-slot]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.onchange = async () => { if (!f.files[0]) return; try { msg.textContent = 'Uploading…'; const path = await uploadPic(f.files[0], j.id, wm()); putEnhanced(d, +a.dataset.slot, path); await doneRefresh(); } catch (er) { fail(er); } }; f.click(); });
     q('#ss_up').onchange = async (e) => {
       let files = [...e.target.files]; if (!files.length) return;

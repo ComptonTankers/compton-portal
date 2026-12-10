@@ -188,19 +188,29 @@
         if (!id) { PENDHS = pick.map((x) => ({ path: p.photos[x.i].path, mode: x.mode })); out.innerHTML = '<div class="small" style="margin-top:6px">Saving the spec first…</div>'; $('sl_save').click(); return; }   // a new spec is saved automatically, then the conversion carries on
         // the saved entry must hold these photos before the photo tool will accept them
         await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: p.photos || [] }) });
-        const res = []; for (let k = 0; k < pick.length; k++) { out.innerHTML = `<div class="small" style="margin-top:6px">Converting ${k + 1} of ${pick.length}… about 30–60 seconds each.</div>`;
-          const x = p.photos[pick[k].i]; try { res.push({ i: pick[k].i, mode: pick[k].mode, blob: await houseStyle(id, x, pick[k].mode, p.photo_note) }); } catch (er) { res.push({ i: pick[k].i, mode: pick[k].mode, err: er.message }); } }
-        const before = await Promise.all(res.map((r) => fileUrl(p.photos[r.i].orig || p.photos[r.i].path)));
+        // runs in the background: you can leave this page, and a badge in the corner brings you back when it's done
+        const BGK = 'spec-' + id, note = p.photo_note, name = p.name || 'spec';
+        if (X.bg && !X.bg.start(BGK, { label: 'Converting pictures – ' + name, link: '#/p-specs?id=' + id, total: pick.length })) { out.innerHTML = '<div class="small" style="margin-top:6px">These pictures are already being converted.</div>'; return; }
+        out.innerHTML = '<div class="small" style="margin-top:6px">Converting – about 30–60 seconds each. You can carry on using the portal; the badge in the bottom corner shows progress and brings you back here.</div>';
+        const res = []; for (let k = 0; k < pick.length; k++) { const x = p.photos[pick[k].i]; if (X.bg) X.bg.step(BGK, k, (pick[k].mode === 'cut' ? 'cut-out' : 'house style') + ' – ' + (x.label || 'photo ' + (pick[k].i + 1)));
+          try { res.push({ path: x.path, mode: pick[k].mode, before: x.orig || x.path, blob: await houseStyle(id, x, pick[k].mode, note) }); } catch (er) { res.push({ path: x.path, mode: pick[k].mode, before: x.orig || x.path, err: er.message }); } }
+        const nOk = res.filter((r) => r.blob).length;
+        if (X.bg) X.bg.finish(BGK, res, `${nOk} of ${res.length} ready – click to check and save`, !nOk);
+        if (document.contains(out)) showHS(res); };
+      // the converted pictures to check – from a conversion just finished, or one that finished while you were on another page
+      const showHS = async (res) => { const out = $('sl_hsr'); if (!out) return; const BGK = 'spec-' + id;
+        const before = await Promise.all(res.map((r) => fileUrl(r.before)));
         out.innerHTML = `<div style="margin-top:10px;padding:10px;border:1px solid #F3C3A6;border-radius:8px;background:#FFF7F2"><b>Check each picture – original left, new right</b>${res.map((r, k) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><img src="${before[k]}" style="width:100%;border-radius:6px">${r.blob ? `<div><img src="${URL.createObjectURL(r.blob)}" style="width:100%;border-radius:6px"><label class="small" style="font-weight:600"><input type="checkbox" data-hu="${k}" checked style="width:auto"> use this</label></div>` : `<div class="small" style="color:#b3261e">${esc(r.err || 'not converted')}</div>`}</div>`).join('')}
           <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="mini pri2" id="sl_hsok">Use the ticked photos</button><button class="mini" id="sl_hsno">Discard</button><span id="sl_hsm" class="small"></span></div></div>`;
-        $('sl_hsno').onclick = () => { out.innerHTML = ''; };
-        $('sl_hsok').onclick = async () => { const keep = [...out.querySelectorAll('[data-hu]:checked')].map((c) => res[+c.dataset.hu]); if (!keep.length) { out.innerHTML = ''; return; }
-          const xs = keep.map((r) => p.photos[r.i]);   // hold the photos themselves – a new cut-out goes first and shifts the list
-          try { for (let k = 0; k < keep.length; k++) { $('sl_hsm').textContent = `Saving ${k + 1} of ${keep.length}…`; const x = xs[k];
+        $('sl_hsno').onclick = () => { out.innerHTML = ''; X.bg && X.bg.clear(BGK); };
+        $('sl_hsok').onclick = async () => { read(); const keep = [...out.querySelectorAll('[data-hu]:checked')].map((c) => res[+c.dataset.hu]); if (!keep.length) { out.innerHTML = ''; X.bg && X.bg.clear(BGK); return; }
+          try { for (let k = 0; k < keep.length; k++) { $('sl_hsm').textContent = `Saving ${k + 1} of ${keep.length}…`; const x = p.photos.find((y) => y.path === keep[k].path || y.orig === keep[k].before) || { path: keep[k].path };   // found by path – the list may have changed since
               const np = await upload(new File([keep[k].blob], keep[k].mode === 'cut' ? 'cutout.jpg' : keep[k].mode === 'logo' ? 'logo.jpg' : 'house.jpg', { type: 'image/jpeg' }), 'lib-' + id + '-photos');
               if (keep[k].mode === 'cut') { const at = p.photos.filter((y) => y.cut).length; p.photos.splice(at, 0, { path: np, label: 'Cut-out', cut: true, orig: x.orig || x.path }); }   // every cut-out is kept, after the ones already there; the original photo stays
-              else { x.orig = x.orig || x.path; x.path = np; x.house = true; if (keep[k].mode === 'logo') x.logo = true; } }
-            await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: p.photos }) }); render(); } catch (er) { $('sl_hsm').innerHTML = '<span style="color:#b3261e">' + esc(er.message) + '</span>'; } }; };
+              else if (p.photos.includes(x)) { x.orig = x.orig || x.path; x.path = np; x.house = true; if (keep[k].mode === 'logo') x.logo = true; } }
+            await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: p.photos }) }); X.bg && X.bg.clear(BGK); render(); } catch (er) { $('sl_hsm').innerHTML = '<span style="color:#b3261e">' + esc(er.message) + '</span>'; } }; };
+      if (id && X.bg && X.bg.get('spec-' + id) && $('sl_hsr')) { const out = $('sl_hsr'), show = (x) => { if (!document.contains(out)) return; if (x.status === 'running') out.innerHTML = `<div class="small" style="margin-top:6px">Converting in the background: ${x.done + 1} of ${x.total} – ${esc(x.text)}</div>`; else showHS(x.results); };
+        X.bg.watch('spec-' + id, show, out); show(X.bg.get('spec-' + id)); }
       if (PENDHS && id && $('sl_hs')) { const todo = PENDHS; PENDHS = null; box.querySelectorAll('[data-hs]').forEach((sel) => { const x = p.photos[+sel.dataset.hs], t = x && todo.find((y) => y.path === x.path); if (t) sel.value = t.mode; }); setTimeout(() => $('sl_hs').click(), 50); }
       const fname = (x) => String(x.orig || x.path || '').split('/').pop().replace(/^\d{10,}-/, '');
       if ($('sl_ord')) $('sl_ord').onclick = () => { read(); const cuts = p.photos.filter((x) => x.cut), rest = p.photos.filter((x) => !x.cut).sort((a, b) => fname(a).localeCompare(fname(b), undefined, { numeric: true })); p.photos = [...cuts, ...rest]; render(); };
