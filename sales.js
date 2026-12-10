@@ -5,9 +5,9 @@
   const X = window.CT; if (!X || !X.routes) return;
   const { api, all, gbp, esc } = X;
   const HELD = (s) => !['sold', 'moved_to_hire', 'written_off'].includes(s.status) && !(s.advert && s.advert.avail === 'hire');   // hire-only arrivals are not for sale
-  const TYPEMAP = [[/petroleum.*rigid|fuel.*rigid/i, 'rigid_fuel'], [/petroleum|aviation/i, 'artic_petroleum'], [/bitumen/i, 'artic_bitumen'], [/combination/i, 'rigid_combi'], [/waste.*artic/i, 'artic_waste'], [/waste|gully/i, 'rigid_waste'], [/tractor/i, 'tractor_unit']];
+  const TYPEMAP = [[/petroleum.*rigid|fuel.*rigid/i, 'rigid_fuel'], [/petroleum|aviation/i, 'artic_petroleum'], [/bitumen/i, 'artic_bitumen'], [/clean water|potable|drinking water|wras/i, 'artic_water'], [/combination/i, 'rigid_combi'], [/waste.*artic/i, 'artic_waste'], [/waste|gully/i, 'rigid_waste'], [/tractor/i, 'tractor_unit']];
   const stockType = (t) => (TYPEMAP.find(([re]) => re.test(t || '')) || [null, 'artic_petroleum'])[1];
-  const TLAB = { artic_petroleum: 'Artic – petroleum tanker', artic_bitumen: 'Artic – bitumen tanker', artic_waste: 'Artic – waste tanker', tractor_unit: 'Tractor unit', rigid_fuel: 'Rigid – fuel tanker', rigid_waste: 'Rigid – waste tanker', rigid_combi: 'Rigid – combination unit' };
+  const TLAB = { artic_petroleum: 'Artic – petroleum tanker', artic_bitumen: 'Artic – bitumen tanker', artic_water: 'Artic – clean water tanker', artic_waste: 'Artic – waste tanker', tractor_unit: 'Tractor unit', rigid_fuel: 'Rigid – fuel tanker', rigid_waste: 'Rigid – waste tanker', rigid_combi: 'Rigid – combination unit' };
   const SL = { awaiting_inspection: 'Awaiting inspection', inspected: 'Inspected', for_sale: 'For sale', reserved: 'Reserved', sold: 'Sold', moved_to_hire: 'Moved to hire fleet', written_off: 'Scrapped / written off' };
   const SC = { awaiting_inspection: '#B45309', inspected: '#164698', for_sale: '#15803D', reserved: '#7C3AED', sold: '#64748B', written_off: '#94A3B8' };
   const fd = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '');

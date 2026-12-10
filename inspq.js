@@ -4,7 +4,7 @@
 (function () {
   const X = window.CT; if (!X || !X.routes) return;
   const { api, esc } = X;
-  const TYPES = { rigid_combi: 'Rigid – combination tanker (jetvac)', rigid_waste: 'Rigid – waste tanker', rigid_fuel: 'Rigid – fuel tanker', tractor_unit: 'Tractor unit', artic_petroleum: 'Artic – petroleum tanker', artic_bitumen: 'Artic – bitumen tanker', artic_waste: 'Artic – waste tanker' , rigid_adr_waste: 'Rigid – ADR waste tanker', artic_adr_waste: 'Artic – ADR waste tanker', rigid_recycler: 'Rigid – recycler (jetvac)', general: 'General – plant & specials' };
+  const TYPES = { rigid_combi: 'Rigid – combination tanker (jetvac)', rigid_waste: 'Rigid – waste tanker', rigid_fuel: 'Rigid – fuel tanker', tractor_unit: 'Tractor unit', artic_petroleum: 'Artic – petroleum tanker', artic_bitumen: 'Artic – bitumen tanker', artic_water: 'Artic – clean water tanker', artic_waste: 'Artic – waste tanker' , rigid_adr_waste: 'Rigid – ADR waste tanker', artic_adr_waste: 'Artic – ADR waste tanker', rigid_recycler: 'Rigid – recycler (jetvac)', general: 'General – plant & specials' };
   const ATYPES = [['text', 'Short text'], ['textarea', 'Long text'], ['number', 'Number'], ['select', 'Drop-down list'], ['yesno', 'Yes / No'], ['rating', 'Rating 1–5'], ['date', 'Date']];
   const SPECIALS = { tread: 'Tyre tread depths screen', compartments: 'Compartments and sizes screen' };
   const KEEP = new Set(['front_driver', 'front_pass', 'rear_pass', 'rear_driver', 'side_driver', 'side_pass', 'square_rear', 'square_front']);

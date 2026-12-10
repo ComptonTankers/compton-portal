@@ -37,6 +37,11 @@
     ['TANK &amp; INSULATION', 'material', ['Total plated capacity|Water capacity=Capacity', 'Number of compartments=Compartments', 'Tank material', 'Material grade / specification=Material grade', 'Tank insulation=Insulation', 'Insulation thickness', 'Tank test pressure']],
     ['HEATING &amp; DISCHARGE', 'heat', ['Heating system', 'Burner make and model=Burner', 'Maximum product temperature=Max product temperature', 'Temperature gauges / control=Temperature control', 'Discharge method', 'Pump make and model=Pump', 'Heated pipework and valves=Heated pipework']],
     ['RUNNING GEAR &amp; CERTIFICATES', 'certs', ['Suspension', 'Brake type', 'ADR class / tank code=ADR tank code', 'MOT expiry date|MOT / annual test expiry date=MOT', 'ADR expiry date=ADR', 'Tank test due date=Tank test', 'VTG plating expiry date=VTG plating']]];
+  SPEC.artic_water = [   // clean (drinking) water: approval and hygiene first, no ADR
+    ['VEHICLE', 'condition', ['Make', 'Model', 'Year of registration|Year', 'Chassis number (VIN)', 'Axle layout', 'Condition']],
+    ['TANK', 'material', ['Total plated capacity|Water capacity=Capacity', 'Number of compartments=Compartments', 'Tank material', 'Material grade / specification=Material grade', 'Internal finish', 'Baffles / surge plates=Baffles', 'Manways (number / size / type)=Manways']],
+    ['APPROVAL &amp; DISCHARGE', 'tick', ['Water approval', 'Outlet valve / connection=Outlet', 'Pump make and model=Pump', 'Vent / breather', 'Sample valve', 'Cleaning (CIP / spray ball)=Cleaning']],
+    ['RUNNING GEAR &amp; CERTIFICATES', 'certs', ['Suspension', 'Brake type', 'Axle manufacturer', 'MOT expiry date|MOT / annual test expiry date=MOT', 'Tank test due date=Tank test', 'VTG plating expiry date=VTG plating']]];
   const degC = (v) => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(v).trim() + '°C' : String(v || '')), mmOf = (v) => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(v).trim() + ' mm' : String(v || ''));
   const isBit = (vt, txt) => vt === 'artic_bitumen' || /bitumen/i.test(txt || '');
   SPEC.rigid_recycler = SPEC.rigid_combi; SPEC.rigid_adr_waste = SPEC.rigid_waste;   // recyclers quote like combis, ADR waste like waste
@@ -67,6 +72,14 @@
       jet ? jet + ' jetting pump' + (jp || jf ? ' at ' + [jp, jf].filter(Boolean).join(' / ') : '') + (r1 || r2 ? ', with ' + [r1 ? r1 + ' main' : '', r2 ? r2 + ' secondary' : ''].filter(Boolean).join(' and ') + ' hose reels' : '') + '.' : '',
       boom ? boom + ' loading boom' + (brr ? ', ' + String(brr).replace(/\s*deg(rees?)?\b/i, '°') + ' rotation' : '') + (rc ? ', ' + rc.toLowerCase() + ' remote control' : '') + '.' : ''].filter(Boolean).join(' ') : '';
     const what2 = combi ? [yr, mk, md, 'combination (jet/vac) tanker'].filter(Boolean).join(' ') : what;
+    if (pick(/^water approval/i) || /clean water|drinking water/i.test([body, typeLabel].join(' '))) {   // clean water: approval and hygiene first
+      const ap = pick(/^water approval/i), gr = pick(/material grade/i), fin = pick(/^internal finish/i), out = pick(/^outlet valve/i), pp = pick(/^pump make/i), sv = pick(/^sample valve/i);
+      const w = [/^new$/i.test(cond) && !/^\d{4}$/.test(yr) ? 'new' : yr, mk, md, /water/i.test(md) ? '' : 'clean water tanker'].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+      return [w.charAt(0).toUpperCase() + w.slice(1) + (capTxt ? ', ' + capTxt : '') + '.', ap && !/^not/i.test(ap) ? ap.replace(/approved$/i, 'approved for drinking water') + '.' : '',
+        gr || tm ? (gr ? gr.split(';')[0].replace(/\s*barrel$/i, '') : tm) + ' tank' + (fin ? ' – internal finish ' + fin.charAt(0).toLowerCase() + fin.slice(1).replace(/;/g, ',') : '') + '.' : '', out ? 'Outlet: ' + out + (pp && !/^(none|no)\b/i.test(pp) ? '; ' + pp + ' pump' : '') + (/^y/i.test(sv) ? ', with sample valve' : '') + '.' : '',
+        axle || susp ? gear.charAt(0).toUpperCase() + gear.slice(1) + '.' : '',
+        cond && !/^new$/i.test(cond) ? 'In ' + cond.replace(/^used\s*[–-]\s*(.*)$/i, '$1 used').toLowerCase() + ' condition' + (date ? ', inspected by Compton Tankers on ' + date : '') + '.' : date ? 'Inspected by Compton Tankers on ' + date + '.' : '', /^new$/i.test(cond) || !cond && !date ? '' : 'Sold as seen.'].filter(Boolean).join(' ');
+    }
     if (isBit('', [body, typeLabel].join(' ')) || pick(/^heating system/i)) {   // bitumen: the heat story first
       const heat = pick(/^heating system/i), burner = pick(/^burner make/i), maxT = degC(pick(/maximum product temperature/i)), th = mmOf(pick(/insulation thickness/i)), clad = pick(/^cladding/i), dis = pick(/^discharge method/i), pp = pick(/^pump make/i), hp = pick(/heated pipework/i);
       const w = [/^new$/i.test(cond) && !/^\d{4}$/.test(yr) ? 'new' : yr, mk, md, /bitumen/i.test(md) ? '' : 'bitumen tanker'].filter((x) => x && !/^new$/i.test(x) || x === 'new').join(' ').replace(/\s+/g, ' ');
@@ -99,7 +112,11 @@
     const wasteC = pick(/sludge|waste compartment capacity/i), waterC = pick(/clean water capacity/i), jetP = [pick(/jetting pressure/i), pick(/jetting flow/i)].filter(Boolean).join(' · ');
     const short = (v) => String(v || '').split(/\s[-–]\s|,|\(/)[0].trim(), deg = (v) => String(v || '').replace(/\s*deg(rees?)?\b/i, '°');
     const BIT = isBit(U.vtype, [U.type, U.title].join(' ')) || !!pick(/^heating system/i);
-    const HL = BIT ? [['capacity', capTxt, nComp && nComp !== '1' ? nComp + ' compartments' : 'Capacity'], ['heat', pick(/^heating system/i).split('(')[0].trim(), 'Heating'], ['adr', degC(pick(/maximum product temperature/i)), 'Max product temp'],
+    const WAT = U.vtype === 'artic_water' || !!pick(/^water approval/i);
+    const pickAny = (re) => { const r = ins && ins.rows.find(([, l, v]) => re.test(l) && String(v ?? '').trim() && !NA.test(String(v).trim())); return r ? tidy(r[2]) : ''; };   // spec-only details too
+    const HL = WAT ? [['capacity', capTxt, nComp && nComp !== '1' ? nComp + ' compartments' : 'Capacity'], ['tick', pick(/^water approval/i).replace(/\s*approved$/i, ''), 'Drinking water approval'], ['material', (pickAny(/material grade/i) || pick(/tank material/i)).split(/[;,]/)[0].replace(/stainless steel/i, 'stainless').replace(/ barrel$/i, ''), 'Tank'],
+        ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
+      : BIT ? [['capacity', capTxt, nComp && nComp !== '1' ? nComp + ' compartments' : 'Capacity'], ['heat', pick(/^heating system/i).split('(')[0].trim(), 'Heating'], ['adr', degC(pick(/maximum product temperature/i)), 'Max product temp'],
         ['material', (mmOf(pick(/insulation thickness/i)).match(/^[\d.]+\s*mm/) || [mmOf(pick(/insulation thickness/i))])[0] || pick(/^tank insulation/i), 'Insulation'], ['running', axle, susp ? susp + ' suspension' : 'Running gear'], ['year', pick(/^year/i), 'Year']].filter((h) => h[1]).slice(0, 5)
       : U.vtype === 'rigid_combi' || (waterC && pick(/jetting pump/i)) ? [['capacity', [wasteC ? wasteC.trim() + (waterC ? ' waste' : '') : '', waterC ? waterC.trim() + (wasteC ? ' water' : '') : ''].filter(Boolean).join(' + '), 'Tank capacity'],
         ['pump', pick(/vac pump make$|vac pump make \(?make/i) || short(pick(/vac pump make/i)).split(' ')[0], [pick(/vac pump type/i), pick(/vacuum pump airflow/i)].filter(Boolean).join(' · ') || 'Vacuum pump'],

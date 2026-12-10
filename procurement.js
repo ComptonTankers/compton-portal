@@ -9,7 +9,7 @@
   const addDays = (d, n) => new Date(new Date(d).getTime() + n * 864e5).toISOString().slice(0, 10);
   const fd = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '');
   const norm = (s) => String(s || '').toUpperCase().replace(/\s+/g, '');
-  const vtype = (t) => { t = String(t || ''); return /bitumen/i.test(t) ? 'artic_bitumen' : /combination|combi|jet.?vac|whale|flexline/i.test(t) ? 'rigid_combi' : /waste.*artic|artic.*waste|rtn|ultra ?last/i.test(t) ? 'artic_waste' : /waste|gully/i.test(t) ? 'rigid_waste' : /tractor/i.test(t) ? 'tractor_unit' : /rigid/i.test(t) ? 'rigid_fuel' : 'artic_petroleum'; };
+  const vtype = (t) => { t = String(t || ''); return /bitumen/i.test(t) ? 'artic_bitumen' : /clean water|potable|drinking water|wras/i.test(t) ? 'artic_water' : /combination|combi|jet.?vac|whale|flexline/i.test(t) ? 'rigid_combi' : /waste.*artic|artic.*waste|rtn|ultra ?last/i.test(t) ? 'artic_waste' : /waste|gully/i.test(t) ? 'rigid_waste' : /tractor/i.test(t) ? 'tractor_unit' : /rigid/i.test(t) ? 'rigid_fuel' : 'artic_petroleum'; };
   const inspLink = (id) => location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'inspect/#c=' + id;
   let REC = [], CATS = [];
 
