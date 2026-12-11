@@ -187,8 +187,28 @@
     .cols{column-count:2;column-gap:26px}.cols .grp{break-inside:avoid;margin-bottom:12px}.cols .gh{font-size:10px;font-weight:700;color:var(--or);letter-spacing:.3px;margin-bottom:2px;text-transform:uppercase}
     .ben{display:flex;gap:9px;align-items:flex-start}.ben .bt{color:var(--dk);font-weight:700;font-size:11px;line-height:1.2}.ben .bp{color:var(--grey);font-size:8.5px;line-height:1.35;margin-top:4px}
     .h1{font-size:26px;font-weight:700;color:var(--dk);letter-spacing:-.3px;line-height:1.15}.or{font-size:10.5px;font-weight:700;color:var(--or);letter-spacing:.3px}
-    @media screen{body{background:#e4e8ef}.sheet{margin:18px auto;box-shadow:0 4px 18px rgba(8,41,86,.18)}}@media print{.sheet{margin:0!important;box-shadow:none!important}}`;
+    @media screen{body{background:#e4e8ef}.sheet{margin:18px auto;box-shadow:0 4px 18px rgba(8,41,86,.18)}}@media print{.sheet{margin:0!important;box-shadow:none!important}}.cap .sheet{margin:0!important;box-shadow:none!important}`;
 
+
+  /* Printing on a phone: phone browsers ignore the A4 page size, add their own margins and headers and split every page in two.
+     So on a phone the document is turned into a real A4 PDF here instead (each page as a compact JPEG) and downloaded. */
+  const PRINT_JS = `function ctPrint(){var mob=/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent)||(window.matchMedia&&matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<900);
+    if(!mob){window.print();return;}
+    var bar=document.createElement('div');bar.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99;background:#0B2A66;color:#fff;font:600 15px Poppins,Arial;padding:12px 14px;text-align:center';bar.textContent='Making your PDF…';document.body.appendChild(bar);
+    var lib=function(u){return new Promise(function(r,j){var s=document.createElement('script');s.src=u;s.onload=r;s.onerror=function(){j(new Error('could not load '+u))};document.head.appendChild(s);});};
+    (window.html2canvas?Promise.resolve():lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js')).then(function(){return window.jspdf?0:lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');}).then(async function(){
+      document.body.classList.add('cap');
+      /* a map drawn in SVG with a photo inside: turned into a plain picture first, so the photo comes through */
+      var swap=[];for(const sv of [].slice.call(document.querySelectorAll('.sheet svg'))){var ims=sv.querySelectorAll('image');if(!ims.length)continue;
+        for(const im of [].slice.call(ims)){var h=im.getAttribute('href')||im.getAttribute('xlink:href');if(h&&!/^data:/.test(h)){try{var bl=await (await fetch(h)).blob();var du=await new Promise(function(r){var fr=new FileReader();fr.onload=function(){r(fr.result)};fr.readAsDataURL(bl);});im.setAttribute('href',du);}catch(e){}}}
+        var bx=sv.getBoundingClientRect(),cl=sv.cloneNode(true);cl.setAttribute('xmlns','http://www.w3.org/2000/svg');cl.setAttribute('width',bx.width);cl.setAttribute('height',bx.height);
+        var img=new Image();img.style.cssText='display:block;width:'+bx.width+'px;height:'+bx.height+'px;border-radius:8px';await new Promise(function(r){img.onload=r;img.onerror=r;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(cl));});
+        sv.parentNode.replaceChild(img,sv);swap.push([img,sv]);}
+      var S=[].slice.call(document.querySelectorAll('.sheet')),pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',compress:true});
+      for(var i=0;i<S.length;i++){bar.textContent='Making your PDF… page '+(i+1)+' of '+S.length;var c=await window.html2canvas(S[i],{scale:1.6,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:820});if(i)pdf.addPage('a4');pdf.addImage(c.toDataURL('image/jpeg',0.8),'JPEG',0,0,210,297);}
+      document.body.classList.remove('cap');swap.forEach(function(p){p[0].parentNode.replaceChild(p[1],p[0]);});var name=(document.title||'document').replace(/[^A-Za-z0-9 _-]+/g,' ').replace(/\\s+/g,' ').trim()+'.pdf',blob=pdf.output('blob'),url=URL.createObjectURL(blob);
+      bar.innerHTML='Your PDF is ready – <a href="'+url+'" download="'+name+'" style="color:#F15C16;font-weight:700">open / save it</a>';try{pdf.save(name);}catch(e){}
+    }).catch(function(e){bar.textContent='Could not make the PDF: '+(e.message||e);});}`;
   W.CT.quoteDoc = function (m, base) {
     const P = base + 'pack/brand-kit/', q = m.q, SALE = m.kind === 'sales', U = Object.assign({}, m.unit || {}, m.kind === 'sales' ? {} : { hire: true }), ins = m.insp || null, LINK = m.link || '';
     const FT = SH - 84;   // footer top
@@ -428,11 +448,12 @@
 
     return `<!doctype html><html><head><meta charset="utf-8"><title>${SALE ? 'Sales' : 'Hire'} quotation ${esc(q.ref || '')} – ${esc(q.customer || '')}</title>
       <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body>${p1}${p2}${pAlt}${p3}${pph}${p5}
-      <script src="${base}pack/icons.js?v=5"><\/script><script>(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
+      <script src="${base}pack/icons.js?v=5"><\/script><script>${PRINT_JS}
+(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
         (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){var t=document.getElementById('c_t');if(t){var f=40;while(t.offsetHeight>96&&f>26){f--;t.style.fontSize=f+'px';}}
         document.querySelectorAll('[data-opt]').forEach(function(e){var st=e.parentNode;if(st&&st.scrollHeight>st.clientHeight+2)e.remove();});
         var h=document.getElementById('c_h');if(h){var room=${SH - 150 - 16} - (h.getBoundingClientRect().top - h.closest('.sheet').getBoundingClientRect().top);if(room<h.offsetHeight&&room>200)h.style.height=room+'px';}
-        ${m.print ? 'setTimeout(function(){window.print()},500);' : ''}});})();<\/script></body></html>`;
+        ${m.print ? 'setTimeout(ctPrint,500);' : ''}});})();<\/script></body></html>`;
   };
 
   /* ================= PARKING AGREEMENT – the quotation framework (cover, cards, navy/orange) for a licence to park =================
@@ -562,12 +583,13 @@
     return `<!doctype html><html><head><meta charset="utf-8"><title>Parking agreement ${ref} – ${esc(a.customer || '')}</title>
       <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>${CSS}
       .fitl{font-size:10px}table.cmp td{padding:4px 7px}table.cmp th{padding:5px 7px;font-size:10px}table.cmp .d{display:inline;margin:0 0 0 4px}ul.tm.fitl li{font-size:1em}ol.tm{list-style:none;counter-reset:t}ol.tm li{counter-increment:t;position:relative;color:var(--dk);line-height:1.45;padding:2px 0 2px 18px;break-inside:avoid;font-size:1em}ol.tm li:before{content:counter(t) '.';position:absolute;left:0;top:2px;color:var(--or);font-weight:700}</style></head><body>${p1}${p2}${p3}${p4}${p5}
-      <script src="${base}pack/icons.js?v=5"><\/script><script>(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
+      <script src="${base}pack/icons.js?v=5"><\/script><script>${PRINT_JS}
+(function(){var I=window.PACK_ICONS||{};document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k])e.innerHTML=I[k].svg;});
         (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){var t=document.getElementById('c_t');if(t){var f=40;while(t.offsetHeight>96&&f>26){f--;t.style.fontSize=f+'px';}}
         document.querySelectorAll('[data-fitbox]').forEach(function(b){var over=function(){return b.scrollHeight>b.clientHeight+2;};
           var S=b.querySelector('svg[data-shrink]');while(S&&over()&&parseFloat(S.style.height)>330){S.style.height=(parseFloat(S.style.height)-10)+'px';}
           b.querySelectorAll('[data-opt]').forEach(function(e){if(over())e.remove();});
           var L=b.querySelectorAll('.fitl'),f=10;while(b.scrollHeight>b.clientHeight+2&&f>7&&L.length){f-=0.25;L.forEach(function(x){x.style.fontSize=f+'px';});}});
-        ${o.print ? 'setTimeout(function(){window.print()},500);' : ''}});})();<\/script></body></html>`;
+        ${o.print ? 'setTimeout(ctPrint,500);' : ''}});})();<\/script></body></html>`;
   };
 })(window);
