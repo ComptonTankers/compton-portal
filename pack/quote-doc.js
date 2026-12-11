@@ -192,11 +192,13 @@
 
   /* Printing on a phone: phone browsers ignore the A4 page size, add their own margins and headers and split every page in two.
      So on a phone the document is turned into a real A4 PDF here instead (each page as a compact JPEG) and downloaded. */
-  const PRINT_JS = `function ctPrint(){var mob=/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent)||(window.matchMedia&&matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<900);
-    if(!mob){window.print();return;}
-    var bar=document.createElement('div');bar.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99;background:#0B2A66;color:#fff;font:600 15px Poppins,Arial;padding:12px 14px;text-align:center';bar.textContent='Making your PDF…';document.body.appendChild(bar);
-    var lib=function(u){return new Promise(function(r,j){var s=document.createElement('script');s.src=u;s.onload=r;s.onerror=function(){j(new Error('could not load '+u))};document.head.appendChild(s);});};
-    (window.html2canvas?Promise.resolve():lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js')).then(function(){return window.jspdf?0:lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');}).then(async function(){
+  const PRINT_JS = `var CTPDF=null;function ctMob(){return /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent)||(window.matchMedia&&matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<900);}
+    function ctLib(u){return new Promise(function(r,j){var s=document.createElement('script');s.src=u;s.onload=r;s.onerror=function(){j(new Error('could not load '+u))};document.head.appendChild(s);});}
+    function ctBar(){var b=document.getElementById('ct_dl');if(b)return b;b=document.createElement('div');b.id='ct_dl';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99;background:#0B2A66;padding:12px 14px calc(12px + env(safe-area-inset-bottom));text-align:center;box-shadow:0 -4px 16px rgba(0,0,0,.25)';
+      b.innerHTML='<button id="ct_dlb" disabled style="width:100%;max-width:420px;font:700 17px Poppins,Arial;color:#fff;background:#F15C16;border:0;border-radius:10px;padding:14px;opacity:.7">Preparing your PDF…</button><div id="ct_dlm" style="color:#cfd8ea;font:500 12px Poppins,Arial;margin-top:6px"></div>';document.body.appendChild(b);document.body.style.paddingBottom='110px';
+      document.getElementById('ct_dlb').onclick=ctSave;return b;}
+    async function ctBuild(){var m=function(t){var e=document.getElementById('ct_dlm');if(e)e.textContent=t;};
+      if(!window.html2canvas)await ctLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');if(!window.jspdf)await ctLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
       document.body.classList.add('cap');
       /* a map drawn in SVG with a photo inside: turned into a plain picture first, so the photo comes through */
       var swap=[];for(const sv of [].slice.call(document.querySelectorAll('.sheet svg'))){var ims=sv.querySelectorAll('image');if(!ims.length)continue;
@@ -205,10 +207,17 @@
         var img=new Image();img.style.cssText='display:block;width:'+bx.width+'px;height:'+bx.height+'px;border-radius:8px';await new Promise(function(r){img.onload=r;img.onerror=r;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(cl));});
         sv.parentNode.replaceChild(img,sv);swap.push([img,sv]);}
       var S=[].slice.call(document.querySelectorAll('.sheet')),pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',compress:true});
-      for(var i=0;i<S.length;i++){bar.textContent='Making your PDF… page '+(i+1)+' of '+S.length;var c=await window.html2canvas(S[i],{scale:1.6,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:820});if(i)pdf.addPage('a4');pdf.addImage(c.toDataURL('image/jpeg',0.8),'JPEG',0,0,210,297);}
-      document.body.classList.remove('cap');swap.forEach(function(p){p[0].parentNode.replaceChild(p[1],p[0]);});var name=(document.title||'document').replace(/[^A-Za-z0-9 _-]+/g,' ').replace(/\\s+/g,' ').trim()+'.pdf',blob=pdf.output('blob'),url=URL.createObjectURL(blob);
-      bar.innerHTML='Your PDF is ready – <a href="'+url+'" download="'+name+'" style="color:#F15C16;font-weight:700">open / save it</a>';try{pdf.save(name);}catch(e){}
-    }).catch(function(e){bar.textContent='Could not make the PDF: '+(e.message||e);});}`;
+      for(var i=0;i<S.length;i++){m('Making your PDF… page '+(i+1)+' of '+S.length);var c=await window.html2canvas(S[i],{scale:1.6,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:820});if(i)pdf.addPage('a4');pdf.addImage(c.toDataURL('image/jpeg',0.8),'JPEG',0,0,210,297);}
+      document.body.classList.remove('cap');swap.forEach(function(p){p[0].parentNode.replaceChild(p[1],p[0]);});
+      var name=(document.title||'document').replace(/[^A-Za-z0-9 _-]+/g,' ').replace(/\\s+/g,' ').trim()+'.pdf',blob=pdf.output('blob');return {name:name,blob:blob,url:URL.createObjectURL(blob)};}
+    /* the button: share sheet on a phone (Save to Files, WhatsApp, email…), otherwise a normal download, otherwise open the PDF */
+    async function ctSave(){if(!CTPDF)return;var f=null;try{f=new File([CTPDF.blob],CTPDF.name,{type:'application/pdf'});}catch(e){}
+      if(f&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:CTPDF.name});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+      var a=document.createElement('a');a.href=CTPDF.url;a.download=CTPDF.name;document.body.appendChild(a);a.click();a.remove();
+      var mm=document.getElementById('ct_dlm');if(mm)mm.innerHTML='Nothing happened? <a href="'+CTPDF.url+'" target="_blank" style="color:#F15C16;font-weight:700">Open the PDF</a> and use Share → Save to Files.';}
+    function ctPhone(){ctBar();var b=document.getElementById('ct_dlb');ctBuild().then(function(r){CTPDF=r;b.disabled=false;b.style.opacity=1;b.textContent='⬇ Download PDF';document.getElementById('ct_dlm').textContent=r.name+' · '+Math.max(1,Math.round(r.blob.size/1024/102.4)/10)+' MB';})
+      .catch(function(e){b.textContent='Could not make the PDF';document.getElementById('ct_dlm').textContent=String(e.message||e);});}
+    function ctPrint(){if(ctMob())return;window.print();}`;
   W.CT.quoteDoc = function (m, base) {
     const P = base + 'pack/brand-kit/', q = m.q, SALE = m.kind === 'sales', U = Object.assign({}, m.unit || {}, m.kind === 'sales' ? {} : { hire: true }), ins = m.insp || null, LINK = m.link || '';
     const FT = SH - 84;   // footer top
@@ -453,7 +462,7 @@
         (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){var t=document.getElementById('c_t');if(t){var f=40;while(t.offsetHeight>96&&f>26){f--;t.style.fontSize=f+'px';}}
         document.querySelectorAll('[data-opt]').forEach(function(e){var st=e.parentNode;if(st&&st.scrollHeight>st.clientHeight+2)e.remove();});
         var h=document.getElementById('c_h');if(h){var room=${SH - 150 - 16} - (h.getBoundingClientRect().top - h.closest('.sheet').getBoundingClientRect().top);if(room<h.offsetHeight&&room>200)h.style.height=room+'px';}
-        ${m.print ? 'setTimeout(ctPrint,500);' : ''}});})();<\/script></body></html>`;
+        ${m.print ? 'setTimeout(ctPrint,500);' : ''}if(ctMob())setTimeout(ctPhone,300);});})();<\/script></body></html>`;
   };
 
   /* ================= PARKING AGREEMENT – the quotation framework (cover, cards, navy/orange) for a licence to park =================
@@ -590,6 +599,6 @@
           var S=b.querySelector('svg[data-shrink]');while(S&&over()&&parseFloat(S.style.height)>330){S.style.height=(parseFloat(S.style.height)-10)+'px';}
           b.querySelectorAll('[data-opt]').forEach(function(e){if(over())e.remove();});
           var L=b.querySelectorAll('.fitl'),f=10;while(b.scrollHeight>b.clientHeight+2&&f>7&&L.length){f-=0.25;L.forEach(function(x){x.style.fontSize=f+'px';});}});
-        ${o.print ? 'setTimeout(ctPrint,500);' : ''}});})();<\/script></body></html>`;
+        ${o.print ? 'setTimeout(ctPrint,500);' : ''}if(ctMob())setTimeout(ctPhone,300);});})();<\/script></body></html>`;
   };
 })(window);
