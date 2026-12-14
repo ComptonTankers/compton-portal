@@ -218,6 +218,7 @@
     function ctPhone(){ctBar();var b=document.getElementById('ct_dlb');ctBuild().then(function(r){CTPDF=r;b.disabled=false;b.style.opacity=1;b.textContent='⬇ Download PDF';document.getElementById('ct_dlm').textContent=r.name+' · '+Math.max(1,Math.round(r.blob.size/1024/102.4)/10)+' MB';})
       .catch(function(e){b.textContent='Could not make the PDF';document.getElementById('ct_dlm').textContent=String(e.message||e);});}
     function ctPrint(){if(ctMob())return;window.print();}`;
+  window.CT_PRINT_JS = PRINT_JS; // shared with the hire check reports (hirecheck.js)
   W.CT.quoteDoc = function (m, base) {
     const P = base + 'pack/brand-kit/', q = m.q, SALE = m.kind === 'sales', U = Object.assign({}, m.unit || {}, m.kind === 'sales' ? {} : { hire: true }), ins = m.insp || null, LINK = m.link || '';
     const FT = SH - 84;   // footer top

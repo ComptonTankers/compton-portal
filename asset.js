@@ -93,7 +93,7 @@
     el.innerHTML = `<div style="margin-bottom:4px"><a href="#/p-register" class="mini" style="text-decoration:none">← Fleet register</a></div>` +
       X.head(esc(a.unit) + ' ' + pill(a.status), [a.reg && a.reg !== a.unit ? a.reg : '', a.description || [a.make, a.model].filter(Boolean).join(' '), a.year, loc.name || a.location].filter(Boolean).map(esc).join(' · ')) +
       `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><select id="as_st" style="width:auto">${STATUSES.map((s) => `<option ${s === a.status ? 'selected' : ''}>${s}</option>`).join('')}</select><button class="mini pri2" id="as_stgo">Change status</button>
-        <button class="mini" id="as_wo">+ Workshop job</button><button class="mini" id="as_cost">+ Cost / invoice</button><button class="mini" id="as_comp">+ Compliance date</button><a class="mini" style="text-decoration:none" href="#/p-register?edit=${a.id}">Edit unit details</a></div>` +
+        <button class="mini" id="as_wo">+ Workshop job</button><button class="mini" id="as_cost">+ Cost / invoice</button><button class="mini" id="as_comp">+ Compliance date</button><a class="mini" style="text-decoration:none" href="#/p-register?edit=${a.id}">Edit unit details</a><span id="as_hc" style="display:contents"></span></div>` +
       X.tiles([
         { l: 'Status', v: esc(a.status || '–'), s: live ? 'with ' + esc(live.customer) + (live.monthly_rate ? ' · ' + gbp(+live.monthly_rate) + ' a month' : '') : openWo.length ? openWo.length + ' workshop job' + (openWo.length > 1 ? 's' : '') + ' open' : '', c: SCOL[a.status] === 'r' ? 'r' : '' },
         { l: 'Purchase price', v: fin && fin.cost != null ? gbp(fin.cost) : '–', s: fin && fin.nbv != null ? 'book value ' + gbp(fin.nbv) : '' },
@@ -105,6 +105,7 @@
         { l: 'Next due', v: nextDue ? fd(nextDue.next_due) : '–', s: nextDue ? esc(nextDue.kind) + ' · ' + dueTxt(nextDue.next_due) : 'no dates set', c: nextDue ? dueCls(nextDue.next_due) : 'a' }]) +
       `<div id="as_box"></div><div id="as_tabs"></div>`;
     const tabs = [['overview', 'Overview'], ['hire', 'Hire history (' + cons.length + ')'], ['workshop', 'Workshop & costs (' + (wos.length + costs.length) + ')'], ['comp', 'Compliance (' + comp.length + ')'], ['docs', 'Documents (' + docs.length + ')'], ['log', 'Status log (' + ev.length + ')']];
+    if (X.hireCheck) tabs.splice(2, 0, ['checks', 'Delivery & returns']);
     const re = () => X.routes['p-asset'](el);
     const draw = () => { $('as_tabs').innerHTML = tabsHtml(tabs, ATAB) + '<div class="pv-pane" id="as_pane"></div>'; $('as_tabs').querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { ATAB = b.dataset.t; draw(); })); T[ATAB]($('as_pane')); };
     const T = {
@@ -138,11 +139,13 @@
         $('ad_up').onclick = async () => { const f = $('ad_f').files[0]; if (!f) { $('ad_m').textContent = 'Choose a file.'; return; } $('ad_m').textContent = 'Uploading…';
           try { const path = await upload(f, 'assets/' + a.id); await post('hire_docs', { kind: 'asset', unit: a.unit, asset_id: a.id, title: f.name, path, size_kb: Math.round(f.size / 1024), details: { type: $('ad_k').value }, notes: $('ad_n').value.trim() || null }); ATAB = 'docs'; re(); } catch (e) { $('ad_m').textContent = 'Could not upload: ' + e.message; } };
       },
+      checks: (p) => { p.innerHTML = '<div class="empty">Loading…</div>'; X.hireCheck.tab(p, a); },
       log: (p) => { p.innerHTML = `<div class="card" style="margin:0"><h3>Status log</h3><div class="hint">Every change of status, dated – this is what utilisation is worked out from as hires move into the portal.</div><div class="box2"><table><thead><tr><th>When</th><th>Status</th><th>Why</th><th>By</th></tr></thead><tbody>
         ${ev.map((e) => `<tr><td>${new Date(e.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td>${pill(e.status)}</td><td>${esc(e.reason || '')}${e.ref ? ' <span class="small muted">' + esc(e.ref) + '</span>' : ''}</td><td class="small">${esc(e.by_user || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No changes yet.</td></tr>'}</tbody></table></div></div>`; }
     };
     draw();
     $('as_stgo').onclick = async () => { const s = $('as_st').value; if (s === a.status) return; const why = prompt('Why is ' + a.unit + ' now "' + s + '"? (optional)') ?? null; if (why === null) return; await setStatus(a, s, why || 'Changed by hand'); re(); };
+    if (X.hireCheck) X.hireCheck.buttons($('as_hc'), $('as_box'), a, live, re);
     $('as_wo').onclick = () => woForm($('as_box'), { asset_id: a.id }, re);
     $('as_cost').onclick = () => costForm($('as_box'), { asset_id: a.id }, re);
     $('as_comp').onclick = () => compForm($('as_box'), { asset_id: a.id }, re);

@@ -129,6 +129,8 @@
       if (k === 'unit') { const old = a.units[i], snap = unitSnap(x.value.trim(), old.weekly_rate || null);
         a.units[i] = snap.description ? Object.assign(snap, { weekly_rate: old.weekly_rate || snap.weekly_rate }) : Object.assign({}, old, { unit: x.value.trim() }); drawUnits(locked); }
       else a.units[i][k] = ['replacement_value', 'weekly_rate'].includes(k) ? (x.value === '' ? '' : +x.value) : x.value; tot(); }));
+    if (X.compliance && X.compliance.expired) (a.units || []).forEach((u, i) => { if (!u.unit) return; X.compliance.expired(u.unit).then((L) => { const inp = $('ag_units') && $('ag_units').querySelector('[data-u="' + i + '"][data-k="unit"]');
+      if (L.length && inp) inp.insertAdjacentHTML('afterend', '<div class="small" style="color:#B91C1C">⚠ Out of date: ' + L.map((c) => esc(c.kind)).join(', ') + '</div>'); }); });
     $('ag_units').querySelectorAll('[data-rmu]').forEach((x) => (x.onclick = (e) => { e.preventDefault(); a.units.splice(+x.dataset.rmu, 1); drawUnits(locked); tot(); }));
   }
   function drawList(box, key, locked) {
@@ -200,17 +202,19 @@
           const [c] = await api('contracts', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ unit: u.unit, asset_type: u.category || (fu ? FR().cat(fu.category_id).name : null), customer: a.customer,
             start_date: a.start_date, end_date: a.rolls === false ? a.initial_term_end : null, rolling: a.rolls !== false, notice_days: a.notice_days || null, monthly_rate: Math.round((+u.weekly_rate || 0) * 52 / 12 * 100) / 100,
             source: 'hire agreement', external_ref: a.ref, notes: (a.min_term_months ? 'Minimum term ' + a.min_term_months + ' months to ' + a.initial_term_end + '. ' : '') + 'Hire agreement ' + a.ref, active: true }) });
-          ids.push(c.id); }
+          ids.push(c.id);
+          const asset = fu && fu.id ? fu : null; if (asset && X.compliance && asset.status !== 'On hire') await X.compliance.setStatus(asset, 'On hire', 'Hire agreement ' + a.ref + ' – ' + a.customer, a.ref).catch(() => {}); }
         if (a.pipeline_id) await api('pipeline?id=eq.' + a.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ stage: 'Won', probability: 100, contract_id: ids[0] || null, start_date: a.start_date, next_action: null, next_action_date: null }) }).catch(() => {});
         await save({ status: 'On hire', started_at: new Date(a.start_date).toISOString(), notes: ((a.notes || '') + ' · contracts ' + ids.join(', ')).replace(/^ · /, '') });
-        msg('On hire – ' + ids.length + ' contract' + (ids.length === 1 ? '' : 's') + ' created and the pipeline deal marked Won.');
+        $('ag_msg').innerHTML = 'On hire – ' + ids.length + ' contract' + (ids.length === 1 ? '' : 's') + ' created, units On hire and the pipeline deal marked Won. <a href="#/p-hirechecks">Do the delivery checks</a>.';
       } catch (e) { msg('Could not start the hire: ' + e.message); } };
     if ($('ag_endh')) $('ag_endh').onclick = async () => {
       const d = prompt('Off-hire date (units back)', today()); if (d === null) return; const off = d || today();
       try { await api('contracts?external_ref=eq.' + encodeURIComponent(a.ref) + '&active=is.true', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ active: false, end_date: off }) });
         for (const b of BK.filter((b) => b.agreement_id === a.id)) await api('hire_bookings?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ end_date: new Date(new Date(off).getTime() - 864e5).toISOString().slice(0, 10), updated_at: new Date().toISOString() }) });
         await api('hire_agreements?id=eq.' + a.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Ended', ended_at: new Date(off).toISOString() }) });
-        await load(); CUR = hydrate(A.find((x) => x.id === a.id)); editor(); msg('Hire ended – contracts closed and the units show as free from ' + new Date(off).toLocaleDateString('en-GB') + '.');
+        if (X.compliance) for (const u of a.units || []) { const fu = FR() && FR().units().find((x) => FR().norm(x.unit) === FR().norm(u.unit)); if (fu && fu.id && fu.status === 'On hire') await X.compliance.setStatus(fu, 'Off-hired', 'Hire agreement ' + a.ref + ' ended – back from ' + a.customer, a.ref).catch(() => {}); }
+        await load(); CUR = hydrate(A.find((x) => x.id === a.id)); editor(); $('ag_msg').innerHTML = 'Hire ended – contracts closed and the units are Off-hired. <a href="#/p-hirechecks">Do the off-hire checks</a>.';
       } catch (e) { msg('Could not end the hire: ' + e.message); } };
     if ($('ag_cancel')) $('ag_cancel').onclick = async () => { if (!confirm('Cancel this hire agreement and release its bookings?')) return; CUR.status = 'Cancelled'; await save({ status: 'Cancelled' }); };
   }
