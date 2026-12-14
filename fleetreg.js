@@ -4,7 +4,7 @@
   const X = window.CT; if (!X || !X.routes) return;
   const { api, all, gbp, esc } = X;
   const $ = (id) => document.getElementById(id);
-  const STATUS = ['Available', 'On hire', 'Workshop', 'VOR', 'Awaiting collection', 'Reserved', 'For sale', 'On order'];
+  const STATUS = ['Available', 'Reserved', 'Booked', 'On hire', 'Off-hired', 'Inspection', 'Workshop', 'VOR', 'For sale', 'On order'];
   const REMOVE = ['Sold', 'Scrapped / disposed', 'Moved off fleet', 'Entered in error'];
   const norm = (s) => String(s || '').toUpperCase().replace(/\s+/g, '');
   let CATS = [], UNITS = [], CON = [], AGD = [], PAG = [], BK = [], STK = [], INSP = [], TAB = 'units', F = { div: '', cat: '', sub: '', loc: '', status: '', q: '', removed: false, noag: false }, EDIT = null;
@@ -52,6 +52,8 @@
     el.innerHTML = X.head('Fleet register', '') + '<div class="empty">Loading…</div>';
     try { await load(); } catch (e) { el.innerHTML = X.head('Fleet register', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
     draw(el);
+    const ed = +new URLSearchParams(location.hash.split('?')[1] || '').get('edit');   // "Edit unit details" from a unit's page
+    if (ed) { const u = UNITS.find((x) => x.id === ed), b = el.querySelector('[data-ed="' + ed + '"]'); if (u && b) b.click(); }
   };
 
   function draw(el) {
@@ -260,7 +262,7 @@
       <table><thead><tr><th style="width:26px"><input type="checkbox" id="fr_all" title="Tick all shown"></th><th>Unit</th><th>Location</th><th>Division / group / subgroup</th><th>Serial numbers</th><th>Status</th><th>Customer</th><th class="n">On-hire £/wk</th><th class="n">Standard £/wk</th><th></th></tr></thead><tbody>
       ${rows.map((u) => { const c = con(u), st = status(u);
         const ij = inspFor(u);
-        return `<tr><td><input type="checkbox" data-mv="${u.id}" ${SEL.has(u.id) ? 'checked' : ''}></td><td><b>${esc(u.unit)}</b>${u.reg && u.reg !== u.unit ? `<div class="small muted">${esc(u.reg)}</div>` : ''}${ij ? `<div class="small"><a href="#/p-stock" style="color:#15803D" title="Inspection on Stock & inspections">✓ Inspected ${new Date(ij.reviewed_at || ij.submitted_at).toLocaleDateString('en-GB')} · ${photoCount(ij)} photos</a></div>` : ''}${u.make || u.model ? `<div class="small muted">${esc([u.make, u.model, u.year].filter(Boolean).join(' '))}</div>` : ''}</td>
+        return `<tr><td><input type="checkbox" data-mv="${u.id}" ${SEL.has(u.id) ? 'checked' : ''}></td><td><a href="#/p-asset?u=${u.id}" title="Open the unit's page"><b>${esc(u.unit)}</b></a>${u.reg && u.reg !== u.unit ? `<div class="small muted">${esc(u.reg)}</div>` : ''}${ij ? `<div class="small"><a href="#/p-stock" style="color:#15803D" title="Inspection on Stock & inspections">✓ Inspected ${new Date(ij.reviewed_at || ij.submitted_at).toLocaleDateString('en-GB')} · ${photoCount(ij)} photos</a></div>` : ''}${u.make || u.model ? `<div class="small muted">${esc([u.make, u.model, u.year].filter(Boolean).join(' '))}</div>` : ''}</td>
           <td>${locCell(u)}</td>
           <td><span class="small" style="color:${DCOL[division(u)]};font-weight:600">${esc(division(u))}</span><br>${esc(cat(u.category_id).name || '–')}${u.subgroup_id ? `<div class="small muted">› ${esc(sub(u.subgroup_id).name || '')}</div>` : (X.tax && X.tax.subsOf(u.category_id).length ? '<div class="small" style="color:#B45309">subgroup not set</div>' : '')}</td>
           <td class="small">${serials(u).map(([k, x]) => `<div><span class="muted">${k}</span> ${esc(x)}</div>`).join('') || '<span class="muted">none recorded</span>'}</td><td><a href="#" data-hist="${u.id}" title="Hire record – who has it, dates, history" style="text-decoration:none;color:${st === 'On hire' ? '#164698' : st === 'Available' ? '#16A34A' : st === 'Removed' ? '#94A3B8' : st === 'Booked' ? '#7C3AED' : '#B45309'};font-weight:600;${st === 'On hire' || st === 'Booked' ? 'border-bottom:1px dashed currentColor' : ''}">${esc(st)}</a>${noAg(u) ? STAR : ''}${u.removed_reason ? `<div class="small muted">${esc(u.removed_reason)} ${u.removed_at ? new Date(u.removed_at).toLocaleDateString('en-GB') : ''}</div>` : ''}</td>
@@ -329,6 +331,7 @@
       if (dup.length && !confirm(dup.join('\n') + '\n\nSave anyway?')) return;
       if (body.location_id) { const l = X.tax.loc(body.location_id); body.location = l ? l.name : body.location; }
       try { await api(u ? 'assets?id=eq.' + u.id : 'assets', { method: u ? 'PATCH' : 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+        if (u && u.status !== body.status) await api('asset_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ asset_id: u.id, unit: body.unit, status: body.status, reason: 'Changed on the fleet register', by_user: await me() }) }).catch(() => {});   /* dated status history */
         if (u && (u.location_id || null) !== body.location_id) await api('asset_moves', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ asset_id: u.id, from_location_id: u.location_id || null, to_location_id: body.location_id, moved_by: await me() }) }).catch(() => {});
         await done(); }
       catch (e) { $('fu_msg').textContent = 'Could not save: ' + e.message; } };
