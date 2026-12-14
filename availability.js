@@ -8,13 +8,16 @@
   const DAY = 864e5, iso = (d) => new Date(d).toISOString().slice(0, 10), today = () => iso(Date.now());
   const add = (s, n) => iso(new Date(s).getTime() + n * DAY);
   const fd = (s) => (s ? new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
-  const C = { hire: '#164698', booked: '#7C3AED', shop: '#D97706', sale: '#94A3B8', free: '#16A34A' };
+  const C = { hire: '#164698', booked: '#7C3AED', shop: '#D97706', vor: '#DC2626', sale: '#94A3B8', free: '#16A34A' };
   const HU = () => (FR = FR || X.fleetReg).units().filter((u) => !FR.forHire || FR.forHire(u));
+  let COMP = [], WOS = [], AGS = [];
   let FR, QUOTES = [], CUSTS = [], F = { cat: '', show: 'all', q: '', weeks: 26 }, EL;
 
   async function load() {
     FR = X.fleetReg; await FR.load();
-    [QUOTES] = await Promise.all([api('quotes?select=id,ref,version,customer,status,lines,valid_until&status=in.(Draft,Sent,Accepted)&order=id.desc').catch(() => [])]);
+    [QUOTES, COMP, WOS, AGS] = await Promise.all([api('quotes?select=id,ref,version,customer,status,lines,valid_until&status=in.(Draft,Sent,Accepted)&order=id.desc').catch(() => []),
+      api('asset_compliance?select=asset_id,kind,next_due&active=is.true&next_due=not.is.null').catch(() => []), api('works_orders?select=id,ref,asset_id,unit,wo_type,status,vor,opened_at,due_date,title&status=not.in.(Complete,Closed)').catch(() => []),
+      api('hire_agreements?select=id,ref,initial_term_end,min_term_months,notice_days,delivery_location,status').catch(() => [])]);
     CUSTS = [...new Set([...FR.contracts().map((c) => c.customer), ...QUOTES.map((q) => q.customer)].filter(Boolean))].sort();
   }
   // every period a unit is tied up: [{kind, from, to (null = open-ended), label, ref}]
@@ -23,7 +26,9 @@
     const out = [], n = FR.norm(u.unit);
     FR.contracts().filter((c) => FR.norm(c.unit) === n).forEach((c) => out.push({ kind: 'hire', from: c.start_date || '2000-01-01', to: c.rolling || !c.end_date ? null : c.end_date, label: c.customer, c }));
     FR.allBookings().filter((b) => FR.norm(b.unit) === n && b.status !== 'Cancelled').forEach((b) => out.push({ kind: b.status === 'On hire' ? 'hire' : 'booked', from: b.start_date, to: b.end_date, label: b.customer, b }));
-    if (['Workshop', 'For sale', 'On order', 'Reserved'].includes(u.status) && !out.some((s) => s.kind === 'hire' && s.from <= today())) out.push({ kind: u.status === 'For sale' ? 'sale' : 'shop', from: '2000-01-01', to: null, label: u.status });
+    const jobs = WOS.filter((w) => w.asset_id === u.id || FR.norm(w.unit) === n);
+    jobs.forEach((w) => { if (!out.some((s) => s.kind === 'hire' && s.from <= today() && (!s.to || s.to >= today()))) out.push({ kind: w.vor || u.status === 'VOR' ? 'vor' : 'shop', from: w.opened_at || today(), to: w.due_date && w.due_date >= today() ? w.due_date : null, label: (w.vor || u.status === 'VOR' ? 'VOR – ' : '') + w.ref + ' ' + w.wo_type, w }); });
+    if (!jobs.length && ['Workshop', 'VOR', 'Inspection', 'Off-hired', 'For sale', 'On order', 'Reserved'].includes(u.status) && !out.some((s) => s.kind === 'hire' && s.from <= today() && (!s.to || s.to >= today()))) out.push({ kind: u.status === 'For sale' ? 'sale' : u.status === 'VOR' ? 'vor' : 'shop', from: '2000-01-01', to: null, label: u.status });
     return out;
   }
   const overlaps = (s, a, b) => s.from <= (b || '9999-12-31') && (s.to || '9999-12-31') >= a;
@@ -34,9 +39,16 @@
     return null; };
   const nowState = (u) => { const s = spans(u).find((x) => overlaps(x, today(), today())); return s ? s.kind : 'free'; };
 
+  const agOf = (c) => c && c.external_ref && AGS.find((a) => a.ref === c.external_ref);
+  const wk = (c) => (+c.monthly_rate || 0) * 12 / 52;
+  const where = (u) => { const c = FR.con(u); const ag = agOf(c); return c ? (ag && ag.delivery_location ? ag.delivery_location : c.customer) : FR.locName(u) || ''; };
+  const barText = (s) => { if (s.kind !== 'hire' || !s.c) return s.label; const c = s.c, ag = agOf(c);
+    return [c.customer, wk(c) ? gbp(wk(c)) + '/wk' : '', c.external_ref || '', c.end_date && !c.rolling ? 'to ' + fd(c.end_date) : ag && ag.initial_term_end && ag.initial_term_end > today() ? 'min term ' + fd(ag.initial_term_end) : 'rolling'].filter(Boolean).join(' · '); };
+  X.fleetTabs = (cur) => `<div class="pv-tabs" style="margin-bottom:12px">${[['p-availability', 'Timeline'], ['p-register', 'Unit list & details']].map(([r, t]) => `<button onclick="location.hash='#/${r}'" class="${r === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+
   X.routes['p-availability'] = async function (el) {
-    EL = el; el.innerHTML = X.head('Fleet availability', '') + '<div class="empty">Loading…</div>';
-    try { await load(); } catch (e) { el.innerHTML = X.head('Fleet availability', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
+    EL = el; el.innerHTML = X.head('Fleet', '') + '<div class="empty">Loading…</div>';
+    try { await load(); } catch (e) { el.innerHTML = X.head('Fleet', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
     const prm = new URLSearchParams(location.hash.split('?')[1] || ''); if (prm.get('cat')) F.cat = prm.get('cat');
     draw();
   };
@@ -47,7 +59,7 @@
     const bookedSoon = FR.allBookings().filter((b) => b.status === 'Booked' && b.start_date <= in30 && (!b.end_date || b.end_date >= today()));
     const offHire = FR.contracts().filter((c) => c.end_date && !c.rolling && c.end_date >= today() && c.end_date <= in60);
     const hireN = n('hire'), live = U.length - n('sale');
-    EL.innerHTML = X.head('Fleet availability', 'What’s on hire, what’s booked and what’s free – now and over the coming months. Click an empty part of a row to book a unit.') +
+    EL.innerHTML = X.head('Fleet', 'Every unit: on hire, booked, in the workshop or free – now and over the coming months. Click an empty part of a row to book a unit, or a bar for the hire.') + X.fleetTabs('p-availability') +
       X.tiles([{ l: 'On hire now', v: hireN, s: live ? Math.round(hireN / live * 100) + '% utilisation (excl. for sale)' : '' },
         { l: 'Booked', v: n('booked') + ' now · ' + bookedSoon.length + ' in 30 days', s: 'reserved for a customer, not yet out' },
         { l: 'Available now', v: n('free'), s: n('shop') + ' in workshop / on order · ' + n('sale') + ' for sale' },
@@ -66,7 +78,7 @@
         <label>Show <select id="pl_s">${[['all', 'All units'], ['free', 'Available now'], ['hire', 'On hire'], ['booked', 'Booked'], ['soon', 'Coming free in 60 days'], ['shop', 'Workshop / on order / for sale']].map(([k, t]) => `<option value="${k}" ${k === F.show ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label>Search <input id="pl_q" value="${esc(F.q)}" placeholder="Unit or customer"></label>
         <label>Look ahead <select id="pl_w">${[13, 26, 52].map((w) => `<option value="${w}" ${w === F.weeks ? 'selected' : ''}>${w === 13 ? '3 months' : w === 26 ? '6 months' : '12 months'}</option>`).join('')}</select></label>
-        <span class="small" style="margin-left:auto">${[['hire', 'On hire'], ['booked', 'Booked'], ['shop', 'Workshop / on order'], ['sale', 'For sale']].map(([k, t]) => `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${C[k]};vertical-align:-2px"></span> ${t}`).join(' &nbsp; ')}</span></div>
+        <span class="small" style="margin-left:auto">${[['hire', 'On hire'], ['booked', 'Booked'], ['shop', 'Workshop / inspection'], ['vor', 'VOR'], ['sale', 'For sale']].map(([k, t]) => `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${C[k]};vertical-align:-2px"></span> ${t}`).join(' &nbsp; ')} &nbsp; <span style="display:inline-block;width:9px;height:9px;transform:rotate(45deg);background:#F59E0B;vertical-align:0"></span> MOT / test due</span></div>
         <div id="pl_box"></div><div id="pl_form"></div></div>`;
     EL.querySelectorAll('[data-fc]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); F.cat = a.dataset.fc; draw(); $('pl_box').scrollIntoView({ behavior: 'smooth' }); }));
     $('pl_c').onchange = (e) => { F.cat = e.target.value; planner(); };
@@ -104,19 +116,27 @@
         ${ticks.map((t) => `<div style="position:absolute;left:${pct(t)}%;top:0;bottom:0;border-left:1px solid #CBD5E1;padding-left:3px;color:#64748B">${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+t.slice(5, 7) - 1]}${t.slice(5, 7) === '01' ? ' ' + t.slice(2, 4) : ''}</div>`).join('')}
         <div style="position:absolute;left:${pct(today())}%;top:0;color:#DC2626;font-weight:700;transform:translateX(-50%)">today</div></div></div>
       ${rows.map(({ u, sp, now }) => { const c = FR.cat(u.category_id), hdr = c.name !== lastCat ? `<div style="padding:8px 6px 3px;font-weight:700;color:#164698;border-bottom:1px solid #E3E7EE">${esc(c.name || 'No category')}</div>` : ''; lastCat = c.name;
-        return hdr + `<div style="display:flex;border-bottom:1px solid #F1F5F9;align-items:center"><div style="width:190px;flex:none;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(u.unit)}</b> <span style="color:${now === 'free' ? C.free : C[now]};font-size:11px">${now === 'free' ? 'available' : now === 'hire' ? 'on hire' : now === 'booked' ? 'booked' : esc(u.status.toLowerCase())}</span></div>
+        return hdr + `<div style="display:flex;border-bottom:1px solid #F1F5F9;align-items:center"><div style="width:190px;flex:none;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(u.unit)}</b> <span style="color:${now === 'free' ? C.free : C[now]};font-size:11px">${now === 'free' ? 'available' : now === 'hire' ? 'on hire' : now === 'booked' ? 'booked' : esc(String(u.status || '').toLowerCase())}</span><div style="font-size:10px;color:#64748B;overflow:hidden;text-overflow:ellipsis">${esc(where(u))}</div></div>
           <div class="avrow" data-unit="${esc(u.unit)}" style="flex:1;position:relative;height:24px;cursor:copy;background:repeating-linear-gradient(90deg,transparent 0 calc(${100 / W}% - 1px),#F1F5F9 calc(${100 / W}% - 1px) ${100 / W}%)">
           <div style="position:absolute;left:${pct(today())}%;top:0;bottom:0;border-left:2px solid #DC2626;opacity:.5"></div>
           ${sp.filter((s) => s.from < end && (!s.to || s.to >= start)).map((s, i) => { const l = pct(s.from), r = s.to ? pct(add(s.to, 1)) : 100;
             const tip = esc(s.label + (s.kind === 'hire' || s.kind === 'booked' ? ' · ' + fd(s.from) + ' → ' + (s.to ? fd(s.to) : 'open-ended') : '') + (s.c ? ' · ' + gbp(s.c.monthly_rate * 12 / 52) + '/wk' : '') + (s.b && s.b.notes ? ' · ' + s.b.notes : ''));
-            return `<div class="avbar" data-u="${esc(u.unit)}" data-i="${i}" title="${tip}" style="position:absolute;top:3px;bottom:3px;left:${l}%;width:${Math.max(0.6, r - l)}%;background:${C[s.kind]};${!s.to && s.kind === 'hire' ? `background:linear-gradient(90deg,${C.hire} 85%,${C.hire}55)` : ''};border-radius:4px;color:#fff;font-size:11px;padding:2px 5px;overflow:hidden;white-space:nowrap;cursor:pointer">${esc(s.label)}</div>`; }).join('')}
+            return `<div class="avbar" data-u="${esc(u.unit)}" data-i="${i}" title="${tip}" style="position:absolute;top:3px;bottom:3px;left:${l}%;width:${Math.max(0.6, r - l)}%;background:${C[s.kind]};${!s.to && s.kind === 'hire' ? `background:linear-gradient(90deg,${C.hire} 85%,${C.hire}55)` : ''};border-radius:4px;color:#fff;font-size:11px;padding:2px 5px;overflow:hidden;white-space:nowrap;cursor:pointer">${esc(barText(s))}</div>`; }).join('')}
+          ${COMP.filter((c) => c.asset_id === u.id && c.next_due < end).map((c) => { const od = c.next_due < today(), at = od ? today() : c.next_due; return `<div title="${esc(c.kind + (od ? ' overdue since ' : ' due ') + fd(c.next_due))}" style="position:absolute;top:50%;left:${pct(at)}%;width:9px;height:9px;transform:translate(-50%,-50%) rotate(45deg);background:${od ? '#DC2626' : c.next_due <= add(today(), 30) ? '#F59E0B' : '#FCD34D'};border:1px solid #fff;z-index:1;pointer-events:auto"></div>`; }).join('')}
           </div></div>`; }).join('') || '<div class="muted" style="padding:10px">No units match.</div>'}</div>`;
     $('pl_box').querySelectorAll('.avrow').forEach((r) => (r.onclick = (e) => { if (e.target.closest('.avbar')) return; const b = r.getBoundingClientRect(), d = add(start, Math.floor((e.clientX - b.left) / b.width * W * 7)); bookForm({ units: [r.dataset.unit], start_date: d < today() ? today() : d }); }));
-    $('pl_box').querySelectorAll('.avbar').forEach((b) => (b.onclick = () => { const u = HU().find((x) => x.unit === b.dataset.u), s = spans(u)[+b.dataset.i]; if (s.b) bookForm(s.b); else if (s.c) showContract(u, s.c); }));
+    $('pl_box').querySelectorAll('.avbar').forEach((b) => (b.onclick = () => { const u = HU().find((x) => x.unit === b.dataset.u), s = spans(u)[+b.dataset.i]; if (s.b) bookForm(s.b); else if (s.c) showContract(u, s.c); else if (s.w) location.hash = '#/p-workshop?wo=' + s.w.id; }));
   }
 
   function showContract(u, c) {
-    $('pl_form').innerHTML = `<div class="box2" style="padding:12px;margin-top:10px"><b>${esc(u.unit)}</b> on hire to <b>${esc(c.customer)}</b> since ${fd(c.start_date)} – ${c.end_date && !c.rolling ? 'fixed term to ' + fd(c.end_date) : 'rolling' + (c.notice_days ? ', ' + c.notice_days + ' days’ notice' : '')}. ${gbp(c.monthly_rate)}/month (${gbp(c.monthly_rate * 12 / 52)}/week).
+    const ag = agOf(c), comp = COMP.filter((x) => x.asset_id === u.id).sort((a, b) => (a.next_due < b.next_due ? -1 : 1)), jobs = WOS.filter((w) => w.asset_id === u.id);
+    const row = (l, v) => v ? `<tr><td class="muted" style="width:150px">${l}</td><td><b>${v}</b></td></tr>` : '';
+    $('pl_form').innerHTML = `<div class="box2" style="padding:12px;margin-top:10px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:15px">${esc(u.unit)}</b> on hire to <b>${esc(c.customer)}</b>${u.id ? `<a class="mini" style="text-decoration:none;margin-left:auto" href="#/p-asset?u=${u.id}">Unit page – off-hire, exchange, checks</a>` : ''}</div>
+      <table style="margin-top:6px">${row('Contract', esc(c.external_ref || '') + (ag ? ` <a href="#/p-agreements?a=${ag.id}">open agreement</a>` : ''))}${row('Rate', gbp(wk(c)) + ' a week · ' + gbp(+c.monthly_rate || 0) + ' a month' + (c.billing === 'Weekly' ? ' · billed weekly' : ''))}
+        ${row('On hire since', fd(c.start_date))}${row('Term', c.end_date && !c.rolling ? 'Fixed – ends ' + fd(c.end_date) : 'Rolling' + (ag && ag.initial_term_end ? ' after the minimum term to ' + fd(ag.initial_term_end) + (ag.initial_term_end > today() ? '' : ' (passed)') : ''))}
+        ${row('Notice', (c.notice_days || (ag && ag.notice_days)) ? (c.notice_days || ag.notice_days) + ' days' : '')}${row('Off-hire date', c.end_date && c.active !== false && c.rolling === false ? fd(c.end_date) : '')}
+        ${row('Where', esc(where(u)))}${row('Next due', comp.slice(0, 3).map((x) => `<span style="color:${x.next_due < today() ? '#B91C1C' : 'inherit'}">${esc(x.kind)} ${fd(x.next_due)}</span>`).join(' · '))}
+        ${row('Workshop', jobs.map((w) => `<a href="#/p-workshop?wo=${w.id}">${esc(w.ref)}</a> ${esc(w.wo_type)}${w.vor ? ' (VOR)' : ''}`).join(' · '))}</table>
       <div style="margin-top:8px;display:flex;gap:8px"><button id="sc_next">Book it for the next customer from ${fd(c.end_date ? add(c.end_date, 1) : today())}</button><button id="sc_x">Close</button></div></div>`;
     $('sc_x').onclick = () => ($('pl_form').innerHTML = '');
     $('sc_next').onclick = () => bookForm({ units: [u.unit], start_date: c.end_date ? add(c.end_date, 1) : today() });

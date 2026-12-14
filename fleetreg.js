@@ -11,7 +11,7 @@
   const DIVS = ['Waste & industrial', 'Energy', 'Other assets'], DCOL = { 'Waste & industrial': '#E4611D', Energy: '#164698', 'Other assets': '#64748B' };
 
   async function load() {
-    [CATS, UNITS, CON] = await Promise.all([all('asset_categories', 'sort.asc,name.asc'), all('assets', 'unit.asc'), api('contracts?select=id,unit,customer,monthly_rate,start_date,end_date,rolling,notice_days&active=is.true')]);
+    [CATS, UNITS, CON] = await Promise.all([all('asset_categories', 'sort.asc,name.asc'), all('assets', 'unit.asc'), api('contracts?select=id,unit,customer,monthly_rate,start_date,end_date,rolling,notice_days,external_ref,billing,active,source&active=is.true')]);
     if (X.tax) await X.tax.load(true);
     // hire agreements on file: copied documents (hire_docs) and agreements issued from the portal
     try { [AGD, PAG] = await Promise.all([api('hire_docs?kind=eq.agreement&select=unit,contract_id,start_date,details'), api('hire_agreements?select=units,status,ended_at')]); } catch (e) { AGD = AGD || []; PAG = PAG || []; }
@@ -49,8 +49,8 @@
   X.fleetReg = { sub, locName, inspFor, photoCount, DIVS, division, forHire, serials, load, cats: () => CATS, units: () => UNITS.filter((u) => u.active !== false), status, stdRate, cat, con, bookings, nextBk, onHireBk, allBookings: () => BK, contracts: () => CON, fullDesc, norm };
 
   X.routes['p-register'] = async function (el) {
-    el.innerHTML = X.head('Fleet register', '') + '<div class="empty">Loading…</div>';
-    try { await load(); } catch (e) { el.innerHTML = X.head('Fleet register', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
+    el.innerHTML = X.head('Fleet', '') + '<div class="empty">Loading…</div>';
+    try { await load(); } catch (e) { el.innerHTML = X.head('Fleet', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
     draw(el);
     const ed = +new URLSearchParams(location.hash.split('?')[1] || '').get('edit');   // "Edit unit details" from a unit's page
     if (ed) { const u = UNITS.find((x) => x.id === ed), b = el.querySelector('[data-ed="' + ed + '"]'); if (u && b) b.click(); }
@@ -60,7 +60,7 @@
     const live = UNITS.filter((u) => u.active !== false), n = (s) => live.filter((u) => status(u) === s).length;
     const divTile = (d) => { const us = live.filter((u) => division(u) === d), hire = us.filter((u) => forHire(u)), on = hire.filter((u) => status(u) === 'On hire').length;
       return { l: '<span style="color:' + DCOL[d] + '">●</span> ' + d, v: us.length + ' units', s: hire.length ? on + ' on hire · ' + Math.round(on / hire.length * 100) + '% utilised · ' + hire.filter((u) => status(u) === 'Available').length + ' available' : 'not hire fleet' }; };
-    el.innerHTML = X.head('Fleet register', 'Every unit and category. “On hire” comes from live contracts; quotes use the standard rates and available units from here.') +
+    el.innerHTML = X.head('Fleet', 'Every unit and category. “On hire” comes from live contracts; quotes use the standard rates and available units from here.') + (X.fleetTabs ? X.fleetTabs('p-register') : '') +
       X.tiles([...DIVS.map(divTile), { l: '<span style="color:#DC2626">★</span> Missing agreement', v: live.filter(noAg).length, s: 'live hires with no hire agreement on file' }, { l: 'Workshop / reserved', v: n('Workshop') + n('Reserved'), s: n('For sale') + ' for sale · ' + n('On order') + ' on order' }]) +
       `<div class="card"><div style="display:flex;gap:8px;margin-bottom:10px">${[['units', 'Units'], ['yards', 'Yards & locations'], ['serials', 'Serial numbers'], ['cats', 'Groups & subgroups']].map(([k, t]) => `<button class="${TAB === k ? 'pri2' : ''}" data-tab="${k}">${t}</button>`).join('')}</div><div id="fr_body"></div></div>`;
     el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { TAB = b.dataset.tab; EDIT = null; draw(el); }));
