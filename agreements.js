@@ -201,7 +201,7 @@
         for (const u of named) { const fu = FR().units().find((x) => FR().norm(x.unit) === FR().norm(u.unit));
           const [c] = await api('contracts', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ unit: u.unit, asset_type: u.category || (fu ? FR().cat(fu.category_id).name : null), customer: a.customer,
             start_date: a.start_date, end_date: a.rolls === false ? a.initial_term_end : null, rolling: a.rolls !== false, notice_days: a.notice_days || null, monthly_rate: Math.round((+u.weekly_rate || 0) * 52 / 12 * 100) / 100,
-            source: 'hire agreement', external_ref: a.ref, notes: (a.min_term_months ? 'Minimum term ' + a.min_term_months + ' months to ' + a.initial_term_end + '. ' : '') + 'Hire agreement ' + a.ref, active: true }) });
+            source: 'hire agreement', external_ref: a.ref, billing: ['Weekly', 'Spot Hire'].includes(a.hire_type) ? 'Weekly' : 'Monthly', notes: (a.min_term_months ? 'Minimum term ' + a.min_term_months + ' months to ' + a.initial_term_end + '. ' : '') + 'Hire agreement ' + a.ref, active: true }) });
           ids.push(c.id);
           const asset = fu && fu.id ? fu : null; if (asset && X.compliance && asset.status !== 'On hire') await X.compliance.setStatus(asset, 'On hire', 'Hire agreement ' + a.ref + ' – ' + a.customer, a.ref).catch(() => {}); }
         if (a.pipeline_id) await api('pipeline?id=eq.' + a.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ stage: 'Won', probability: 100, contract_id: ids[0] || null, start_date: a.start_date, next_action: null, next_action_date: null }) }).catch(() => {});
