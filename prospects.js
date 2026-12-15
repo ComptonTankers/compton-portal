@@ -14,7 +14,7 @@
   const SCOL = { 'Not contacted': '#64748B', Researching: '#7C3AED', Contacted: '#164698', Interested: '#0E9F6E', 'Meeting booked': '#F15C16', 'Not interested': '#9CA3AF', Converted: '#15803D' };
   const SEGS = ['Waste & industrial', 'Fuel & energy'];
   const PRI = { A: ['#B91C1C', 'A – go now'], B: ['#B45309', 'B – this quarter'], C: ['#64748B', 'C – later'] };
-  let P = [], EV = [], TK = [], CT = [], LISTS = [], MEM = [], ME = '', F = { seg: '', pri: '', st: '', q: '', view: 'list', sort: 'pri' };
+  let P = [], EV = [], TK = [], CT = [], LISTS = [], MEM = [], ME = '', F = { seg: '', pri: '', st: '', grp: '', q: '', view: 'list', sort: 'pri' };
 
   async function load() {
     [P, EV, TK] = await Promise.all([api('crm_customers?select=*&or=(lifecycle.eq.Target,source.eq.Research,prospect_status.not.is.null)&order=name.asc'),
@@ -34,8 +34,8 @@
 
   function draw(el) {
     const t = today(), mStart = t.slice(0, 8) + '01';
-    const sel = P.filter((p) => (!F.seg || p.segment === F.seg) && (!F.pri || p.priority === F.pri) && (!F.st || status(p) === F.st) &&
-      (!F.q || [p.name, p.subsector, p.region, p.why_fit, p.activity].join(' ').toLowerCase().includes(F.q.toLowerCase())));
+    const sel = P.filter((p) => (!F.seg || p.segment === F.seg) && (!F.pri || p.priority === F.pri) && (!F.st || status(p) === F.st) && (!F.grp || (F.grp === 'g' ? !!p.group_name : F.grp === 's' ? isSmall(p) : !p.group_name)) &&
+      (!F.q || [p.name, p.subsector, p.region, p.why_fit, p.activity, p.group_name].join(' ').toLowerCase().includes(F.q.toLowerCase())));
     const SO = { pri: (a, b) => (a.priority || 'Z').localeCompare(b.priority || 'Z') || (+b.turnover_k || 0) - (+a.turnover_k || 0),
       turn: (a, b) => (+b.turnover_k || -1) - (+a.turnover_k || -1), staff: (a, b) => (+b.employees || -1) - (+a.employees || -1),
       fixed: (a, b) => (+b.fixed_assets_k || -1) - (+a.fixed_assets_k || -1), fleet: (a, b) => (+b.vol_vehicles || -1) - (+a.vol_vehicles || -1), name: (a, b) => a.name.localeCompare(b.name) };
@@ -51,12 +51,14 @@
         <div class="pv-tabs" style="margin:0">${[['', 'All'], ...SEGS.map((s) => [s, s])].map(([k, l]) => `<button data-seg="${esc(k)}" class="${F.seg === k ? 'on' : ''}">${l} (${k ? n((p) => p.segment === k) : P.length})</button>`).join('')}</div>
         <select id="pr_pri" style="width:auto"><option value="">Any priority</option>${Object.entries(PRI).map(([k, [, l]]) => `<option value="${k}" ${F.pri === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select id="pr_st" style="width:auto"><option value="">Any status</option>${STATUS.map((s) => `<option ${F.st === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+        <select id="pr_grp" style="width:auto"><option value="">Any size / group</option><option value="s" ${F.grp === 's' ? 'selected' : ''}>Small fleet – prime targets</option><option value="g" ${F.grp === 'g' ? 'selected' : ''}>Part of a group</option><option value="i" ${F.grp === 'i' ? 'selected' : ''}>Independent only</option></select>
         <select id="pr_so" style="width:auto">${[['pri', 'Sort: priority'], ['fleet', 'Sort: fleet size'], ['turn', 'Sort: turnover'], ['staff', 'Sort: staff'], ['fixed', 'Sort: fixed assets'], ['name', 'Sort: name']].map(([k, l]) => `<option value="${k}" ${F.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <input id="pr_q" placeholder="Search name, region, why…" value="${esc(F.q)}" style="width:200px">
         <span style="margin-left:auto;display:flex;gap:6px"><button class="mini ${F.view === 'list' ? 'pri2' : ''}" data-v="list">List</button><button class="mini ${F.view === 'board' ? 'pri2' : ''}" data-v="board">Board</button><button class="mini ${F.view === 'lists' ? 'pri2' : ''}" data-v="lists">Mailing lists (${LISTS.length})</button><button class="mini pri2" id="pr_add">+ Add a target</button></span></div>
       <div id="pr_form"></div><div id="pr_body"></div>`;
     el.querySelectorAll('[data-seg]').forEach((b) => (b.onclick = () => { F.seg = b.dataset.seg; draw(el); }));
     el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { F.view = b.dataset.v; draw(el); }));
+    $('pr_grp').onchange = () => { F.grp = $('pr_grp').value; draw(el); };
     $('pr_pri').onchange = () => { F.pri = $('pr_pri').value; draw(el); };
     $('pr_st').onchange = () => { F.st = $('pr_st').value; draw(el); };
     $('pr_so').onchange = () => { F.sort = $('pr_so').value; draw(el); };
@@ -77,7 +79,7 @@
   function list(box, sel, el) {
     const t = today();
     box.innerHTML = `<div class="card"><div class="box2"><table><thead><tr><th>Company</th><th>Pri</th><th>Sector</th><th>Region</th><th>Size</th><th>Fleet</th><th>People</th><th>Why they fit</th><th>Last contact</th><th>Next step</th><th>Status</th><th></th></tr></thead><tbody>
-      ${sel.map((p) => { const e = lastEv(p), k = nextTask(p); return `<tr><td>${openLink(p)}${p.website ? `<div class="small"><a href="https://${esc(p.website)}" target="_blank" rel="noopener">${esc(p.website)}</a></div>` : ''}</td><td>${priPill(p)}</td>
+      ${sel.map((p) => { const e = lastEv(p), k = nextTask(p); return `<tr><td>${openLink(p)}${grpPill(p)}${smallPill(p)}${p.website ? `<div class="small"><a href="https://${esc(p.website)}" target="_blank" rel="noopener">${esc(p.website)}</a></div>` : ''}</td><td>${priPill(p)}</td>
         <td class="small">${esc(p.segment || '')}<div class="muted">${esc(p.subsector || '')}</div></td><td class="small">${esc(p.region || '')}</td><td class="small" style="white-space:nowrap">${p.turnover_k != null ? '<b>' + gbp(p.turnover_k) + '</b>' + (p.turnover_estimated ? ' <span class="muted">est.</span>' : '') : (p.vol_vehicles ? '' : '<span class="muted">–</span>')}${p.employees ? '<div class="muted">' + p.employees + ' staff</div>' : ''}${p.vol_vehicles ? '<div title="Goods vehicles / trailers authorised on their operator licence">🚛 ' + p.vol_vehicles + (p.vol_trailers ? ' + ' + p.vol_trailers + ' trl' : '') + '</div>' : ''}</td><td class="small">${esc(p.est_fleet || '')}</td><td class="small">${people(p).length ? people(p).length + ' ' + (people(p).length === 1 ? 'person' : 'people') : '<span class="muted">–</span>'}${p.phone ? '<div>' + esc(p.phone) + '</div>' : ''}</td><td class="small" style="max-width:300px">${esc(p.why_fit || '')}</td>
         <td class="small">${e ? fd(e.event_date) + ' · ' + esc(e.kind || '') + (e.outcome ? '<div class="muted">' + esc(e.outcome).slice(0, 60) + '</div>' : '') : '<span class="muted">never</span>'}</td>
         <td class="small" style="${k && k.due_date && k.due_date < t ? 'color:#B91C1C;font-weight:600' : ''}">${k ? fd(k.due_date) + ' – ' + esc(k.title) : ''}</td><td>${stSel(p)}</td>
@@ -175,6 +177,9 @@
   }
   const memRows = (l) => MEM.filter((m) => m.list_id === l.id);
   // how sure we are of an email: estimated from the company's pattern, or a plain guess
+  const isSmall = (p) => (p.tags || []).some((t) => /^Small fleet/.test(t));
+  const grpPill = (p) => (p.group_name ? ` <span class="pill" style="background:#e8eefb;color:#082956" title="Shares directors / ownership with ${(p.group_size || 2) - 1} other compan${(p.group_size || 2) > 2 ? 'ies' : 'y'} on file">🏢 ${esc(p.group_name)}${p.group_size > 1 ? ' (' + p.group_size + ')' : ''}</span>` : '');
+  const smallPill = (p) => (isSmall(p) ? ' <span class="pill" style="background:#fff1e3;color:#b45309" title="1–19 vehicles: owner-run, quick decisions – prime target">★ small fleet</span>' : '');
   const emPill = (c) => { const s = c && c.email && c.email_status; if (!s || /Published|Entered/.test(s)) return '';
     const [bg, fg, t] = /high/.test(s) ? ['#DCFCE7', '#166534', 'est. – likely'] : /medium/.test(s) ? ['#FEF3C7', '#92400E', 'est. – check'] : ['#F1F5F9', '#64748B', 'guess'];
     return ` <span class="pill" title="${esc(s)} – worked out from the company's email pattern, not confirmed" style="background:${bg};color:${fg};font-size:10px">${t}</span>`; };
@@ -221,7 +226,7 @@
     const ppl = people(p), evs = EV.filter((e) => key(e.customer) === key(p.name)), tks = TK.filter((t) => key(t.customer) === key(p.name)), lists = LISTS.filter((l) => MEM.some((m) => m.list_id === l.id && m.customer === p.name));
     const f = (k, l, ph, wide) => `<div ${wide ? 'style="grid-column:1/-1"' : ''}><label>${l}</label><input data-pf="${k}" value="${esc(p[k] || '')}" placeholder="${esc(ph || '')}"></div>`;
     d.innerHTML = `<div style="position:fixed;inset:0;background:rgba(8,41,86,.35);z-index:900" data-x></div><div style="position:fixed;top:0;right:0;bottom:0;width:min(820px,100vw);background:#fff;z-index:901;overflow:auto;box-shadow:-6px 0 24px rgba(8,41,86,.25);padding:18px 22px">
-      <div style="display:flex;gap:10px;align-items:start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${priPill(p)}<h2 style="margin:0">${esc(p.name)}</h2></div>
+      <div style="display:flex;gap:10px;align-items:start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${priPill(p)}<h2 style="margin:0">${esc(p.name)}</h2>${grpPill(p)}${smallPill(p)}</div>
         <div class="small muted">${esc([p.segment, p.subsector, p.region].filter(Boolean).join(' · '))}</div></div><button class="mini" data-x>✕ Close</button></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">${stSel(p)}<button class="mini" data-log="${esc(p.name)}">Log call</button>${status(p) !== 'Converted' ? `<button class="mini" data-deal="${esc(p.name)}">→ Deal</button>` : ''}
         ${p.website ? `<a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://${esc(p.website)}">Website ↗</a>` : ''}${p.company_no ? `<a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://find-and-update.company-information.service.gov.uk/company/${esc(p.company_no)}/officers">Companies House ↗</a>` : ''}
@@ -231,6 +236,7 @@
         <div class="card" style="margin:0;padding:10px"><div class="small muted">Switchboard</div><b>${p.phone ? `<a href="tel:${esc(p.phone.replace(/\s/g, ''))}">${esc(p.phone)}</a>` : '–'}</b></div>
         <div class="card" style="margin:0;padding:10px"><div class="small muted">General email</div><b>${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '–'}</b></div>
         <div class="card" style="margin:0;padding:10px"><div class="small muted">People on file</div><b>${ppl.length}</b></div></div>
+      ${p.group_name ? (() => { const sx = P.filter((o) => o.group_name === p.group_name && o.name !== p.name); return sx.length ? `<div class="card" style="margin:0 0 10px;padding:10px"><div class="small muted">Group: <b>${esc(p.group_name)}</b> – sister companies (shared directors / ownership). Approach as one account.</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${sx.map((o) => `<a href="#" class="mini" style="text-decoration:none" data-rec="${esc(o.name)}">${esc(o.name)}${o.vol_vehicles ? ' · 🚛 ' + o.vol_vehicles : ''}</a>`).join('')}</div></div>` : ''; })() : ''}
       ${p.vol_vehicles ? `<div class="card" style="margin:0 0 10px;padding:10px;display:flex;gap:18px;flex-wrap:wrap;align-items:center"><div><div class="small muted">Operator licence fleet</div><b style="font-size:18px">${p.vol_vehicles} vehicles${p.vol_trailers ? ' · ' + p.vol_trailers + ' trailers' : ''}</b></div>
         <div class="small">${p.vol_licences ? esc(p.vol_licences) + ' licence' + (+p.vol_licences > 1 ? 's' : '') : ''}${p.vol_centres > 1 ? ' · ' + p.vol_centres + ' operating centres' : ''} · ${p.vol_standard ? 'standard licence (hauls for others)' : 'restricted licence (own goods)'}</div>
         <div class="small muted" style="margin-left:auto">DVSA register${p.vol_updated ? ', ' + fd(p.vol_updated) : ''}</div></div>` : ''}
@@ -261,6 +267,7 @@
     d.querySelectorAll('[data-x]').forEach((x) => (x.onclick = close));
     const reopen = async () => { await load(); draw(el); record(el, P.find((x) => x.name === p.name)); };
     d.querySelectorAll('[data-st]').forEach((s) => (s.onchange = async () => { await setStatus(p.name, s.value); await reopen(); }));
+    d.querySelectorAll('[data-rec]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const o = P.find((q) => q.name === a.dataset.rec); if (o) record(el, o); }));
     d.querySelectorAll('[data-log]').forEach((b) => (b.onclick = () => { close(); logForm(el, p); }));
     d.querySelectorAll('[data-deal]').forEach((b) => (b.onclick = () => { close(); dealForm(el, p); }));
     $('rp_save').onclick = async () => { const b = {}; d.querySelectorAll('[data-pf]').forEach((x) => (b[x.dataset.pf] = x.value.trim() || null)); if (b.website) b.website = b.website.replace(/^https?:\/\//, '').replace(/\/$/, '');
