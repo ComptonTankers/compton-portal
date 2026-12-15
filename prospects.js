@@ -14,7 +14,7 @@
   const SCOL = { 'Not contacted': '#64748B', Researching: '#7C3AED', Contacted: '#164698', Interested: '#0E9F6E', 'Meeting booked': '#F15C16', 'Not interested': '#9CA3AF', Converted: '#15803D' };
   const SEGS = ['Waste & industrial', 'Fuel & energy'];
   const PRI = { A: ['#B91C1C', 'A – go now'], B: ['#B45309', 'B – this quarter'], C: ['#64748B', 'C – later'] };
-  let P = [], EV = [], TK = [], CT = [], LISTS = [], MEM = [], ME = '', F = { seg: '', pri: '', st: '', q: '', view: 'list' };
+  let P = [], EV = [], TK = [], CT = [], LISTS = [], MEM = [], ME = '', F = { seg: '', pri: '', st: '', q: '', view: 'list', sort: 'pri' };
 
   async function load() {
     [P, EV, TK] = await Promise.all([api('crm_customers?select=*&or=(lifecycle.eq.Target,source.eq.Research,prospect_status.not.is.null)&order=name.asc'),
@@ -35,7 +35,11 @@
   function draw(el) {
     const t = today(), mStart = t.slice(0, 8) + '01';
     const sel = P.filter((p) => (!F.seg || p.segment === F.seg) && (!F.pri || p.priority === F.pri) && (!F.st || status(p) === F.st) &&
-      (!F.q || [p.name, p.subsector, p.region, p.why_fit].join(' ').toLowerCase().includes(F.q.toLowerCase())));
+      (!F.q || [p.name, p.subsector, p.region, p.why_fit, p.activity].join(' ').toLowerCase().includes(F.q.toLowerCase())));
+    const SO = { pri: (a, b) => (a.priority || 'Z').localeCompare(b.priority || 'Z') || (+b.turnover_k || 0) - (+a.turnover_k || 0),
+      turn: (a, b) => (+b.turnover_k || -1) - (+a.turnover_k || -1), staff: (a, b) => (+b.employees || -1) - (+a.employees || -1),
+      fixed: (a, b) => (+b.fixed_assets_k || -1) - (+a.fixed_assets_k || -1), name: (a, b) => a.name.localeCompare(b.name) };
+    sel.sort(SO[F.sort] || SO.pri);
     const n = (f) => P.filter(f).length;
     el.innerHTML = X.head('Prospects', 'Companies we want to win – researched targets in waste & industrial and fuel & energy. Work them from here: call, log it, set the next step, and turn them into a deal when they’re interested.') +
       X.tiles([{ l: 'Targets', v: P.length, s: SEGS.map((s) => n((p) => p.segment === s) + ' ' + s.split(' ')[0].toLowerCase()).join(' · ') },
@@ -47,6 +51,7 @@
         <div class="pv-tabs" style="margin:0">${[['', 'All'], ...SEGS.map((s) => [s, s])].map(([k, l]) => `<button data-seg="${esc(k)}" class="${F.seg === k ? 'on' : ''}">${l} (${k ? n((p) => p.segment === k) : P.length})</button>`).join('')}</div>
         <select id="pr_pri" style="width:auto"><option value="">Any priority</option>${Object.entries(PRI).map(([k, [, l]]) => `<option value="${k}" ${F.pri === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select id="pr_st" style="width:auto"><option value="">Any status</option>${STATUS.map((s) => `<option ${F.st === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+        <select id="pr_so" style="width:auto">${[['pri', 'Sort: priority'], ['turn', 'Sort: turnover'], ['staff', 'Sort: staff'], ['fixed', 'Sort: fixed assets'], ['name', 'Sort: name']].map(([k, l]) => `<option value="${k}" ${F.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <input id="pr_q" placeholder="Search name, region, why…" value="${esc(F.q)}" style="width:200px">
         <span style="margin-left:auto;display:flex;gap:6px"><button class="mini ${F.view === 'list' ? 'pri2' : ''}" data-v="list">List</button><button class="mini ${F.view === 'board' ? 'pri2' : ''}" data-v="board">Board</button><button class="mini ${F.view === 'lists' ? 'pri2' : ''}" data-v="lists">Mailing lists (${LISTS.length})</button><button class="mini pri2" id="pr_add">+ Add a target</button></span></div>
       <div id="pr_form"></div><div id="pr_body"></div>`;
@@ -54,6 +59,7 @@
     el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { F.view = b.dataset.v; draw(el); }));
     $('pr_pri').onchange = () => { F.pri = $('pr_pri').value; draw(el); };
     $('pr_st').onchange = () => { F.st = $('pr_st').value; draw(el); };
+    $('pr_so').onchange = () => { F.sort = $('pr_so').value; draw(el); };
     $('pr_q').oninput = () => { F.q = $('pr_q').value; clearTimeout(window.__prq); window.__prq = setTimeout(() => { draw(el); const i = $('pr_q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
     $('pr_add').onclick = () => addForm(el);
     if (F.view === 'lists') return listsView($('pr_body'), el);
@@ -62,6 +68,7 @@
     (F.view === 'board' ? board : list)($('pr_body'), sel, el);
   }
 
+  const gbp = (k) => k == null || k === '' ? '' : Math.abs(+k) >= 1000 ? '£' + (+k / 1000).toFixed(1).replace(/\.0$/, '') + 'm' : '£' + Math.round(+k) + 'k';
   const priPill = (p) => p.priority ? `<span class="pill" style="background:${PRI[p.priority][0]}1a;color:${PRI[p.priority][0]};font-weight:700">${p.priority}</span>` : '';
   const stSel = (p) => `<select data-st="${esc(p.name)}" style="width:auto;font-size:12px;padding:3px 6px;border-left:4px solid ${SCOL[status(p)]}">${STATUS.map((s) => `<option ${s === status(p) ? 'selected' : ''}>${s}</option>`).join('')}</select>`;
   const openLink = (p) => `<a href="#" data-rec="${esc(p.name)}"><b>${esc(p.name)}</b></a>`;
@@ -69,9 +76,9 @@
 
   function list(box, sel, el) {
     const t = today();
-    box.innerHTML = `<div class="card"><div class="box2"><table><thead><tr><th>Company</th><th>Pri</th><th>Sector</th><th>Region</th><th>Fleet</th><th>People</th><th>Why they fit</th><th>Last contact</th><th>Next step</th><th>Status</th><th></th></tr></thead><tbody>
+    box.innerHTML = `<div class="card"><div class="box2"><table><thead><tr><th>Company</th><th>Pri</th><th>Sector</th><th>Region</th><th>Size</th><th>Fleet</th><th>People</th><th>Why they fit</th><th>Last contact</th><th>Next step</th><th>Status</th><th></th></tr></thead><tbody>
       ${sel.map((p) => { const e = lastEv(p), k = nextTask(p); return `<tr><td>${openLink(p)}${p.website ? `<div class="small"><a href="https://${esc(p.website)}" target="_blank" rel="noopener">${esc(p.website)}</a></div>` : ''}</td><td>${priPill(p)}</td>
-        <td class="small">${esc(p.segment || '')}<div class="muted">${esc(p.subsector || '')}</div></td><td class="small">${esc(p.region || '')}</td><td class="small">${esc(p.est_fleet || '')}</td><td class="small">${people(p).length ? people(p).length + ' ' + (people(p).length === 1 ? 'person' : 'people') : '<span class="muted">–</span>'}${p.phone ? '<div>' + esc(p.phone) + '</div>' : ''}</td><td class="small" style="max-width:300px">${esc(p.why_fit || '')}</td>
+        <td class="small">${esc(p.segment || '')}<div class="muted">${esc(p.subsector || '')}</div></td><td class="small">${esc(p.region || '')}</td><td class="small" style="white-space:nowrap">${p.turnover_k != null ? '<b>' + gbp(p.turnover_k) + '</b>' + (p.turnover_estimated ? ' <span class="muted">est.</span>' : '') : '<span class="muted">–</span>'}${p.employees ? '<div class="muted">' + p.employees + ' staff</div>' : ''}</td><td class="small">${esc(p.est_fleet || '')}</td><td class="small">${people(p).length ? people(p).length + ' ' + (people(p).length === 1 ? 'person' : 'people') : '<span class="muted">–</span>'}${p.phone ? '<div>' + esc(p.phone) + '</div>' : ''}</td><td class="small" style="max-width:300px">${esc(p.why_fit || '')}</td>
         <td class="small">${e ? fd(e.event_date) + ' · ' + esc(e.kind || '') + (e.outcome ? '<div class="muted">' + esc(e.outcome).slice(0, 60) + '</div>' : '') : '<span class="muted">never</span>'}</td>
         <td class="small" style="${k && k.due_date && k.due_date < t ? 'color:#B91C1C;font-weight:600' : ''}">${k ? fd(k.due_date) + ' – ' + esc(k.title) : ''}</td><td>${stSel(p)}</td>
         <td style="white-space:nowrap"><button class="mini" data-log="${esc(p.name)}">Log call</button> ${status(p) !== 'Converted' ? `<button class="mini" data-deal="${esc(p.name)}">→ Deal</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="11" class="empty">No targets match.</td></tr>'}</tbody></table></div></div>`;
@@ -167,6 +174,11 @@
     const [r] = await post('crm_lists', { name: n, created_by: ME || null }, true); LISTS.push(r); return r.id;
   }
   const memRows = (l) => MEM.filter((m) => m.list_id === l.id);
+  // how sure we are of an email: estimated from the company's pattern, or a plain guess
+  const emPill = (c) => { const s = c && c.email && c.email_status; if (!s || /Published|Entered/.test(s)) return '';
+    const [bg, fg, t] = /high/.test(s) ? ['#DCFCE7', '#166534', 'est. – likely'] : /medium/.test(s) ? ['#FEF3C7', '#92400E', 'est. – check'] : ['#F1F5F9', '#64748B', 'guess'];
+    return ` <span class="pill" title="${esc(s)} – worked out from the company's email pattern, not confirmed" style="background:${bg};color:${fg};font-size:10px">${t}</span>`; };
+  const isGuess = (c) => c && /Guess/.test(c.email_status || '');
   function listPeople(l) {   // every reachable person on the list: named people, or the company's general email
     const out = [];
     for (const m of memRows(l)) {
@@ -187,11 +199,13 @@
     $('ls_add').onclick = async () => { const n = $('ls_n').value.trim(); if (!n) return; await post('crm_lists', { name: n, created_by: ME || null }); await load(); listsView(box, el); };
     box.querySelectorAll('[data-ld]').forEach((b) => (b.onclick = async () => { const l = LISTS.find((x) => x.id === +b.dataset.ld); if (!confirm('Delete the list “' + l.name + '”? The companies and people stay in the CRM.')) return; await api('crm_lists?id=eq.' + l.id, { method: 'DELETE' }); await load(); listsView(box, el); }));
     box.querySelectorAll('[data-lx]').forEach((b) => (b.onclick = () => { const l = LISTS.find((x) => x.id === +b.dataset.lx);
-      const rows = [['List', 'Company', 'Name', 'Job title', 'Email', 'Phone', 'Sector', 'Region', 'Priority', 'Status']];
-      listPeople(l).forEach(({ p, c }) => { if (c && c.unsubscribed) return; const em = c ? c.email : p.email; if (!em) return; rows.push([l.name, p.name, c ? c.name : '', c ? c.job_title || c.role || '' : '', em, (c && (c.phone || c.mobile)) || p.phone || '', p.segment || '', p.region || '', p.priority || '', status(p)]); });
+      const lp = listPeople(l), ng = lp.filter((x) => isGuess(x.c) && !x.c.unsubscribed).length;
+      const withGuess = ng ? confirm(ng + ' of the email addresses on this list are unresearched guesses (firstname@company), and some will bounce.\n\nOK = include them (marked in the Email confidence column)\nCancel = leave them out') : false;
+      const rows = [['List', 'Company', 'Name', 'Job title', 'Email', 'Email confidence', 'Phone', 'Sector', 'Region', 'Priority', 'Status']];
+      lp.forEach(({ p, c }) => { if (c && c.unsubscribed) return; if (isGuess(c) && !withGuess) return; const em = c ? c.email : p.email; if (!em) return; rows.push([l.name, p.name, c ? c.name : '', c ? c.job_title || c.role || '' : '', em, c ? c.email_status || 'Published' : 'Company email', (c && (c.phone || c.mobile)) || p.phone || '', p.segment || '', p.region || '', p.priority || '', status(p)]); });
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.map((r) => r.map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n')], { type: 'text/csv' })); a.download = l.name + '.csv'; a.click(); }));
     box.querySelectorAll('[data-lv]').forEach((b) => (b.onclick = () => { const l = LISTS.find((x) => x.id === +b.dataset.lv), lp = listPeople(l);
-      $('ls_view').innerHTML = `<h4 style="margin-top:14px">${esc(l.name)}</h4><div class="box2"><table><thead><tr><th>Company</th><th>Person</th><th>Email</th><th>Phone</th><th></th></tr></thead><tbody>${lp.map(({ p, c }) => `<tr style="${c && c.unsubscribed ? 'opacity:.5' : ''}"><td><a href="#" data-rec="${esc(p.name)}">${esc(p.name)}</a></td><td>${c ? esc(c.name) + (c.job_title ? '<div class="small muted">' + esc(c.job_title) + '</div>' : '') : '<span class="muted">company</span>'}</td><td class="small">${esc((c ? c.email : p.email) || '')}${c && c.unsubscribed ? ' <span class="pill">unsubscribed</span>' : ''}</td><td class="small">${esc((c && (c.phone || c.mobile)) || p.phone || '')}</td>
+      $('ls_view').innerHTML = `<h4 style="margin-top:14px">${esc(l.name)}</h4><div class="box2"><table><thead><tr><th>Company</th><th>Person</th><th>Email</th><th>Phone</th><th></th></tr></thead><tbody>${lp.map(({ p, c }) => `<tr style="${c && c.unsubscribed ? 'opacity:.5' : ''}"><td><a href="#" data-rec="${esc(p.name)}">${esc(p.name)}</a></td><td>${c ? esc(c.name) + (c.job_title ? '<div class="small muted">' + esc(c.job_title) + '</div>' : '') : '<span class="muted">company</span>'}</td><td class="small">${esc((c ? c.email : p.email) || '')}${emPill(c)}${c && c.unsubscribed ? ' <span class="pill">unsubscribed</span>' : ''}</td><td class="small">${esc((c && (c.phone || c.mobile)) || p.phone || '')}</td>
         <td><a href="#" data-lrm="${esc(p.name)}|${c ? c.id : ''}" class="small">Remove</a></td></tr>`).join('') || '<tr><td colspan="5" class="empty">Empty.</td></tr>'}</tbody></table></div>`;
       $('ls_view').querySelectorAll('[data-rec]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); record(el, P.find((p) => p.name === a.dataset.rec)); }));
       $('ls_view').querySelectorAll('[data-lrm]').forEach((a) => (a.onclick = async (e) => { e.preventDefault(); const [cu, cid] = a.dataset.lrm.split('|');
@@ -217,12 +231,19 @@
         <div class="card" style="margin:0;padding:10px"><div class="small muted">Switchboard</div><b>${p.phone ? `<a href="tel:${esc(p.phone.replace(/\s/g, ''))}">${esc(p.phone)}</a>` : '–'}</b></div>
         <div class="card" style="margin:0;padding:10px"><div class="small muted">General email</div><b>${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '–'}</b></div>
         <div class="card" style="margin:0;padding:10px"><div class="small muted">People on file</div><b>${ppl.length}</b></div></div>
+      ${p.turnover_k != null || p.employees || p.fixed_assets_k != null ? `<div class="tiles" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px">
+        <div class="card" style="margin:0;padding:10px"><div class="small muted">Turnover${p.turnover_estimated ? ' (estimated)' : ''}</div><b>${gbp(p.turnover_k) || '–'}</b></div>
+        <div class="card" style="margin:0;padding:10px"><div class="small muted">Pre-tax profit</div><b style="${+p.pretax_k < 0 ? 'color:#B91C1C' : ''}">${gbp(p.pretax_k) || '–'}</b></div>
+        <div class="card" style="margin:0;padding:10px"><div class="small muted">Fixed assets (vehicles/plant)</div><b>${gbp(p.fixed_assets_k) || '–'}</b></div>
+        <div class="card" style="margin:0;padding:10px"><div class="small muted">Staff</div><b>${p.employees || '–'}</b>${p.accounts_to ? '<div class="small muted">accounts to ' + esc(p.accounts_to) + '</div>' : ''}</div></div>` : ''}
+      ${p.activity || p.financials_source ? `<div class="small muted" style="margin:-4px 0 10px">${p.activity ? '<b>What they do:</b> ' + esc(p.activity) + '. ' : ''}${p.financials_source ? 'Figures: ' + esc(p.financials_source) + '.' : ''}</div>` : ''}
       <div class="card" style="margin:0 0 10px"><h3 style="margin-top:0">Why they fit</h3><div>${esc(p.why_fit || '–')}</div>${p.fleet_notes ? `<div class="small" style="margin-top:6px"><b>Fleet notes:</b> ${esc(p.fleet_notes)}</div>` : ''}
         ${p.research_sources ? `<div class="small muted" style="margin-top:6px">Sources: ${esc(p.research_sources)}${p.researched_at ? ' · researched ' + fd(p.researched_at) : ''}</div>` : ''}</div>
       <div class="card" style="margin:0 0 10px"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">People</h3><span class="small muted">directors, fleet and operations contacts</span><button class="mini" id="rp_padd" style="margin-left:auto">+ Add a person</button></div>
+        ${p.email_format ? `<div class="small" style="margin-top:6px;padding:6px 8px;background:#F8FAFC;border-radius:6px"><b>Email pattern:</b> ${esc(p.email_format === 'first' ? 'firstname' : p.email_format === 'first.last' ? 'firstname.lastname' : p.email_format === 'f.last' ? 'f.lastname' : p.email_format === 'flast' ? 'flastname' : 'firstnamelastname')}@${esc(p.email_domain || '')}<div class="muted">${esc(p.email_format_evidence || '')}. Directors often go by a middle or shortened name, so check before a big send.</div></div>` : ''}
         <div id="rp_pform"></div><div class="box2" style="margin-top:6px"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th><th>Source</th><th></th></tr></thead><tbody>
         ${ppl.map((c) => `<tr style="${c.unsubscribed ? 'opacity:.55' : ''}"><td><b>${esc(c.name || '')}</b>${c.linkedin ? ` <a href="${esc(c.linkedin)}" target="_blank" rel="noopener" class="small">in</a>` : ''}</td><td class="small">${esc(c.job_title || c.role || '')}</td>
-          <td class="small">${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '<span class="muted">–</span>'}${c.unsubscribed ? ' <span class="pill">unsubscribed</span>' : ''}</td><td class="small">${esc(c.phone || c.mobile || '')}</td><td class="small muted">${esc(c.info_source || c.source || '')}</td>
+          <td class="small">${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>${emPill(c)}` : '<span class="muted">–</span>'}${c.unsubscribed ? ' <span class="pill">unsubscribed</span>' : ''}</td><td class="small">${esc(c.phone || c.mobile || '')}</td><td class="small muted">${esc(c.info_source || c.source || '')}</td>
           <td style="white-space:nowrap"><button class="mini" data-pe="${c.id}">Edit</button> <select data-pl="${c.id}" style="width:auto;font-size:11px;padding:2px"><option value="">+ list…</option>${listOpts()}</select></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No people yet – add the fleet manager, transport manager or director you speak to.</td></tr>'}</tbody></table></div></div>
       <div class="card" style="margin:0 0 10px"><h3 style="margin-top:0">Mailing lists</h3><div>${lists.map((l) => `<span class="pill" style="margin:0 4px 4px 0">${esc(l.name)}</span>`).join('') || '<span class="muted small">Not on any list.</span>'}</div>
         <div style="display:flex;gap:6px;margin-top:6px"><select id="rp_ls" style="width:auto">${listOpts()}</select><button class="mini" id="rp_lsg">Add company to list</button></div></div>
@@ -256,6 +277,7 @@
       if ($('pp_del')) $('pp_del').onclick = async () => { if (!confirm('Delete ' + (c.name || 'this person') + '?')) return; await api('crm_contacts?id=eq.' + c.id, { method: 'DELETE' }); await reopen(); };
       $('pp_go').onclick = async () => { const b = { customer: p.name, name: $('pp_n').value.trim() || null, job_title: $('pp_t').value.trim() || null, role: $('pp_r').value, email: $('pp_e').value.trim() || null, phone: $('pp_p').value.trim() || null, mobile: $('pp_m').value.trim() || null,
           linkedin: $('pp_l').value.trim() || null, info_source: $('pp_s').value.trim() || null, unsubscribed: $('pp_u').checked, unsubscribed_at: $('pp_u').checked ? (c.unsubscribed_at || new Date().toISOString()) : null };
+        b.email_status = !b.email ? null : (b.email === c.email ? c.email_status || 'Entered' : 'Entered');
         if (!b.name && !b.email) { $('pp_msg').textContent = 'Add a name or email.'; return; }
         try { if (c.id) await patch('crm_contacts?id=eq.' + c.id, b); else await post('crm_contacts', Object.assign(b, { kind: 'Prospect', source: 'Manual' })); await reopen(); } catch (e) { $('pp_msg').textContent = 'Could not save: ' + e.message; } };
     };
