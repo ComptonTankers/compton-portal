@@ -114,6 +114,7 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <div id="app">
 <div class="mb"><button id="menu" type="button">Menu</button><img src="assets/compton-logo.png" alt="Compton Tankers" style="height:30px;background:#fff;border-radius:6px;padding:3px 8px"></div>
 <aside id="side"><div class="brand"><a href="#/home" data-r="" style="background:#fff;padding:10px 12px;margin:0;display:block"><img src="assets/compton-logo.png" alt="Compton Tankers" style="height:46px;display:block"></a></div>
+<a href="#/p-mydash" data-r="p-mydash" style="font-weight:700">My dashboard</a>
 <a href="#/home" data-r="home">Overview</a>
 <input id="navq" class="navq" placeholder="Find a page…" autocomplete="off">
 <div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">9</span></button><div class="nb">
@@ -471,7 +472,7 @@ const routes={fleet:el=>embed(el,'dashboard/'),analyser:pageAnalyser,hp:pageHP,h
 window.CT.routes=routes;
 /* ---------- areas: some people only use Hire, Sales or Parking (Admin › Users) ---------- */
 const AREA_HOME={hire:'p-availability',sales:'p-salesov',parking:'p-parkov'};
-function areasFor(r,q){if(/^p-park|^p-yard$/.test(r))return['parking'];if(['p-salesov','p-sales','p-stock','inspections','p-shipments'].includes(r))return['sales'];if(r==='p-invoices')return['sales','parking'];
+function areasFor(r,q){if(r==='p-mydash')return['hire','sales','parking'];if(/^p-park|^p-yard$/.test(r))return['parking'];if(['p-salesov','p-sales','p-stock','inspections','p-shipments'].includes(r))return['sales'];if(r==='p-invoices')return['sales','parking'];
  if(r==='p-specs')return['hire','sales'];if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets','analyser','p-asset','p-workshop','p-compliance','p-hirechecks','p-hirecheck','p-hireinvoicing','p-fleetreports'].includes(r))return['hire'];return null}
 function allowed(r,q){const me=window.CT.me;if(!me||!me.areas||!me.areas.length||me.role==='admin')return true;const a=areasFor(r,q);return !!a&&a.some(x=>me.areas.includes(x))}
 function applyAreas(){const me=window.CT.me,lim=me&&me.areas&&me.areas.length&&me.role!=='admin';
@@ -526,7 +527,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="orders.js?v=20"></script>
 <script src="pipeline.js?v=7"></script>
 <script src="sales.js?v=9"></script>
-<script src="crm.js?v=9"></script>
+<script src="crm.js?v=9"></script><script src="mydash.js?v=1"></script>
 <script src="prospects.js?v=5"></script>
 <script src="parking.js?v=5"></script>
 <script src="parkmap.js?v=21"></script>
