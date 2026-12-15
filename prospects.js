@@ -14,11 +14,12 @@
   const SCOL = { 'Not contacted': '#64748B', Researching: '#7C3AED', Contacted: '#164698', Interested: '#0E9F6E', 'Meeting booked': '#F15C16', 'Not interested': '#9CA3AF', Converted: '#15803D' };
   const SEGS = ['Waste & industrial', 'Fuel & energy'];
   const PRI = { A: ['#B91C1C', 'A – go now'], B: ['#B45309', 'B – this quarter'], C: ['#64748B', 'C – later'] };
-  let P = [], EV = [], TK = [], ME = '', F = { seg: '', pri: '', st: '', q: '', view: 'list' };
+  let P = [], EV = [], TK = [], CT = [], LISTS = [], MEM = [], ME = '', F = { seg: '', pri: '', st: '', q: '', view: 'list' };
 
   async function load() {
     [P, EV, TK] = await Promise.all([api('crm_customers?select=*&or=(lifecycle.eq.Target,source.eq.Research,prospect_status.not.is.null)&order=name.asc'),
       api('crm_events?select=id,customer,event_date,kind,subject,outcome,logged_by&order=event_date.desc,id.desc').catch(() => []), api('crm_tasks?select=id,customer,title,due_date,status&status=eq.Open').catch(() => [])]);
+    [CT, LISTS, MEM] = await Promise.all([api('crm_contacts?select=*&order=name.asc').catch(() => []), api('crm_lists?select=*&order=name.asc').catch(() => []), api('crm_list_members?select=*').catch(() => [])]);
     try { const s = await X.session(), st = s && s.user ? await api('staff?select=name&user_id=eq.' + s.user.id) : []; ME = (st[0] && st[0].name) || (s && s.user && s.user.email) || ''; } catch (e) { ME = ''; }
   }
   const lastEv = (p) => EV.find((e) => key(e.customer) === key(p.name));
@@ -47,7 +48,7 @@
         <select id="pr_pri" style="width:auto"><option value="">Any priority</option>${Object.entries(PRI).map(([k, [, l]]) => `<option value="${k}" ${F.pri === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select id="pr_st" style="width:auto"><option value="">Any status</option>${STATUS.map((s) => `<option ${F.st === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
         <input id="pr_q" placeholder="Search name, region, why…" value="${esc(F.q)}" style="width:200px">
-        <span style="margin-left:auto;display:flex;gap:6px"><button class="mini ${F.view === 'list' ? 'pri2' : ''}" data-v="list">List</button><button class="mini ${F.view === 'board' ? 'pri2' : ''}" data-v="board">Board</button><button class="mini pri2" id="pr_add">+ Add a target</button></span></div>
+        <span style="margin-left:auto;display:flex;gap:6px"><button class="mini ${F.view === 'list' ? 'pri2' : ''}" data-v="list">List</button><button class="mini ${F.view === 'board' ? 'pri2' : ''}" data-v="board">Board</button><button class="mini ${F.view === 'lists' ? 'pri2' : ''}" data-v="lists">Mailing lists (${LISTS.length})</button><button class="mini pri2" id="pr_add">+ Add a target</button></span></div>
       <div id="pr_form"></div><div id="pr_body"></div>`;
     el.querySelectorAll('[data-seg]').forEach((b) => (b.onclick = () => { F.seg = b.dataset.seg; draw(el); }));
     el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { F.view = b.dataset.v; draw(el); }));
@@ -55,21 +56,25 @@
     $('pr_st').onchange = () => { F.st = $('pr_st').value; draw(el); };
     $('pr_q').oninput = () => { F.q = $('pr_q').value; clearTimeout(window.__prq); window.__prq = setTimeout(() => { draw(el); const i = $('pr_q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
     $('pr_add').onclick = () => addForm(el);
+    if (F.view === 'lists') return listsView($('pr_body'), el);
+    $('pr_body').insertAdjacentHTML('beforebegin', `<div class="small" style="margin:-4px 0 8px;display:flex;gap:6px;align-items:center">Add these ${sel.length} companies to a mailing list: <select id="pr_bl" style="width:auto">${listOpts()}</select><button class="mini" id="pr_bg">Add</button><span id="pr_bm"></span></div>`);
+    $('pr_bg').onclick = async () => { const id = await pickList($('pr_bl').value); if (!id) return; let n = 0; for (const p of sel) if (!MEM.some((m) => m.list_id === id && m.customer === p.name && !m.contact_id)) { await post('crm_list_members', { list_id: id, customer: p.name, added_by: ME || null }); n++; } await load(); $('pr_bm').textContent = n + ' added ✓'; };
     (F.view === 'board' ? board : list)($('pr_body'), sel, el);
   }
 
   const priPill = (p) => p.priority ? `<span class="pill" style="background:${PRI[p.priority][0]}1a;color:${PRI[p.priority][0]};font-weight:700">${p.priority}</span>` : '';
   const stSel = (p) => `<select data-st="${esc(p.name)}" style="width:auto;font-size:12px;padding:3px 6px;border-left:4px solid ${SCOL[status(p)]}">${STATUS.map((s) => `<option ${s === status(p) ? 'selected' : ''}>${s}</option>`).join('')}</select>`;
-  const openLink = (p) => `<a href="#/p-crm?c=${encodeURIComponent(key(p.name))}" data-cn="${esc(p.name)}"><b>${esc(p.name)}</b></a>`;
+  const openLink = (p) => `<a href="#" data-rec="${esc(p.name)}"><b>${esc(p.name)}</b></a>`;
+  const people = (p) => CT.filter((c) => key(c.customer) === key(p.name));
 
   function list(box, sel, el) {
     const t = today();
-    box.innerHTML = `<div class="card"><div class="box2"><table><thead><tr><th>Company</th><th>Pri</th><th>Sector</th><th>Region</th><th>Why they fit</th><th>Last contact</th><th>Next step</th><th>Status</th><th></th></tr></thead><tbody>
+    box.innerHTML = `<div class="card"><div class="box2"><table><thead><tr><th>Company</th><th>Pri</th><th>Sector</th><th>Region</th><th>Fleet</th><th>People</th><th>Why they fit</th><th>Last contact</th><th>Next step</th><th>Status</th><th></th></tr></thead><tbody>
       ${sel.map((p) => { const e = lastEv(p), k = nextTask(p); return `<tr><td>${openLink(p)}${p.website ? `<div class="small"><a href="https://${esc(p.website)}" target="_blank" rel="noopener">${esc(p.website)}</a></div>` : ''}</td><td>${priPill(p)}</td>
-        <td class="small">${esc(p.segment || '')}<div class="muted">${esc(p.subsector || '')}</div></td><td class="small">${esc(p.region || '')}</td><td class="small" style="max-width:340px">${esc(p.why_fit || '')}</td>
+        <td class="small">${esc(p.segment || '')}<div class="muted">${esc(p.subsector || '')}</div></td><td class="small">${esc(p.region || '')}</td><td class="small">${esc(p.est_fleet || '')}</td><td class="small">${people(p).length ? people(p).length + ' ' + (people(p).length === 1 ? 'person' : 'people') : '<span class="muted">–</span>'}${p.phone ? '<div>' + esc(p.phone) + '</div>' : ''}</td><td class="small" style="max-width:300px">${esc(p.why_fit || '')}</td>
         <td class="small">${e ? fd(e.event_date) + ' · ' + esc(e.kind || '') + (e.outcome ? '<div class="muted">' + esc(e.outcome).slice(0, 60) + '</div>' : '') : '<span class="muted">never</span>'}</td>
         <td class="small" style="${k && k.due_date && k.due_date < t ? 'color:#B91C1C;font-weight:600' : ''}">${k ? fd(k.due_date) + ' – ' + esc(k.title) : ''}</td><td>${stSel(p)}</td>
-        <td style="white-space:nowrap"><button class="mini" data-log="${esc(p.name)}">Log call</button> ${status(p) !== 'Converted' ? `<button class="mini" data-deal="${esc(p.name)}">→ Deal</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">No targets match.</td></tr>'}</tbody></table></div></div>`;
+        <td style="white-space:nowrap"><button class="mini" data-log="${esc(p.name)}">Log call</button> ${status(p) !== 'Converted' ? `<button class="mini" data-deal="${esc(p.name)}">→ Deal</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="11" class="empty">No targets match.</td></tr>'}</tbody></table></div></div>`;
     wire(box, el);
   }
 
@@ -90,7 +95,7 @@
 
   function wire(box, el) {
     box.querySelectorAll('[data-st]').forEach((s) => (s.onchange = async () => { await setStatus(s.dataset.st, s.value); draw(el); }));
-    box.querySelectorAll('[data-cn]').forEach((a) => (a.onclick = () => sessionStorage.setItem('ct_cname_' + key(a.dataset.cn), a.dataset.cn)));
+    box.querySelectorAll('[data-rec]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); record(el, P.find((p) => p.name === a.dataset.rec)); }));
     box.querySelectorAll('[data-log]').forEach((b) => (b.onclick = () => logForm(el, P.find((p) => p.name === b.dataset.log))));
     box.querySelectorAll('[data-deal]').forEach((b) => (b.onclick = () => dealForm(el, P.find((p) => p.name === b.dataset.deal))));
   }
@@ -152,5 +157,109 @@
         region: $('ad_r').value.trim() || null, website: $('ad_w').value.trim().replace(/^https?:\/\//, '') || null, priority: $('ad_p').value, why_fit: $('ad_y').value.trim() || null, prospect_status: 'Not contacted' }) }); await load(); draw(el); }
       catch (e) { $('ad_m').textContent = 'Could not add: ' + e.message; }
     };
+  }
+
+  // ---------------- mailing lists ----------------
+  const listOpts = () => LISTS.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('') + '<option value="new">+ New list…</option>';
+  async function pickList(v) {
+    if (v !== 'new') return +v;
+    const n = (prompt('Name of the new mailing list') || '').trim(); if (!n) return null;
+    const [r] = await post('crm_lists', { name: n, created_by: ME || null }, true); LISTS.push(r); return r.id;
+  }
+  const memRows = (l) => MEM.filter((m) => m.list_id === l.id);
+  function listPeople(l) {   // every reachable person on the list: named people, or the company's general email
+    const out = [];
+    for (const m of memRows(l)) {
+      const p = P.find((x) => x.name === m.customer) || { name: m.customer };
+      if (m.contact_id) { const c = CT.find((x) => x.id === m.contact_id); if (c) out.push({ p, c }); continue; }
+      const ppl = people(p).filter((c) => c.email);
+      if (ppl.length) ppl.forEach((c) => out.push({ p, c })); else out.push({ p, c: null });
+    }
+    return out;
+  }
+  function listsView(box, el) {
+    box.innerHTML = `<div class="card"><h3 style="margin-top:0">Mailing lists</h3><div class="hint">Add companies or people to lists from the Prospects list, the board or a company’s record. Export gives everyone with an email, leaving out anyone marked unsubscribed. For marketing emails to businesses, always include an unsubscribe line and honour it here.</div>
+      <div class="box2" style="margin-top:8px"><table><thead><tr><th>List</th><th class="n">Companies</th><th class="n">People with email</th><th class="n">Company emails only</th><th></th></tr></thead><tbody>
+      ${LISTS.map((l) => { const lp = listPeople(l), comp = new Set(memRows(l).map((m) => m.customer)); return `<tr><td><b>${esc(l.name)}</b>${l.description ? '<div class="small muted">' + esc(l.description) + '</div>' : ''}</td><td class="n">${comp.size}</td>
+        <td class="n">${lp.filter((x) => x.c && x.c.email && !x.c.unsubscribed).length}</td><td class="n">${lp.filter((x) => !x.c && x.p.email).length}</td>
+        <td style="white-space:nowrap"><button class="mini" data-lv="${l.id}">View</button> <button class="mini" data-lx="${l.id}">Export CSV</button> <button class="mini" data-ld="${l.id}">Delete</button></td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">No lists yet.</td></tr>'}</tbody></table></div>
+      <div style="display:flex;gap:6px;margin-top:8px"><input id="ls_n" placeholder="New list name, e.g. Fuel distributors – January mailer" style="max-width:360px"><button class="mini pri2" id="ls_add">Create list</button></div><div id="ls_view"></div></div>`;
+    $('ls_add').onclick = async () => { const n = $('ls_n').value.trim(); if (!n) return; await post('crm_lists', { name: n, created_by: ME || null }); await load(); listsView(box, el); };
+    box.querySelectorAll('[data-ld]').forEach((b) => (b.onclick = async () => { const l = LISTS.find((x) => x.id === +b.dataset.ld); if (!confirm('Delete the list “' + l.name + '”? The companies and people stay in the CRM.')) return; await api('crm_lists?id=eq.' + l.id, { method: 'DELETE' }); await load(); listsView(box, el); }));
+    box.querySelectorAll('[data-lx]').forEach((b) => (b.onclick = () => { const l = LISTS.find((x) => x.id === +b.dataset.lx);
+      const rows = [['List', 'Company', 'Name', 'Job title', 'Email', 'Phone', 'Sector', 'Region', 'Priority', 'Status']];
+      listPeople(l).forEach(({ p, c }) => { if (c && c.unsubscribed) return; const em = c ? c.email : p.email; if (!em) return; rows.push([l.name, p.name, c ? c.name : '', c ? c.job_title || c.role || '' : '', em, (c && (c.phone || c.mobile)) || p.phone || '', p.segment || '', p.region || '', p.priority || '', status(p)]); });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.map((r) => r.map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n')], { type: 'text/csv' })); a.download = l.name + '.csv'; a.click(); }));
+    box.querySelectorAll('[data-lv]').forEach((b) => (b.onclick = () => { const l = LISTS.find((x) => x.id === +b.dataset.lv), lp = listPeople(l);
+      $('ls_view').innerHTML = `<h4 style="margin-top:14px">${esc(l.name)}</h4><div class="box2"><table><thead><tr><th>Company</th><th>Person</th><th>Email</th><th>Phone</th><th></th></tr></thead><tbody>${lp.map(({ p, c }) => `<tr style="${c && c.unsubscribed ? 'opacity:.5' : ''}"><td><a href="#" data-rec="${esc(p.name)}">${esc(p.name)}</a></td><td>${c ? esc(c.name) + (c.job_title ? '<div class="small muted">' + esc(c.job_title) + '</div>' : '') : '<span class="muted">company</span>'}</td><td class="small">${esc((c ? c.email : p.email) || '')}${c && c.unsubscribed ? ' <span class="pill">unsubscribed</span>' : ''}</td><td class="small">${esc((c && (c.phone || c.mobile)) || p.phone || '')}</td>
+        <td><a href="#" data-lrm="${esc(p.name)}|${c ? c.id : ''}" class="small">Remove</a></td></tr>`).join('') || '<tr><td colspan="5" class="empty">Empty.</td></tr>'}</tbody></table></div>`;
+      $('ls_view').querySelectorAll('[data-rec]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); record(el, P.find((p) => p.name === a.dataset.rec)); }));
+      $('ls_view').querySelectorAll('[data-lrm]').forEach((a) => (a.onclick = async (e) => { e.preventDefault(); const [cu, cid] = a.dataset.lrm.split('|');
+        const m = MEM.find((x) => x.list_id === l.id && x.customer === cu && (cid ? x.contact_id === +cid : !x.contact_id)) || MEM.find((x) => x.list_id === l.id && x.customer === cu);
+        if (m) await api('crm_list_members?id=eq.' + m.id, { method: 'DELETE' }); await load(); listsView(box, el); }));
+    }));
+  }
+
+  // ---------------- the company record ----------------
+  function record(el, p) {
+    if (!p) return;
+    let d = document.getElementById('pr_rec'); if (!d) { d = document.createElement('div'); d.id = 'pr_rec'; document.body.appendChild(d); }
+    const ppl = people(p), evs = EV.filter((e) => key(e.customer) === key(p.name)), tks = TK.filter((t) => key(t.customer) === key(p.name)), lists = LISTS.filter((l) => MEM.some((m) => m.list_id === l.id && m.customer === p.name));
+    const f = (k, l, ph, wide) => `<div ${wide ? 'style="grid-column:1/-1"' : ''}><label>${l}</label><input data-pf="${k}" value="${esc(p[k] || '')}" placeholder="${esc(ph || '')}"></div>`;
+    d.innerHTML = `<div style="position:fixed;inset:0;background:rgba(8,41,86,.35);z-index:900" data-x></div><div style="position:fixed;top:0;right:0;bottom:0;width:min(820px,100vw);background:#fff;z-index:901;overflow:auto;box-shadow:-6px 0 24px rgba(8,41,86,.25);padding:18px 22px">
+      <div style="display:flex;gap:10px;align-items:start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${priPill(p)}<h2 style="margin:0">${esc(p.name)}</h2></div>
+        <div class="small muted">${esc([p.segment, p.subsector, p.region].filter(Boolean).join(' · '))}</div></div><button class="mini" data-x>✕ Close</button></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">${stSel(p)}<button class="mini" data-log="${esc(p.name)}">Log call</button>${status(p) !== 'Converted' ? `<button class="mini" data-deal="${esc(p.name)}">→ Deal</button>` : ''}
+        ${p.website ? `<a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://${esc(p.website)}">Website ↗</a>` : ''}${p.company_no ? `<a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://find-and-update.company-information.service.gov.uk/company/${esc(p.company_no)}/officers">Companies House ↗</a>` : ''}
+        <a class="mini" style="text-decoration:none" href="#/p-crm?c=${encodeURIComponent(key(p.name))}">Full customer page</a></div>
+      <div class="tiles" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px">
+        <div class="card" style="margin:0;padding:10px"><div class="small muted">Estimated fleet</div><b>${esc(p.est_fleet || '–')}</b></div>
+        <div class="card" style="margin:0;padding:10px"><div class="small muted">Switchboard</div><b>${p.phone ? `<a href="tel:${esc(p.phone.replace(/\s/g, ''))}">${esc(p.phone)}</a>` : '–'}</b></div>
+        <div class="card" style="margin:0;padding:10px"><div class="small muted">General email</div><b>${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '–'}</b></div>
+        <div class="card" style="margin:0;padding:10px"><div class="small muted">People on file</div><b>${ppl.length}</b></div></div>
+      <div class="card" style="margin:0 0 10px"><h3 style="margin-top:0">Why they fit</h3><div>${esc(p.why_fit || '–')}</div>${p.fleet_notes ? `<div class="small" style="margin-top:6px"><b>Fleet notes:</b> ${esc(p.fleet_notes)}</div>` : ''}
+        ${p.research_sources ? `<div class="small muted" style="margin-top:6px">Sources: ${esc(p.research_sources)}${p.researched_at ? ' · researched ' + fd(p.researched_at) : ''}</div>` : ''}</div>
+      <div class="card" style="margin:0 0 10px"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">People</h3><span class="small muted">directors, fleet and operations contacts</span><button class="mini" id="rp_padd" style="margin-left:auto">+ Add a person</button></div>
+        <div id="rp_pform"></div><div class="box2" style="margin-top:6px"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th><th>Source</th><th></th></tr></thead><tbody>
+        ${ppl.map((c) => `<tr style="${c.unsubscribed ? 'opacity:.55' : ''}"><td><b>${esc(c.name || '')}</b>${c.linkedin ? ` <a href="${esc(c.linkedin)}" target="_blank" rel="noopener" class="small">in</a>` : ''}</td><td class="small">${esc(c.job_title || c.role || '')}</td>
+          <td class="small">${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '<span class="muted">–</span>'}${c.unsubscribed ? ' <span class="pill">unsubscribed</span>' : ''}</td><td class="small">${esc(c.phone || c.mobile || '')}</td><td class="small muted">${esc(c.info_source || c.source || '')}</td>
+          <td style="white-space:nowrap"><button class="mini" data-pe="${c.id}">Edit</button> <select data-pl="${c.id}" style="width:auto;font-size:11px;padding:2px"><option value="">+ list…</option>${listOpts()}</select></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No people yet – add the fleet manager, transport manager or director you speak to.</td></tr>'}</tbody></table></div></div>
+      <div class="card" style="margin:0 0 10px"><h3 style="margin-top:0">Mailing lists</h3><div>${lists.map((l) => `<span class="pill" style="margin:0 4px 4px 0">${esc(l.name)}</span>`).join('') || '<span class="muted small">Not on any list.</span>'}</div>
+        <div style="display:flex;gap:6px;margin-top:6px"><select id="rp_ls" style="width:auto">${listOpts()}</select><button class="mini" id="rp_lsg">Add company to list</button></div></div>
+      <div class="card" style="margin:0 0 10px"><h3 style="margin-top:0">Activity</h3>${tks.map((t) => `<div class="small" style="padding:3px 0;${t.due_date && t.due_date < today() ? 'color:#B91C1C' : ''}">▶ <b>${fd(t.due_date)}</b> ${esc(t.title)} <span class="muted">(to do)</span></div>`).join('')}
+        ${evs.map((e) => `<div style="padding:6px 0;border-top:1px solid #eef1f5"><div class="small"><b>${fd(e.event_date)} · ${esc(e.kind || '')}</b>${e.logged_by ? ' <span class="muted">by ' + esc(e.logged_by) + '</span>' : ''}</div><div>${esc(e.outcome || e.subject || '')}</div></div>`).join('') || '<div class="muted small">Nothing logged yet.</div>'}</div>
+      <div class="card" style="margin:0 0 10px"><h3 style="margin-top:0">Company details</h3><div class="form" style="grid-template-columns:1fr 1fr">
+        ${f('website', 'Website', 'example.co.uk')}${f('phone', 'Switchboard')}${f('email', 'General email')}${f('company_no', 'Company number')}${f('address', 'Address', '', 1)}${f('est_fleet', 'Estimated fleet', 'e.g. 40 vacuum tankers')}${f('depots', 'Depots')}${f('linkedin', 'LinkedIn page')}
+        <div><label>Priority</label><select data-pf="priority">${Object.entries(PRI).map(([k, [, l]]) => `<option value="${k}" ${p.priority === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${f('subsector', 'Type of business')}${f('region', 'Region')}
+        <div style="grid-column:1/-1"><label>Why they fit</label><textarea data-pf="why_fit" rows="2">${esc(p.why_fit || '')}</textarea></div><div style="grid-column:1/-1"><label>Fleet notes</label><textarea data-pf="fleet_notes" rows="2">${esc(p.fleet_notes || '')}</textarea></div></div>
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="pri2" id="rp_save">Save details</button><span id="rp_m" class="small"></span></div></div></div>`;
+    const close = () => { d.innerHTML = ''; };
+    d.querySelectorAll('[data-x]').forEach((x) => (x.onclick = close));
+    const reopen = async () => { await load(); draw(el); record(el, P.find((x) => x.name === p.name)); };
+    d.querySelectorAll('[data-st]').forEach((s) => (s.onchange = async () => { await setStatus(p.name, s.value); await reopen(); }));
+    d.querySelectorAll('[data-log]').forEach((b) => (b.onclick = () => { close(); logForm(el, p); }));
+    d.querySelectorAll('[data-deal]').forEach((b) => (b.onclick = () => { close(); dealForm(el, p); }));
+    $('rp_save').onclick = async () => { const b = {}; d.querySelectorAll('[data-pf]').forEach((x) => (b[x.dataset.pf] = x.value.trim() || null)); if (b.website) b.website = b.website.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      try { await patch('crm_customers?name=eq.' + encodeURIComponent(p.name), Object.assign(b, { updated_at: new Date().toISOString() })); $('rp_m').textContent = 'Saved ✓'; await reopen(); } catch (e) { $('rp_m').textContent = 'Could not save: ' + e.message; } };
+    $('rp_lsg').onclick = async () => { const id = await pickList($('rp_ls').value); if (!id) return; if (!MEM.some((m) => m.list_id === id && m.customer === p.name && !m.contact_id)) await post('crm_list_members', { list_id: id, customer: p.name, added_by: ME || null }); await reopen(); };
+    d.querySelectorAll('[data-pl]').forEach((s) => (s.onchange = async () => { if (!s.value) return; const id = await pickList(s.value); if (!id) return; const cid = +s.dataset.pl;
+      if (!MEM.some((m) => m.list_id === id && m.contact_id === cid)) await post('crm_list_members', { list_id: id, customer: p.name, contact_id: cid, email: (CT.find((c) => c.id === cid) || {}).email || null, added_by: ME || null }); await reopen(); }));
+    const personForm = (c) => { c = c || {};
+      $('rp_pform').innerHTML = `<div class="form" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end;margin-top:8px;padding:10px;background:#F3F5F8;border-radius:8px">
+        <div><label>Name</label><input id="pp_n" value="${esc(c.name || '')}"></div><div><label>Job title</label><input id="pp_t" value="${esc(c.job_title || '')}" placeholder="e.g. Fleet Manager"></div>
+        <div><label>Type</label><select id="pp_r">${['Director', 'Fleet', 'Operations', 'Transport', 'Procurement', 'Accounts', 'Other'].map((r) => `<option ${r === c.role ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+        <div><label>Email</label><input id="pp_e" type="email" value="${esc(c.email || '')}"></div><div><label>Phone</label><input id="pp_p" value="${esc(c.phone || '')}"></div><div><label>Mobile</label><input id="pp_m" value="${esc(c.mobile || '')}"></div>
+        <div><label>LinkedIn</label><input id="pp_l" value="${esc(c.linkedin || '')}"></div><div><label>Where it came from</label><input id="pp_s" value="${esc(c.info_source || '')}" placeholder="e.g. met at show, their website"></div>
+        <div><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pp_u" ${c.unsubscribed ? 'checked' : ''} style="width:auto"> Unsubscribed / do not email</label></div>
+        <div style="grid-column:1/-1;display:flex;gap:6px"><button class="mini pri2" id="pp_go">Save person</button>${c.id ? '<button class="mini" id="pp_del">Delete</button>' : ''}<button class="mini" id="pp_x">Cancel</button><span id="pp_msg" class="small"></span></div></div>`;
+      $('pp_x').onclick = () => ($('rp_pform').innerHTML = '');
+      if ($('pp_del')) $('pp_del').onclick = async () => { if (!confirm('Delete ' + (c.name || 'this person') + '?')) return; await api('crm_contacts?id=eq.' + c.id, { method: 'DELETE' }); await reopen(); };
+      $('pp_go').onclick = async () => { const b = { customer: p.name, name: $('pp_n').value.trim() || null, job_title: $('pp_t').value.trim() || null, role: $('pp_r').value, email: $('pp_e').value.trim() || null, phone: $('pp_p').value.trim() || null, mobile: $('pp_m').value.trim() || null,
+          linkedin: $('pp_l').value.trim() || null, info_source: $('pp_s').value.trim() || null, unsubscribed: $('pp_u').checked, unsubscribed_at: $('pp_u').checked ? (c.unsubscribed_at || new Date().toISOString()) : null };
+        if (!b.name && !b.email) { $('pp_msg').textContent = 'Add a name or email.'; return; }
+        try { if (c.id) await patch('crm_contacts?id=eq.' + c.id, b); else await post('crm_contacts', Object.assign(b, { kind: 'Prospect', source: 'Manual' })); await reopen(); } catch (e) { $('pp_msg').textContent = 'Could not save: ' + e.message; } };
+    };
+    $('rp_padd').onclick = () => personForm(null);
+    d.querySelectorAll('[data-pe]').forEach((b) => (b.onclick = () => personForm(CT.find((c) => c.id === +b.dataset.pe))));
   }
 })();
