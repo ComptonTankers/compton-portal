@@ -27,6 +27,7 @@
   const depText = (a) => (+a.deposit_weeks > 0 ? a.deposit_weeks + ' weeks’ hire – ' + gbp(a.deposit || 0) : +a.deposit ? gbp(a.deposit) : 'None');
   const noticeFor = (hireType) => (/spot/i.test(hireType || '') ? 'spot14' : 'contract1m');
   Object.assign(W.CT, { NOTICE, noticeText, noticeEnd, noticeFor });
+  W.CT.depText = depText;
 
   function sections(u) {   // product specification: boxes from the product record, else the key-spec line split into bullets
     const s = Array.isArray(u.spec_sections) ? u.spec_sections.filter((x) => x && (x.items || []).some(Boolean)) : [];
@@ -166,7 +167,8 @@
 
   // full HTML document; o = { base, style:'pack'|'classic', print:true|false }
   W.CT.agreementDoc = function (a, o) {
-    o = Object.assign({ base: '', style: a.doc_style || 'pack', print: true }, o || {});
+    o = Object.assign({ base: '', style: a.doc_style || 'house', print: true }, o || {});
+    if ((o.style === 'house' || !['classic', 'pack', 'standard'].includes(o.style)) && W.CT.hireAgreementDoc) return W.CT.hireAgreementDoc(a, o);
     const st = ['classic', 'pack', 'standard'].includes(o.style) ? o.style : 'pack';
     return `<!doctype html><html><head><meta charset="utf-8"><title>Hire agreement ${esc(a.ref || '')} – ${esc(a.customer || '')}</title><style>${CSS[st]}@media screen{body{background:#eef1f5}.pg,.terms{background:#fff;margin:12px auto;max-width:210mm;box-shadow:0 2px 10px rgba(0,0,0,.08)}body{max-width:200mm;margin:14px auto;background:#fff;padding:14px}}</style></head><body>
       ${st === 'classic' ? classic(a, o) : st === 'pack' ? pack(a, o) : standard(a, o)}${terms()}${o.print ? '<script>window.onload=function(){setTimeout(function(){window.print()},500)}<\/script>' : ''}</body></html>`;

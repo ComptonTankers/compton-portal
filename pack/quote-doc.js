@@ -470,6 +470,129 @@
 
   /* ================= PARKING AGREEMENT – the quotation framework (cover, cards, navy/orange) for a licence to park =================
      a = park_agreements row + { site_name, site_location, terms, rules[], map: { plan, bays[] }, people[] }   o = { base, print, who } */
+  /* HIRE AGREEMENT in the house style (same build as the quotation and the parking agreement): cover, the agreement,
+     one page per unit, charges and signatures, then the Master Hire Agreement terms flowing over as many pages as needed.
+     W.CT.hireAgreementDoc(a, { base, print }) → full HTML document. Every data point of the older layouts is kept. */
+  W.CT.hireAgreementDoc = function (a, o) {
+    o = Object.assign({ base: '', print: true }, o || {});
+    const base = o.base, P = base + 'pack/brand-kit/', FT = SH - 84, U = (a.units || []).filter((u) => u && (u.unit || u.description));
+    const wk = U.reduce((t, u) => t + (+u.weekly_rate || 0), 0), spot = /spot/i.test(a.hire_type || ''), mo = wk * 52 / 12;
+    const ref = esc(a.ref || 'Draft'), YARD = 'Tanker Rent UK Ltd, Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS';
+    const notice = W.CT.noticeText ? W.CT.noticeText(a) : (a.notice_days ? a.notice_days + ' days’ written notice' : 'N/A');
+    const dep = W.CT.depText ? W.CT.depText(a) : (+a.deposit ? gbp2(a.deposit) : 'None');
+    const term = a.min_term_months ? 'Minimum ' + a.min_term_months + ' month' + (+a.min_term_months === 1 ? '' : 's') : (spot ? 'Spot hire' : 'No minimum term');
+    const LOGOS = (h) => `<span style="display:flex;align-items:center;gap:12px"><img src="${base}assets/tanker-rent-logo.png" alt="Tanker Rent UK" style="height:${Math.round(h * .72)}px;width:auto"><span style="width:1px;align-self:stretch;background:#D5DBE5"></span><img src="${P}compton-logo.png" alt="Compton Tankers" style="height:${h}px;width:auto"></span>`;
+    const HDR = `<div class="rule"></div><div class="a" style="right:22px;top:12px">${LOGOS(46)}</div>`;
+    const FOOT = `<div class="a" style="left:20px;top:${FT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
+      <div class="a" style="left:24px;top:${FT + 20}px;display:flex;gap:20px;align-items:center">${[['phone', C.phone + ', option 2'], ['mail', C.mail], ['web', C.web]].map(([k, x]) => `<span style="display:flex;align-items:center;gap:7px">${ico(k, 22)}<span style="font-size:11.5px;font-weight:600;color:var(--dk)">${x}</span></span>`).join('')}</div>
+      <div class="a" style="right:24px;top:${FT + 6}px;display:flex;flex-direction:column;gap:2px">${[[UK, 'Leighton Buzzard'], [UK, 'Ellesmere Port'], [ZA, 'Mpumalanga']].map(([f, x]) => `<div style="display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--dk)">${f}${x}</div>`).join('')}</div>
+      <div class="a" style="left:0;top:${SH - 28}px;width:${SW}px;height:28px;background:#0F3A85;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:#fff;white-space:nowrap">${W.CT.divLine ? W.CT.divLine('hire') : 'Compton Tankers · Tanker Hire · Tanker Sales · HGV Parking · Tanker Workshops'}</div>`;
+    const kv = (rows) => rows.filter((r) => r[1] != null && r[1] !== '').map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('');
+    const card = (k, title, inner, style) => `<div class="card" style="${style || ''}"><div class="hd">${ico(k, 30)}<h3>${title}</h3></div><div class="ul"></div>${inner}</div>`;
+    const head = (t, sub) => `<div class="a" style="left:24px;top:88px;width:${SW - 330}px"><div class="h1">${t}</div>${sub ? `<div class="or" style="margin-top:6px">${sub}</div>` : ''}</div>`;
+    const box = (icon, title, sub) => `<div style="background:#F4F7FC;border:1px solid var(--line);border-left:4px solid var(--or);border-radius:6px;padding:7px 11px;display:flex;gap:9px;align-items:flex-start">${ico(icon, 24)}<div style="font-size:9.5px;line-height:1.45;color:var(--grey)"><b style="color:var(--dk);font-size:10.5px">${title}</b>${sub ? '<br>' + sub : ''}</div></div>`;
+    const ben = (k, t, p) => `<div class="ben">${ico(k, 34)}<div><div class="bt">${t}</div><div class="bp">${p}</div></div></div>`, BT = SH - 150;
+    const ccy = (v) => (v === '' || v == null || isNaN(+v) ? '' : (+v % 1 ? gbp2(v) : gbp(v)));
+    const catOf = (u) => [u.code, u.category].filter(Boolean).join(' – ');
+
+    // ---- page 1: cover ----
+    const first = U[0] || {}, cats = [...new Set(U.map((u) => u.category).filter(Boolean))];
+    const title = U.length === 1 ? (first.description || first.category || 'Equipment hire') : U.length + ' units on hire';
+    const sub1 = U.length === 1 ? [first.category, first.unit].filter(Boolean).join(' · ') : cats.slice(0, 2).join(' · ') + (cats.length > 2 ? ' + more' : '');
+    const sub2 = [a.hire_type, term].filter(Boolean).join(' · ');
+    const hero = (U.find((u) => u.photo_url) || {}).photo_url || '';
+    const glance = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:28px">${[
+      ['calendar', 'Starts ' + (a.start_date ? fd(a.start_date) : 'on the agreed date'), a.initial_term_end ? 'Initial term to ' + fd(a.initial_term_end) : esc(term)],
+      ['terms', 'Notice', esc(notice)],
+      ['secure', 'Deposit / security', esc(dep)],
+      ['pin', a.delivery_location ? 'Delivered to your site' : 'Collect from our yard', esc(a.delivery_location || 'Compton’s Yard, Leighton Buzzard')],
+      ['workshop', 'Fleet number' + (U.length === 1 ? '' : 's'), esc(U.map((u) => u.unit).filter(Boolean).join(', ') || 'To be allocated')],
+      ['contact', 'Questions?', C.phone + ', option 2 · ' + C.mail]].map(([i, t, s]) => box(i, t, s)).join('')}</div>`;
+    const p1 = `<div class="sheet"><img class="a" src="${P}bg_swoosh.png" style="right:-150px;top:-240px;height:700px"><div class="a" style="right:34px;top:30px">${LOGOS(58)}</div>
+      <div class="a" style="left:40px;top:52px;height:44px;background:var(--or);color:#fff;font-weight:700;font-size:24px;display:flex;align-items:center;padding:0 22px">Hire agreement</div>
+      <div class="a" style="left:42px;top:112px;width:440px;font-size:11px;color:var(--grey);font-weight:500;line-height:1.5">Prepared for <b style="color:var(--dk)">${esc(a.customer || '')}</b><br>${ref}${a.start_date ? ' · starts ' + fd(a.start_date) : ''}</div>
+      <div class="a" style="left:40px;top:172px;width:${SW - 80}px">
+        <div id="c_t" style="font-size:40px;font-weight:700;color:var(--dk);letter-spacing:-.5px;line-height:1.1">${esc(title)}</div>
+        ${sub1 ? `<div style="font-size:19px;font-weight:700;color:var(--dk);margin-top:10px;text-transform:uppercase">${esc(sub1)}</div>` : ''}
+        ${sub2 ? `<div style="font-size:17px;font-weight:700;color:var(--or);margin-top:4px;text-transform:uppercase">${esc(sub2)}</div>` : ''}
+        <div style="display:flex;align-items:flex-end;gap:26px;margin-top:22px"><div style="font-size:52px;font-weight:700;color:var(--or);letter-spacing:-1px;line-height:1;white-space:nowrap">${ccy(wk) || '£0'}<span style="font-size:19px;color:var(--dk);font-weight:600;letter-spacing:0"> per week + VAT</span></div>
+          <div style="font-size:10.5px;color:var(--grey);line-height:1.6;padding-bottom:4px">${spot ? 'Spot hire – charged by the week, pro rata' : `<b style="color:var(--dk)">${gbp(mo)} a month</b> (× 52 ÷ 12)`}<br>Payment: ${esc(a.payment_terms || 'as agreed')}</div></div>
+        ${hero ? `<div id="c_h" style="margin-top:26px;height:420px"><img class="pic" src="${esc(hero)}" style="height:100%"></div>` : glance + (() => {
+          const hl = (U.length === 1 ? (first.spec_sections || []) : []).flatMap((x) => (x.items || []).filter(Boolean)).filter((i) => !/^(make|model|condition|chassis|cab type|body manufacturer|body model)\b/i.test(i)).slice(0, 8);
+          const txt = U.length === 1 ? (first.long_description || first.spec || '') : '';
+          const many = U.length > 1 ? `<table class="li cmp" style="margin-top:4px"><tr><th>Fleet no.</th><th style="text-align:left">Equipment</th><th>Per week</th></tr>${U.slice(0, 12).map((u) => `<tr><td style="white-space:nowrap"><b>${esc(u.unit || 'TBC')}</b></td><td style="text-align:left">${esc(u.description || u.category || '')}</td><td><b>${ccy(u.weekly_rate)}</b></td></tr>`).join('')}</table>${U.length > 12 ? `<div class="body" style="font-size:10px">+ ${U.length - 12} more – listed on page 2</div>` : ''}` : '';
+          return (txt || hl.length || many) ? `<div class="card" style="margin-top:14px;padding:14px 18px"><div class="hd">${ico(U.length > 1 ? 'capacity' : 'tick', 30)}<h3>${U.length > 1 ? 'THE EQUIPMENT' : 'ABOUT THE EQUIPMENT'}</h3></div><div class="ul"></div>${txt ? `<div class="body" style="font-size:10.5px;color:var(--dk);line-height:1.6">${nl(txt)}</div>` : ''}${hl.length ? `<ul class="tm" style="column-count:2;column-gap:22px;margin-top:8px">${hl.map((i) => { const m2 = /^([^:]{1,40}):\s*(.*)$/.exec(i); return `<li>${m2 ? `<span style="color:var(--grey)">${esc(m2[1])}:</span> <b style="font-weight:600">${esc(m2[2])}</b>` : esc(i)}</li>`; }).join('')}</ul>` : ''}${many}</div>` : ''; })()}</div>
+      <div class="a" style="left:20px;top:${BT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
+      <div class="a" style="left:24px;top:${BT + 16}px;width:${SW - 48}px"><div style="font-size:15px;font-weight:700;color:var(--dk)">STRAIGHTFORWARD HIRE FROM <span style="color:var(--or)">COMPTON TANKERS</span></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:12px">${ben('contact', 'ONE POINT OF CONTACT', 'One experienced contact from enquiry to off-hire.') + ben('fast', 'FAST RESPONSE', 'Clear availability, quick action, straight answers.') + ben('terms', 'FLEXIBLE TERMS', 'Short-term hire, long-term hire, rent to buy or outright purchase.') + ben('workshop', 'BACKED BY OUR WORKSHOPS', 'Maintenance, testing and breakdown support.')}</div></div>
+      <div class="a" style="left:0;top:${SH - 8}px;width:${SW}px;height:8px;background:var(--or)"></div></div>`;
+
+    // ---- page 2: the agreement ----
+    const addr = String(a.customer_address || '').split('\n').filter(Boolean).map(esc).join('<br>');
+    const hirer = card('contact', 'HIRER – THE CUSTOMER', kv([['Company', '<b>' + esc(a.customer || '') + '</b>'], ['Company no.', esc(a.company_no || '')], ['Address', addr], ['Contact', esc(a.contact_name || '')], ['Phone', esc(a.contact_phone || '')], ['Email', esc(a.contact_email || '')], ['Invoices to', esc(a.invoice_email || a.contact_email || '')]]));
+    const owner = card('secure', 'OWNER – COMPTON TANKERS', kv([['Company', '<b>Tanker Rent UK Ltd</b>'], ['Trading as', 'Compton Tankers'], ['Company no.', '04432719'], ['Address', 'Compton’s Yard, Grovebury Road<br>Leighton Buzzard, Bedfordshire LU7 4TS'], ['Phone', C.phone + ', option 2'], ['Email', C.mail]]));
+    const eq = card('capacity', 'EQUIPMENT ON HIRE', `<table class="li cmp"><tr><th>Fleet no.</th><th style="text-align:left">Equipment and key specification</th><th>Serial no.</th><th>Year / condition</th><th>Replacement value</th><th>Per week</th></tr>
+      ${U.map((u) => `<tr><td style="white-space:nowrap"><b>${esc(u.unit || 'TBC')}</b>${u.reg && u.reg !== u.unit ? `<div class="d">${esc(u.reg)}</div>` : ''}</td><td style="text-align:left;white-space:normal"><b>${esc(u.description || '')}</b>${catOf(u) ? `<div class="d">${esc(catOf(u))}</div>` : ''}${u.spec ? `<div class="d">${esc(u.spec)}</div>` : ''}</td>
+        <td style="white-space:normal">${[u.chassis_no ? 'VIN ' + esc(u.chassis_no) : '', u.tank_serial ? 'Tank ' + esc(u.tank_serial) : ''].filter(Boolean).join('<div class="d"></div>') || '–'}</td><td>${esc([u.year, u.condition].filter(Boolean).join(' · ')) || '–'}</td><td>${ccy(u.replacement_value) || '–'}</td><td><b>${ccy(u.weekly_rate) || '–'}</b></td></tr>`).join('')}</table>`);
+    const period = card('calendar', 'HIRE PERIOD', kv([['Hire type', esc(a.hire_type || '')], ['Start date', a.start_date ? fd(a.start_date) : 'To be agreed'], ['Minimum term', a.min_term_months ? a.min_term_months + ' months' : 'None'], ['Initial term ends', a.initial_term_end ? fd(a.initial_term_end) : 'N/A'],
+      ['After the initial term', a.rolls === false ? 'The hire ends and the equipment is returned' : 'Continues until notice is given'], ['Minimum return notice', esc(notice)], ['Delivery to', esc(a.delivery_location || 'N/A')], ['Collection / return', esc(a.collection_location || YARD)]]), 'flex:1');
+    const rent = card('terms', 'RENTALS (EX VAT)', kv([['Contract weekly rate', '<b>' + (ccy(wk) || '£0') + '</b>'], ['Contract monthly rate', spot ? 'N/A – spot hire' : gbp2(mo) + ' <span style="color:var(--grey);font-weight:400">(weekly × 52 ÷ 12)</span>'], ['Deposit / security', esc(dep)], ['Delivery charge', gbp2(a.delivery_charge || 0)], ['Collection charge', gbp2(a.collection_charge || 0)], ['Payment terms', esc(a.payment_terms || '')]])
+      + `<div class="tots"><div><span>Per week</span><b>${ccy(wk) || '£0'}</b></div>${+a.deposit ? `<div><span>Deposit</span><b>${gbp(a.deposit)}</b></div>` : ''}<div class="m"><span>${spot ? 'Per week, ex VAT' : 'Per month, ex VAT'}</span><b>${spot ? ccy(wk) || '£0' : gbp(mo)}</b>${spot ? '' : `<i>${ccy(wk)} a week × 52 ÷ 12</i>`}</div></div>`, 'flex:1');
+    const p2 = `<div class="sheet">${HDR}${head('Your hire agreement', `${ref} · ${esc(String(a.hire_type || '').toUpperCase())}${a.start_date ? ' · STARTS ' + fd(a.start_date).toUpperCase() : ''}`)}
+      <div class="stack p2" style="top:142px;height:${FT - 156}px" data-fitbox="1"><div class="row">${hirer}${owner}</div>${eq}<div class="row">${period}${rent}</div></div>${FOOT}</div>`;
+
+    // ---- page 3+: one page per unit – photo, description, specification boxes ----
+    const secIco = (t) => (/vehicle|chassis|truck/i.test(t) ? 'condition' : /tank|body|compart/i.test(t) ? 'material' : /vac|jet|pump/i.test(t) ? 'jetting' : /running|axle|brake|susp/i.test(t) ? 'running' : /cert|date|paper/i.test(t) ? 'certs' : /weight|dimen/i.test(t) ? 'weights' : 'tick');
+    const unitPages = U.filter((u) => u.photo_url || (u.spec_sections && u.spec_sections.length) || u.long_description).map((u) => {
+      const S = (u.spec_sections || []).filter((x) => x && (x.items || []).some(Boolean));
+      return `<div class="sheet">${HDR}${head(esc(u.description || u.category || 'Your equipment'), `YOUR EQUIPMENT · ${esc(u.unit || '')}${u.category ? ' · ' + esc(String(u.category).toUpperCase()) : ''}`)}
+        <div class="stack" style="top:142px;height:${FT - 156}px" data-fitbox="1">${u.photo_url ? `<img class="pic" src="${esc(u.photo_url)}" style="height:330px;object-fit:cover" data-opt="1">` : ''}
+          ${u.long_description ? card('tick', 'ABOUT THIS UNIT', `<div class="body fitl" style="font-size:10.5px;color:var(--dk)">${nl(u.long_description)}</div>`) : ''}
+          ${S.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${S.map((x) => card(secIco(x.title), esc(String(x.title).toUpperCase()), `<ul class="tm fitl">${x.items.filter(Boolean).map((i) => { const m2 = /^([^:]{1,40}):\s*(.*)$/.exec(i); return `<li>${m2 ? `<span style="color:var(--grey)">${esc(m2[1])}:</span> <b style="font-weight:600">${esc(m2[2])}</b>` : esc(i)}</li>`; }).join('')}</ul>`)).join('')}</div>` : ''}
+        </div>${FOOT}</div>`; }).join('');
+
+    // ---- charges, options, special terms and signatures ----
+    const list = (L, empty) => { const R = (L || []).filter((r) => r && r.item); return R.length ? `<table class="li cmp"><tr><th style="text-align:left">Item</th><th>Charge (ex VAT)</th></tr>${R.map((r) => `<tr><td>${esc(r.item)}</td><td style="white-space:normal">${esc(r.charge || '')}</td></tr>`).join('')}</table>` : `<div class="body" style="font-size:10px">${empty}</div>`; };
+    const special = `<table class="li cmp"><tr><th style="text-align:left">Term</th><th>Detail</th></tr><tr><td>The equipment may only be used in</td><td style="white-space:normal"><b>${esc(a.countries || 'United Kingdom')}</b></td></tr>${(a.special_terms || []).filter((r) => r && r.item).map((r) => `<tr><td>${esc(r.item)}</td><td style="white-space:normal">${esc(r.charge || '')}</td></tr>`).join('')}</table>`;
+    const line = (l, v) => `<div style="border-bottom:1px solid #94A3B8;min-height:30px;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding-bottom:2px"><span style="font-size:8.5px;color:var(--grey)">${l}</span><b style="font-size:10.5px;color:var(--dk);font-weight:600;text-align:right">${v || ''}</b></div>`;
+    const dt = (s) => (s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+    const sigs = `<div class="row" style="gap:18px"><div><div class="or" style="margin-bottom:4px">FOR THE HIRER – ${esc(String(a.customer || '').toUpperCase())}</div>
+        <div style="border-bottom:1px solid #94A3B8;height:58px;display:flex;align-items:flex-end;justify-content:space-between"><span style="font-size:8.5px;color:var(--grey)">Signature</span>${a.signature ? `<img src="${a.signature}" alt="Signature" style="max-height:54px;max-width:220px">` : ''}</div>
+        ${line('Printed name', esc(a.signed_name || ''))}${line('Position', esc(a.signed_position || ''))}${line('Date and time', a.signed_at ? dt(a.signed_at) : '')}${line('Purchase order no.', esc(a.signed_po || ''))}</div>
+      <div><div class="or" style="margin-bottom:4px">FOR TANKER RENT UK LTD (COMPTON TANKERS)</div><div style="border-bottom:1px solid #94A3B8;height:58px;display:flex;align-items:flex-end"><span style="font-size:8.5px;color:var(--grey)">Signature</span></div>${line('Printed name', '')}${line('Position', '')}${line('Date', '')}</div></div>
+      <div style="margin-top:9px;font-size:9.5px;line-height:1.5;${a.signed_at ? 'background:#EEF6EE;border:1px solid #BBDDBB;border-radius:6px;padding:8px 12px;color:var(--dk)' : 'color:var(--grey)'}">${a.signed_at ? `Signed electronically by <b>${esc(a.signed_name || '')}</b>${a.signed_position ? ' (' + esc(a.signed_position) + ')' : ''} on ${dt(a.signed_at)} using the Compton Tankers e-signature link for agreement ${ref}. By signing, the Hirer agreed to this agreement and the Master Hire Agreement terms that follow.` : 'Sign online with the link we sent you, or sign and return this page by email. By signing, the Hirer agrees to this agreement and to the Tanker Rent UK Ltd Master Hire Agreement terms that follow.'}</div>`;
+    const pC = `<div class="sheet">${HDR}${head('Charges and signatures', `${ref} · ${esc(String(a.customer || '').toUpperCase())}`)}
+      <div class="stack" style="top:142px;height:${FT - 156}px" data-fitbox="1"><div class="row">${card('terms', 'ADDITIONAL CHARGES', `<div class="fitl">${list(a.additional_charges, 'None.')}</div>`)}${card('tick', 'OPTIONS AND ADD-ONS', `<div class="fitl">${list(a.options, 'None chosen.')}</div>`)}</div>
+        ${card('pin', 'SPECIAL TERMS', `<div class="fitl">${special}</div>`)}${card('tick', 'SIGNATURES', sigs)}</div>${FOOT}</div>`;
+
+    // ---- the Master Hire Agreement terms: blocks poured into two columns, a new page whenever both are full ----
+    const T = W.CT_TERMS, TB = T ? T.blocks.map((b) => (b.h ? `<h4>${esc(b.h)}</h4>` : `<p>${esc(b.p)}</p>`)) : [];
+    const tSheet = (n) => `<div class="sheet tsheet">${HDR}${head('Master Hire Agreement', `TANKER RENT UK LTD · TERMS OF ${ref}${n ? ' · CONTINUED' : ''}`)}<div class="a tcols" style="left:24px;right:24px;top:142px;height:${FT - 156}px;display:flex;gap:22px"><div class="tcol"></div><div class="tcol"></div></div>${FOOT}</div>`;
+    const termsPages = T ? `<div id="tpages">${tSheet(0)}</div><script type="application/json" id="tdata">${JSON.stringify(TB).replace(/</g, '\\u003c')}<\/script><template id="tsheet">${tSheet(1)}</template>` : '';
+
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Hire agreement ${ref} – ${esc(a.customer || '')}</title>
+      <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>${CSS}
+      .fitl{font-size:10px}table.cmp{font-size:10.5px}table.cmp td{padding:5px 7px}table.cmp th{padding:5px 7px;font-size:9.5px}table.cmp .d{margin-top:2px;font-size:9.5px}
+      .tcol{flex:1;min-width:0;overflow:hidden;font-family:Arial,sans-serif;font-size:7.6px;line-height:1.38;color:#1F2937;text-align:justify}.tcol h4{font-family:Poppins,Arial;color:var(--dk);font-size:9px;margin:7px 0 2px}.tcol h4:first-child{margin-top:0}.tcol p{margin:0 0 3.5px}</style></head><body>${p1}${p2}${unitPages}${pC}${termsPages}
+      <script src="${base}pack/icons.js?v=5"><\/script><script>${PRINT_JS}
+(function(){var I=window.PACK_ICONS||{};var ic=function(){document.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k]&&!e.innerHTML)e.innerHTML=I[k].svg;});};
+  var pour=function(){var D=document.getElementById('tdata'),W=document.getElementById('tpages'),TP=document.getElementById('tsheet');if(!D||!W||!TP)return;var B=JSON.parse(D.textContent),cols=[].slice.call(W.querySelectorAll('.tcol')),ci=0,i=0,guard=0;
+    var tmp=document.createElement('div');
+    while(i<B.length&&guard++<5000){var c=cols[ci];tmp.innerHTML=B[i];var el=tmp.firstChild;c.appendChild(el);
+      if(c.scrollHeight>c.clientHeight+1){
+        if(c.childNodes.length>1){c.removeChild(el);if(el.tagName==='P'&&c.lastChild&&c.lastChild.tagName==='H4'&&c.childNodes.length>1){c.removeChild(c.lastChild);i--;}}else{i++;}
+        ci++;if(ci>=cols.length){var t=document.createElement('div');t.innerHTML=TP.innerHTML.trim();var s=t.firstChild;W.appendChild(s);cols=cols.concat([].slice.call(s.querySelectorAll('.tcol')));}
+        continue;}
+      i++;}
+    ic();};
+  ic();(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){var t=document.getElementById('c_t');if(t){var f=40;while(t.offsetHeight>96&&f>26){f--;t.style.fontSize=f+'px';}}
+    document.querySelectorAll('[data-fitbox]').forEach(function(b){var over=function(){return b.scrollHeight>b.clientHeight+2;};
+      b.querySelectorAll('[data-opt]').forEach(function(e){if(over())e.remove();});
+      var L=b.querySelectorAll('.fitl'),f=10;while(over()&&f>7&&L.length){f-=0.25;L.forEach(function(x){x.style.fontSize=f+'px';});}});
+    pour();
+    ${o.print ? 'setTimeout(ctPrint,500);' : ''}if(ctMob())setTimeout(ctPhone,300);});})();<\/script></body></html>`;
+  };
+
   W.CT.parkAgreementDoc = function (a, o) {
     o = Object.assign({ base: '', print: true, who: '' }, o || {});
     const base = o.base, P = base + 'pack/brand-kit/', FT = SH - 84, sp = +a.spaces || 0, rate = +a.weekly_rate || 0, wk = sp * rate, mo = wk * 52 / 12;

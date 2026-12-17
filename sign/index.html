@@ -26,8 +26,8 @@
 <main id="app"><div class="card c muted">Loading your agreement…</div></main>
 <footer>Compton Tankers is a trading name of Tanker Rent UK Limited · Registered in England and Wales No. 04432719 · Comptons Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707</footer>
 <script src="../terms.js"></script>
-<script src="../doc-foot.js?v=1"></script>
-<script src="../agreement-doc.js?v=7"></script>
+<script src="../doc-foot.js?v=2"></script>
+<script src="../agreement-doc.js?v=10"></script><script src="../pack/quote-doc.js?v=56"></script>
 <script>
 (function(){
   const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
@@ -35,7 +35,7 @@
   const esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const rpc=(fn,body)=>fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async(r)=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.hint))||'Something went wrong');return j;});
   const fail=(t)=>{app.innerHTML=`<div class="card c"><h1>${esc(t)}</h1><p class="muted">If you think this is a mistake, call Compton Tankers on 01525 371 707.</p></div>`};
-  const showDoc=(a)=>{const f=document.getElementById('doc');f.onload=()=>{try{const w=f.clientWidth,z=Math.min(1,(w-8)/820);if(z<1)f.contentDocument.body.style.zoom=z;}catch(e){}};f.srcdoc=window.CT.agreementDoc(a,{base,print:false,style:a.doc_style||'pack'});};
+  const showDoc=(a)=>{const f=document.getElementById('doc');f.onload=()=>{try{const w=f.clientWidth,z=Math.min(1,(w-8)/820);if(z<1)f.contentDocument.body.style.zoom=z;}catch(e){}};f.srcdoc=window.CT.agreementDoc(a,{base,print:false,style:a.doc_style||'house'});};
   if(!/^[0-9a-f-]{36}$/i.test(token)){fail('This signing link is not complete');return;}
   rpc('agreement_to_sign',{t:token}).then((a)=>{ if(!a){fail('This signing link is not valid any more');return;} a.signed_at?done(a):render(a); }).catch((e)=>fail('Could not open the agreement: '+e.message));
 
