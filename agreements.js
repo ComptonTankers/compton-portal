@@ -30,7 +30,7 @@
       for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       const t = document.createElement('canvas'); t.width = x1 - x0 + 8; t.height = y1 - y0 + 8; t.getContext('2d').drawImage(c, x0 - 4, y0 - 4, t.width, t.height, 0, 0, t.width, t.height); return t.toDataURL('image/png'); } };
   };
-  async function mySig() { try { const s = await X.session(); const r = await api('staff?select=name,position,signature&user_id=eq.' + s.user.id); return r[0] || {}; } catch (e) { return {}; } }
+  async function mySig() { try { const s = await X.session(); const r = await api('staff?select=name,position,signature,mobile,contact_email&user_id=eq.' + s.user.id); return r[0] || {}; } catch (e) { return {}; } }
   X.mySig = mySig;
 
 
@@ -180,10 +180,11 @@
 
   async function save(extra) {
     const a = CUR; if (!a.customer) { msg('Add the hirer first.'); return false; }
+    if (!a.our_contact_name && !a.signed_at) { const ME = await mySig(); if (ME.name) { a.our_contact_name = ME.name; a.our_contact_phone = ME.mobile || null; a.our_contact_email = ME.contact_email || null; } }
     const body = Object.assign({ customer: a.customer, company_no: a.company_no, customer_address: a.customer_address, contact_name: a.contact_name, contact_email: a.contact_email, contact_phone: a.contact_phone, invoice_email: a.invoice_email,
       hire_type: a.hire_type, start_date: a.start_date, min_term_months: a.min_term_months, initial_term_end: a.initial_term_end, delivery_location: a.delivery_location, collection_location: a.collection_location, notice_days: a.notice_days, notice_term: a.notice_term || null,
       units: a.units, deposit: a.deposit || 0, deposit_weeks: a.deposit_weeks ?? null, delivery_charge: a.delivery_charge || 0, collection_charge: a.collection_charge || 0, payment_terms: a.payment_terms, additional_charges: a.additional_charges, options: a.options, special_terms: a.special_terms,
-      countries: a.countries, status: a.status, quote_id: a.quote_id || null, pipeline_id: a.pipeline_id || null, rolls: a.rolls !== false, notes: a.notes || null }, extra || {});
+      countries: a.countries, our_contact_name: a.our_contact_name || null, our_contact_phone: a.our_contact_phone || null, our_contact_email: a.our_contact_email || null, status: a.status, quote_id: a.quote_id || null, pipeline_id: a.pipeline_id || null, rolls: a.rolls !== false, notes: a.notes || null }, extra || {});
     try { let id = a.id;
       if (id) await api('hire_agreements?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
       else { const [r] = await api('hire_agreements', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); id = r.id; }
@@ -272,7 +273,7 @@
   // ---- the agreement document (agreement-doc.js) in a print window → save as PDF ----
   function pdf(a, signedCopy) {
     const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''), w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal to open the agreement.'); return; }
-    const doc = signedCopy && a.signed_snapshot ? Object.assign({}, a.signed_snapshot, { signature: a.signature, signed_at: a.signed_at, signed_name: a.signed_name, signed_position: a.signed_position, signed_po: a.signed_po, ref: a.ref, co_signed_name: a.co_signed_name, co_signed_position: a.co_signed_position, co_signed_at: a.co_signed_at, co_signature: a.co_signature }) : a;
+    const doc = signedCopy && a.signed_snapshot ? Object.assign({}, a.signed_snapshot, { signature: a.signature, signed_at: a.signed_at, signed_name: a.signed_name, signed_position: a.signed_position, signed_po: a.signed_po, ref: a.ref, our_contact_name: a.our_contact_name, our_contact_phone: a.our_contact_phone, our_contact_email: a.our_contact_email, co_signed_name: a.co_signed_name, co_signed_position: a.co_signed_position, co_signed_at: a.co_signed_at, co_signature: a.co_signature }) : a;
     w.document.write(X.agreementDoc(doc, { base, style: a.doc_style || 'house' })); w.document.close();
   }
   const signUrl = (a) => location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'sign/#' + a.sign_token;

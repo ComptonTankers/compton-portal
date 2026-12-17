@@ -101,19 +101,19 @@
           ${ych.map((y) => row(`Yard check (${esc(y.kind || '')}) submitted – review it`, `<a class="small" href="#/p-yard">Review ›</a>`)).join('')}
           ${ytasks.map((y) => row(`<b>${esc(y.name)}</b>`, when(y.next_due))).join('')}
           ${parkN ? '' : none('Nothing waiting on parking.')}`, go('#/p-parkov', 'Parking')) : ''}
-        ${card('My signature', 0, `<div class="hint">Used to sign hire agreements for Compton Tankers when you send them.</div><div id="md_sig" style="margin-top:6px"></div>`, '')}
+        ${card('My details & signature', 0, `<div class="hint">Shown as “Your contact” on agreements you build, and used to sign them for Compton Tankers.</div><div id="md_sig" style="margin-top:6px"></div>`, '')}
         ${card('Overdue invoices', overdue.length, overdue.length ? overdue.slice(0, 15).map((x) => row(`<b>${esc(x.no)}</b> ${cust(x.c)}`, `${gbp(x.v)} ${when(x.d)}`)).join('') + '<div class="hint" style="margin-top:6px">From the last Xero check and portal invoices.</div>' : none('Nothing overdue on record.'), '')}
       </div>`;
 
     const re = () => X.routes['p-mydash'](el);
     (async () => { const box = $('md_sig'); if (!box) return; const S = X.mySig ? await X.mySig() : {};
       const show = () => { box.innerHTML = `${S.signature ? `<img src="${S.signature}" alt="Your signature" style="max-height:60px;max-width:260px;display:block;border-bottom:1px solid #CBD5E1;padding-bottom:4px">` : '<div class="small muted">No signature saved yet.</div>'}
-        <div class="small" style="margin-top:4px">${esc(S.name || '')}${S.position ? ' · ' + esc(S.position) : ''}</div><button class="mini" id="md_sigch" style="margin-top:6px">${S.signature ? 'Change' : 'Draw my signature'}</button>`;
+        <div class="small" style="margin-top:4px">${esc(S.name || '')}${S.position ? ' · ' + esc(S.position) : ''}<br>${S.mobile ? esc(S.mobile) : '<span class="muted">no mobile</span>'} · ${S.contact_email ? esc(S.contact_email) : '<span class="muted">no contact email</span>'}</div><button class="mini" id="md_sigch" style="margin-top:6px">${S.signature ? 'Change' : 'Draw my signature'}</button>`;
         $('md_sigch').onclick = edit; };
-      const edit = () => { box.innerHTML = `<label>Your position<input id="md_pos" value="${esc(S.position || '')}" placeholder="e.g. Head of Industrial and Waste"></label><div id="md_pad" style="margin-top:6px"></div><div style="display:flex;gap:6px;margin-top:6px"><button class="mini pri2" id="md_sigsave">Save</button><button class="mini" id="md_sigx">Cancel</button><span id="md_sigm" class="small"></span></div>`;
+      const edit = () => { box.innerHTML = `<label>Your position<input id="md_pos" value="${esc(S.position || '')}" placeholder="e.g. Head of Industrial and Waste"></label><label>Mobile<input id="md_mob" value="${esc(S.mobile || '')}"></label><label>Contact email<input id="md_em" type="email" value="${esc(S.contact_email || '')}"></label><div class="small muted" style="margin-top:4px">Draw a new signature below only if you want to change it.</div><div id="md_pad" style="margin-top:6px"></div><div style="display:flex;gap:6px;margin-top:6px"><button class="mini pri2" id="md_sigsave">Save</button><button class="mini" id="md_sigx">Cancel</button><span id="md_sigm" class="small"></span></div>`;
         const pad = X.sigPad ? X.sigPad($('md_pad')) : null; $('md_sigx').onclick = show;
-        $('md_sigsave').onclick = async () => { const pos = $('md_pos').value.trim(), sg = pad && pad.get(); if (!pos && !sg) { $('md_sigm').textContent = 'Nothing to save.'; return; }
-          try { await api('rpc/set_my_signature', { method: 'POST', body: JSON.stringify({ p_signature: sg || null, p_position: pos || null }) }); if (sg) S.signature = sg; if (pos) S.position = pos; show(); } catch (e) { $('md_sigm').textContent = 'Could not save: ' + e.message; } }; };
+        $('md_sigsave').onclick = async () => { const pos = $('md_pos').value.trim(), sg = pad && pad.get(); 
+          try { const mob = $('md_mob').value.trim(), em = $('md_em').value.trim(); await api('rpc/set_my_signature', { method: 'POST', body: JSON.stringify({ p_signature: sg || null, p_position: pos || null }) }); await api('rpc/set_my_details', { method: 'POST', body: JSON.stringify({ p_mobile: mob || null, p_email: em || null }) }); if (sg) S.signature = sg; if (pos) S.position = pos; if (mob) S.mobile = mob; if (em) S.contact_email = em; show(); } catch (e) { $('md_sigm').textContent = 'Could not save: ' + e.message; } }; };
       show(); })();
     if ($('md_mine')) { $('md_mine').onclick = () => { SCOPE = 'mine'; re(); }; $('md_all').onclick = () => { SCOPE = 'all'; re(); }; }
     $('md_add').onclick = async () => {
