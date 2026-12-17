@@ -93,7 +93,7 @@
     el.innerHTML = `<div style="margin-bottom:4px"><a href="#/p-register" class="mini" style="text-decoration:none">← Fleet register</a></div>` +
       X.head(esc(a.unit) + ' ' + pill(a.status), [a.reg && a.reg !== a.unit ? a.reg : '', a.description || [a.make, a.model].filter(Boolean).join(' '), a.year, loc.name || a.location].filter(Boolean).map(esc).join(' · ')) +
       `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><select id="as_st" style="width:auto">${STATUSES.map((s) => `<option ${s === a.status ? 'selected' : ''}>${s}</option>`).join('')}</select><button class="mini pri2" id="as_stgo">Change status</button>
-        <button class="mini" id="as_wo">+ Workshop job</button><button class="mini" id="as_cost">+ Cost / invoice</button><button class="mini" id="as_comp">+ Compliance date</button><a class="mini" style="text-decoration:none" href="#/p-register?edit=${a.id}">Edit unit details</a><span id="as_hc" style="display:contents"></span></div>` +
+        <button class="mini" id="as_wo">+ Workshop job</button><button class="mini" id="as_cost">+ Cost / invoice</button><button class="mini" id="as_comp">+ Compliance date</button><a class="mini" style="text-decoration:none" href="#/p-register?edit=${a.id}">Edit unit details</a>${!a.chassis_no || !a.spec_sections || !a.year ? '<button class="mini" id="as_fill" title="Copy make, model, year, VIN, serials, capacity and the spec from this unit\'s arrival inspection into any empty fields">Fill from inspection</button>' : ''}<span id="as_hc" style="display:contents"></span></div>` +
       X.tiles([
         { l: 'Status', v: esc(a.status || '–'), s: live ? 'with ' + esc(live.customer) + (live.monthly_rate ? ' · ' + gbp(+live.monthly_rate) + ' a month' : '') : openWo.length ? openWo.length + ' workshop job' + (openWo.length > 1 ? 's' : '') + ' open' : '', c: SCOL[a.status] === 'r' ? 'r' : '' },
         { l: 'Purchase price', v: fin && fin.cost != null ? gbp(fin.cost) : '–', s: fin && fin.nbv != null ? 'book value ' + gbp(fin.nbv) : '' },
@@ -149,6 +149,16 @@
     $('as_wo').onclick = () => woForm($('as_box'), { asset_id: a.id }, re);
     $('as_cost').onclick = () => costForm($('as_box'), { asset_id: a.id }, re);
     $('as_comp').onclick = () => compForm($('as_box'), { asset_id: a.id }, re);
+    if ($('as_fill')) $('as_fill').onclick = async () => {
+      const b = $('as_fill'); b.disabled = true; b.textContent = 'Filling…';
+      try { const r = await api('rpc/asset_fill_from_inspection', { method: 'POST', body: JSON.stringify({ p_asset: a.id }) });
+        if (r && r.error) { b.textContent = r.error === 'no inspection linked to this unit' ? 'No inspection on file' : r.error; return; }
+        const f = (r && r.filled) || []; if (!f.length) { b.textContent = 'Nothing new to fill'; return; }
+        const nz = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), hd = nz(r.inspection_id);
+        if (hd && !hd.startsWith(nz(a.unit)) && !(a.reg && hd.startsWith(nz(a.reg)))) alert('Filled: ' + f.join(', ') + '.\n\nCheck: the inspection is headed "' + r.inspection_id + '", not ' + a.unit + '.');
+        re(); }
+      catch (e) { b.disabled = false; b.textContent = 'Fill from inspection'; alert('Could not fill: ' + e.message); }
+    };
   };
 
   // ---- costs: table and form (used on the asset page and in Workshop) ----
