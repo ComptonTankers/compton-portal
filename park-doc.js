@@ -50,7 +50,7 @@
     .ft{margin-top:6px;border-top:1px solid #E6E9EE;padding-top:6px;color:#82868C;font-size:7.5pt;text-align:center}`;
   const SCREEN = '@media screen{body{max-width:820px;margin:20px auto;padding:20px;background:#fff}}';
   const head = (base) => `<div class="ph"><span style="display:flex;align-items:center;gap:14px"><img src="${base}assets/compton-logo.png" alt="Compton Tankers"></span><span class="r"><b style="color:#082956">Compton Tankers</b><br>01525 371 707 · info@comptontankers.com</span></div>`;
-  const FROM = (who) => `<div class="box"><h4>Licensor</h4><dl class="kv"><dt>Company</dt><dd><b>Compton Tankers</b></dd><dt>Address</dt><dd>Compton’s Yard, Grovebury Road<br>Leighton Buzzard<br>Bedfordshire LU7 4TS</dd><dt>Contact</dt><dd>${esc(who || 'Compton Tankers')} · 01525 371 707<br>info@comptontankers.com</dd></dl></div>`;
+  const FROM = (who) => `<div class="box"><h4>Licensor</h4><dl class="kv"><dt>Company</dt><dd><b>Compton Tankers</b></dd><dt>Address</dt><dd>${W.CT.addrLines ? W.CT.addrLines(W.CT.CO_ADDR) : 'Compton’s Yard<br>Grovebury Road<br>Leighton Buzzard<br>Bedfordshire<br>LU7 4TS'}</dd><dt>Contact</dt><dd>${esc(who || 'Compton Tankers')} · 01525 371 707<br>info@comptontankers.com</dd></dl></div>`;
   const FOOT = (what) => W.CT.docFoot ? W.CT.docFoot('parking', { what }) : '<div class="ft">Compton Tankers · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707 · www.comptontankers.com</div>';
   // the company standard document template (same as the quotes, hire and parking agreements and invoices)
   W.CT.docStd = { CSS, SCREEN, head, FOOT };
@@ -103,7 +103,7 @@
       ${head(o.base)}
       <div class="pt"><div><div class="eyb">Parking agreement ${esc(a.ref || '')}</div><h1>${esc(a.customer || '')}</h1></div>
         <dl class="facts"><dt>Site</dt><dd>${esc(a.site_name || '')}</dd><dt>Start date</dt><dd>${fd(a.start_date)}</dd><dt>Minimum term</dt><dd>${esc(term)}</dd></dl></div>
-      <div class="two"><div class="box"><h4>Licensee</h4><dl class="kv"><dt>Company</dt><dd><b>${esc(a.customer || '')}</b>${a.company_no ? ' (No. ' + esc(a.company_no) + ')' : ''}</dd>${a.customer_address ? `<dt>Address</dt><dd>${nl(a.customer_address)}</dd>` : ''}${a.contact_name ? `<dt>Contact</dt><dd>${esc(a.contact_name)}</dd>` : ''}${a.contact_phone ? `<dt>Phone</dt><dd>${esc(a.contact_phone)}</dd>` : ''}${a.contact_email ? `<dt>Email</dt><dd>${esc(a.contact_email)}</dd>` : ''}</dl></div>
+      <div class="two"><div class="box"><h4>Licensee</h4><dl class="kv"><dt>Company</dt><dd><b>${esc(a.customer || '')}</b>${a.company_no ? ' (No. ' + esc(a.company_no) + ')' : ''}</dd>${a.customer_address ? `<dt>Address</dt><dd>${W.CT.addrLines ? W.CT.addrLines(a.customer_address) : nl(a.customer_address)}</dd>` : ''}${a.contact_name ? `<dt>Contact</dt><dd>${esc(a.contact_name)}</dd>` : ''}${a.contact_phone ? `<dt>Phone</dt><dd>${esc(a.contact_phone)}</dd>` : ''}${a.contact_email ? `<dt>Email</dt><dd>${esc(a.contact_email)}</dd>` : ''}</dl></div>
         ${FROM(o.who)}</div>
       <div class="box"><h4>1. Parking</h4><div class="tw"><table class="tb"><tr><th>Site</th><th>Space type</th><th>Spaces</th><th>£ per space per week</th><th>£ per week</th></tr>
         <tr><td><b>${esc(a.site_name || '')}</b><div class="m">${esc(a.site_location || '')}</div>${a.bays ? `<div class="m">Bays: ${esc(a.bays)}</div>` : ''}</td><td>${esc(a.kind || '')}</td><td>${+a.spaces || 0}</td><td>${gbp(a.weekly_rate)}</td><td><b>${gbp(wk)}</b></td></tr></table></div>
@@ -128,7 +128,7 @@
       ${head(o.base)}
       <div class="pt"><div><div class="eyb">Parking quotation ${esc(q.ref || '')}${q.version > 1 ? ' v' + q.version : ''}</div><h1>${esc(q.customer || '')}</h1></div>
         <dl class="facts"><dt>Quote date</dt><dd>${fd(q.quote_date)}</dd><dt>Valid until</dt><dd>${fd(q.valid_until)}</dd><dt>Prepared by</dt><dd>${esc(o.who || 'Compton Tankers')}</dd></dl></div>
-      <div class="two"><div class="box"><h4>Prepared for</h4><dl class="kv"><dt>Company</dt><dd><b>${esc(q.customer || '')}</b></dd>${q.customer_address ? `<dt>Address</dt><dd>${nl(q.customer_address)}</dd>` : ''}${q.contact_name ? `<dt>Contact</dt><dd>${esc([q.contact_name, q.contact_phone].filter(Boolean).join(' · '))}</dd>` : ''}${q.contact_email ? `<dt>Email</dt><dd>${esc(q.contact_email)}</dd>` : ''}</dl></div>
+      <div class="two"><div class="box"><h4>Prepared for</h4><dl class="kv"><dt>Company</dt><dd><b>${esc(q.customer || '')}</b></dd>${q.customer_address ? `<dt>Address</dt><dd>${W.CT.addrLines ? W.CT.addrLines(q.customer_address) : nl(q.customer_address)}</dd>` : ''}${q.contact_name ? `<dt>Contact</dt><dd>${esc([q.contact_name, q.contact_phone].filter(Boolean).join(' · '))}</dd>` : ''}${q.contact_email ? `<dt>Email</dt><dd>${esc(q.contact_email)}</dd>` : ''}</dl></div>
         ${FROM(o.who).replace('<h4>Licensor</h4>', '<h4>From</h4>')}</div>
       <p style="line-height:1.6;margin:0 0 10px">${esc(q.intro || '')}</p>
       <div class="box"><h4>1. Parking</h4><div class="tw"><table class="tb"><tr><th>Site and space type</th><th>Spaces</th><th>£ per space per week</th><th>Minimum term</th><th>£ per week</th></tr>

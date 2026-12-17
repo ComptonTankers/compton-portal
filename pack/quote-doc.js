@@ -5,6 +5,7 @@
   W.CT = W.CT || {};
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const nl = (s) => esc(s).replace(/\n/g, '<br>');
+  const AL = (s) => (W.CT.addrLines ? W.CT.addrLines(s) : esc(s || '').replace(/\n/g, '<br>')), COA = () => AL(W.CT.CO_ADDR || 'Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS');
   const gbp = (n) => '£' + Math.round(+n || 0).toLocaleString('en-GB');
   const gbp2 = (n) => '£' + (+n || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fd = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
@@ -494,6 +495,22 @@
     const ben = (k, t, p) => `<div class="ben">${ico(k, 34)}<div><div class="bt">${t}</div><div class="bp">${p}</div></div></div>`, BT = SH - 150;
     const ccy = (v) => (v === '' || v == null || isNaN(+v) ? '' : (+v % 1 ? gbp2(v) : gbp(v)));
     const catOf = (u) => [u.code, u.category].filter(Boolean).join(' – ');
+    // the key spec bar from the quotes, built from the unit's specification lines ("Label: value")
+    const keyBar = (u) => {
+      const it = (u.spec_sections || []).flatMap((x) => (x.items || []).filter(Boolean)).map((i) => { const m2 = /^([^:]{1,40}):\s*(.*)$/.exec(i); return m2 ? [m2[1].trim(), m2[2].trim()] : null; }).filter(Boolean);
+      const get = (re) => (it.find(([l, v]) => re.test(l) && v && !/available on request|not available/i.test(v)) || [])[1] || '';
+      const waste = get(/waste capacity|sludge/i), water = get(/clean water/i), out = [];
+      const add = (k, v, l) => { if (v && out.length < 5) out.push([k, v, l]); };
+      if (waste && water) add('capacity', waste + ' + ' + water, 'Waste + water'); else add('capacity', get(/total plated capacity|tank capacity|^capacity/i) || waste, 'Capacity');
+      add('compartments', get(/number of compartments/i), 'Compartments');
+      add('pump', get(/vacuum airflow/i) || get(/^vac(uum)? pump$|^pump make/i).split(/\s[-–]\s|,/)[0], 'Vacuum');
+      add('jetting', get(/jetting output/i), 'Jetting');
+      add('material', get(/tank material/i), 'Tank');
+      add('running', get(/axle layout/i), 'Axles');
+      add('condition', get(/^engine/i), 'Engine');
+      add('year', get(/year/i), 'Year');
+      return out.length ? `<div style="display:grid;grid-template-columns:repeat(${out.length},1fr);gap:8px">${out.map(([k, v, l]) => `<div style="background:#F4F7FC;border:1px solid var(--line);border-radius:8px;padding:9px 8px;display:flex;gap:8px;align-items:center">${ico(k, 30)}<div style="min-width:0"><div style="font-size:12.5px;font-weight:700;color:var(--dk);line-height:1.15">${esc(v)}</div><div style="font-size:8.5px;color:var(--grey);text-transform:uppercase;letter-spacing:.3px;margin-top:2px">${esc(l)}</div></div></div>`).join('')}</div>` : ''; };
+    const brief = (t) => { t = String(t || '').trim().replace(/\s+/g, ' '); const ss = t.match(/[^.!?]+[.!?]+(\s|$)/g) || [t]; let o2 = ''; for (const x of ss) { if ((o2 + x).length > 240 && o2) break; o2 += x; } return o2.trim(); };
 
     // ---- page 1: cover ----
     const first = U[0] || {}, cats = [...new Set(U.map((u) => u.category).filter(Boolean))];
@@ -518,24 +535,24 @@
         <div style="display:flex;align-items:flex-end;gap:26px;margin-top:22px"><div style="font-size:52px;font-weight:700;color:var(--or);letter-spacing:-1px;line-height:1;white-space:nowrap">${ccy(wk) || '£0'}<span style="font-size:19px;color:var(--dk);font-weight:600;letter-spacing:0"> per week + VAT</span></div>
           <div style="font-size:10.5px;color:var(--grey);line-height:1.6;padding-bottom:4px">${spot ? 'Spot hire – charged by the week, pro rata' : `<b style="color:var(--dk)">${gbp(mo)} a month</b> (× 52 ÷ 12)`}<br>Payment: ${esc(a.payment_terms || 'as agreed')}</div></div>
         ${hero ? `<div id="c_h" style="margin-top:26px;height:420px"><img class="pic" src="${esc(hero)}" style="height:100%"></div>` : glance + (() => {
-          const hl = (U.length === 1 ? (first.spec_sections || []) : []).flatMap((x) => (x.items || []).filter(Boolean)).filter((i) => !/^(make|model|condition|chassis|cab type|body manufacturer|body model)\b/i.test(i)).slice(0, 8);
-          const txt = U.length === 1 ? (first.long_description || first.spec || '') : '';
+          const kb = U.length === 1 ? keyBar(first) : '';
+          const txt = U.length === 1 ? brief(first.long_description || first.spec || '') : '';
           const many = U.length > 1 ? `<table class="li cmp" style="margin-top:4px"><tr><th>Fleet no.</th><th style="text-align:left">Equipment</th><th>Per week</th></tr>${U.slice(0, 12).map((u) => `<tr><td style="white-space:nowrap"><b>${esc(u.unit || 'TBC')}</b></td><td style="text-align:left">${esc(u.description || u.category || '')}</td><td><b>${ccy(u.weekly_rate)}</b></td></tr>`).join('')}</table>${U.length > 12 ? `<div class="body" style="font-size:10px">+ ${U.length - 12} more – listed on page 2</div>` : ''}` : '';
-          return (txt || hl.length || many) ? `<div class="card" style="margin-top:14px;padding:14px 18px"><div class="hd">${ico(U.length > 1 ? 'capacity' : 'tick', 30)}<h3>${U.length > 1 ? 'THE EQUIPMENT' : 'ABOUT THE EQUIPMENT'}</h3></div><div class="ul"></div>${txt ? `<div class="body" style="font-size:10.5px;color:var(--dk);line-height:1.6">${nl(txt)}</div>` : ''}${hl.length ? `<ul class="tm" style="column-count:2;column-gap:22px;margin-top:8px">${hl.map((i) => { const m2 = /^([^:]{1,40}):\s*(.*)$/.exec(i); return `<li>${m2 ? `<span style="color:var(--grey)">${esc(m2[1])}:</span> <b style="font-weight:600">${esc(m2[2])}</b>` : esc(i)}</li>`; }).join('')}</ul>` : ''}${many}</div>` : ''; })()}</div>
+          return (txt || kb || many) ? `${kb ? `<div style="margin-top:14px">${kb}</div>` : ''}<div class="card" style="margin-top:12px;padding:14px 18px"><div class="hd">${ico(U.length > 1 ? 'capacity' : 'tick', 30)}<h3>${U.length > 1 ? 'THE EQUIPMENT' : 'ABOUT THE EQUIPMENT'}</h3></div><div class="ul"></div>${txt ? `<div class="body" style="font-size:10.5px;color:var(--dk);line-height:1.6">${nl(txt)}</div>` : ''}${many}</div>` : ''; })()}</div>
       <div class="a" style="left:20px;top:${BT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
       <div class="a" style="left:24px;top:${BT + 16}px;width:${SW - 48}px"><div style="font-size:15px;font-weight:700;color:var(--dk)">STRAIGHTFORWARD HIRE FROM <span style="color:var(--or)">COMPTON TANKERS</span></div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:12px">${ben('contact', 'ONE POINT OF CONTACT', 'One experienced contact from enquiry to off-hire.') + ben('fast', 'FAST RESPONSE', 'Clear availability, quick action, straight answers.') + ben('terms', 'FLEXIBLE TERMS', 'Short-term hire, long-term hire, rent to buy or outright purchase.') + ben('workshop', 'BACKED BY OUR WORKSHOPS', 'Maintenance, testing and breakdown support.')}</div></div>
       <div class="a" style="left:0;top:${SH - 8}px;width:${SW}px;height:8px;background:var(--or)"></div></div>`;
 
     // ---- page 2: the agreement ----
-    const addr = String(a.customer_address || '').split('\n').filter(Boolean).map(esc).join('<br>');
+    const addr = AL(a.customer_address);
     const hirer = card('contact', 'HIRER – THE CUSTOMER', kv([['Company', '<b>' + esc(a.customer || '') + '</b>'], ['Company no.', esc(a.company_no || '')], ['Address', addr], ['Contact', esc(a.contact_name || '')], ['Phone', esc(a.contact_phone || '')], ['Email', esc(a.contact_email || '')], ['Invoices to', esc(a.invoice_email || a.contact_email || '')]]));
-    const owner = card('secure', 'OWNER – COMPTON TANKERS', kv([['Company', '<b>Tanker Rent UK Ltd</b>'], ['Trading as', 'Compton Tankers'], ['Company no.', '04432719'], ['Address', 'Compton’s Yard, Grovebury Road<br>Leighton Buzzard, Bedfordshire LU7 4TS'], ['Phone', C.phone + ', option 2'], ['Email', C.mail]]));
+    const owner = card('secure', 'OWNER – COMPTON TANKERS', kv([['Company', '<b>Tanker Rent UK Ltd</b>'], ['Trading as', 'Compton Tankers'], ['Company no.', '04432719'], ['Address', COA()], ['Phone', C.phone + ', option 2'], ['Email', C.mail]]));
     const eq = card('capacity', 'EQUIPMENT ON HIRE', `<table class="li cmp"><tr><th>Fleet no.</th><th style="text-align:left">Equipment and key specification</th><th>Serial no.</th><th>Year / condition</th><th>Replacement value</th><th>Per week</th></tr>
       ${U.map((u) => `<tr><td style="white-space:nowrap"><b>${esc(u.unit || 'TBC')}</b>${u.reg && u.reg !== u.unit ? `<div class="d">${esc(u.reg)}</div>` : ''}</td><td style="text-align:left;white-space:normal"><b>${esc(u.description || '')}</b>${catOf(u) ? `<div class="d">${esc(catOf(u))}</div>` : ''}${u.spec ? `<div class="d">${esc(u.spec)}</div>` : ''}</td>
         <td style="white-space:normal">${[u.chassis_no ? 'VIN ' + esc(u.chassis_no) : '', u.tank_serial ? 'Tank ' + esc(u.tank_serial) : ''].filter(Boolean).join('<div class="d"></div>') || '–'}</td><td>${esc([u.year, u.condition].filter(Boolean).join(' · ')) || '–'}</td><td>${ccy(u.replacement_value) || '–'}</td><td><b>${ccy(u.weekly_rate) || '–'}</b></td></tr>`).join('')}</table>`);
     const period = card('calendar', 'HIRE PERIOD', kv([['Hire type', esc(a.hire_type || '')], ['Start date', a.start_date ? fd(a.start_date) : 'To be agreed'], ['Minimum term', a.min_term_months ? a.min_term_months + ' months' : 'None'], ['Initial term ends', a.initial_term_end ? fd(a.initial_term_end) : 'N/A'],
-      ['After the initial term', a.rolls === false ? 'The hire ends and the equipment is returned' : 'Continues until notice is given'], ['Minimum return notice', esc(notice)], ['Delivery to', esc(a.delivery_location || 'N/A')], ['Collection / return', esc(a.collection_location || YARD)]]), 'flex:1');
+      ['After the initial term', a.rolls === false ? 'The hire ends and the equipment is returned' : 'Continues until notice is given'], ['Minimum return notice', esc(notice)], ['Delivery to', a.delivery_location ? AL(a.delivery_location) : 'N/A'], ['Collection / return', AL(a.collection_location || YARD)]]), 'flex:1');
     const rent = card('terms', 'RENTALS (EX VAT)', kv([['Contract weekly rate', '<b>' + (ccy(wk) || '£0') + '</b>'], ['Contract monthly rate', spot ? 'N/A – spot hire' : gbp2(mo) + ' <span style="color:var(--grey);font-weight:400">(weekly × 52 ÷ 12)</span>'], ['Deposit / security', esc(dep)], ['Delivery charge', gbp2(a.delivery_charge || 0)], ['Collection charge', gbp2(a.collection_charge || 0)], ['Payment terms', esc(a.payment_terms || '')]])
       + `<div class="tots"><div><span>Per week</span><b>${ccy(wk) || '£0'}</b></div>${+a.deposit ? `<div><span>Deposit</span><b>${gbp(a.deposit)}</b></div>` : ''}<div class="m"><span>${spot ? 'Per week, ex VAT' : 'Per month, ex VAT'}</span><b>${spot ? ccy(wk) || '£0' : gbp(mo)}</b>${spot ? '' : `<i>${ccy(wk)} a week × 52 ÷ 12</i>`}</div></div>`, 'flex:1');
     const p2 = `<div class="sheet">${HDR}${head('Your hire agreement', `${ref} · ${esc(String(a.hire_type || '').toUpperCase())}${a.start_date ? ' · STARTS ' + fd(a.start_date).toUpperCase() : ''}`)}
@@ -543,11 +560,11 @@
 
     // ---- page 3+: one page per unit – photo, description, specification boxes ----
     const secIco = (t) => (/vehicle|chassis|truck/i.test(t) ? 'condition' : /tank|body|compart/i.test(t) ? 'material' : /vac|jet|pump/i.test(t) ? 'jetting' : /running|axle|brake|susp/i.test(t) ? 'running' : /cert|date|paper/i.test(t) ? 'certs' : /weight|dimen/i.test(t) ? 'weights' : 'tick');
-    const unitPages = U.filter((u) => u.photo_url || (u.spec_sections && u.spec_sections.length) || u.long_description).map((u) => {
+    const unitPages = U.filter((u) => u.photo_url || (u.spec_sections && u.spec_sections.length)).map((u) => {
       const S = (u.spec_sections || []).filter((x) => x && (x.items || []).some(Boolean));
       return `<div class="sheet">${HDR}${head(esc(u.description || u.category || 'Your equipment'), `YOUR EQUIPMENT · ${esc(u.unit || '')}${u.category ? ' · ' + esc(String(u.category).toUpperCase()) : ''}`)}
         <div class="stack" style="top:142px;height:${FT - 156}px" data-fitbox="1">${u.photo_url ? `<img class="pic" src="${esc(u.photo_url)}" style="height:330px;object-fit:cover" data-opt="1">` : ''}
-          ${u.long_description ? card('tick', 'ABOUT THIS UNIT', `<div class="body fitl" style="font-size:10.5px;color:var(--dk)">${nl(u.long_description)}</div>`) : ''}
+          ${keyBar(u)}
           ${S.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${S.map((x) => card(secIco(x.title), esc(String(x.title).toUpperCase()), `<ul class="tm fitl">${x.items.filter(Boolean).map((i) => { const m2 = /^([^:]{1,40}):\s*(.*)$/.exec(i); return `<li>${m2 ? `<span style="color:var(--grey)">${esc(m2[1])}:</span> <b style="font-weight:600">${esc(m2[2])}</b>` : esc(i)}</li>`; }).join('')}</ul>`)).join('')}</div>` : ''}
         </div>${FOOT}</div>`; }).join('');
 
@@ -658,9 +675,9 @@
       <div class="a" style="left:0;top:${SH - 8}px;width:${SW}px;height:8px;background:var(--or)"></div></div>`;
 
     // ---- page 2: the agreement ----
-    const addr = String(a.customer_address || '').split('\n').filter(Boolean).map(esc).join('<br>');
+    const addr = AL(a.customer_address);
     const lic = card('contact', 'LICENSEE – THE CUSTOMER', kv([['Company', '<b>' + esc(a.customer || '') + '</b>'], ['Company no.', esc(a.company_no || '')], ['Address', addr], ['Contact', esc(a.contact_name || '')], ['Phone', esc(a.contact_phone || '')], ['Email', esc(a.contact_email || '')]]));
-    const lor = card('secure', 'LICENSOR – COMPTON TANKERS', kv([['Company', '<b>Compton Tankers</b>'], ['Legal entity', 'Tanker Rent UK Limited'], ['Address', 'Compton’s Yard, Grovebury Road<br>Leighton Buzzard LU7 4TS'], ['Contact', esc(o.who || 'Compton Tankers')], ['Phone', C.phone + ', option 4'], ['Email', C.mail]]));
+    const lor = card('secure', 'LICENSOR – COMPTON TANKERS', kv([['Company', '<b>Compton Tankers</b>'], ['Legal entity', 'Tanker Rent UK Limited'], ['Address', COA()], ['Contact', esc(o.who || 'Compton Tankers')], ['Phone', C.phone + ', option 4'], ['Email', C.mail]]));
     const tots = `<div class="tots" style="margin-top:0"><div><span>Spaces</span><b>${sp}</b></div><div><span>Per space</span><b>${gbp2(rate)} / wk</b></div>${a.deposit ? `<div><span>Deposit</span><b>${gbp(a.deposit)}</b></div>` : ''}<div class="m"><span>Per month, ex VAT</span><b>${gbp(mo)}</b><i>${gbp2(wk)} a week × 52 ÷ 12</i></div></div>`;
     // spaces added or given up since the agreement was made – each one dated, with who agreed it
     const SC = (a.space_changes || []).filter((c) => c && c.to_spaces != null), SCH = !SC.length ? '' : `<div style="margin-top:8px;font-size:10px;font-weight:700;color:var(--or);letter-spacing:.3px">CHANGES TO YOUR SPACES</div><table class="li cmp" style="font-size:10.5px;margin-top:3px"><tr><th>From</th><th>Spaces</th><th>Rate</th><th>Per week</th><th>Agreed</th></tr>
