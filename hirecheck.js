@@ -349,9 +349,10 @@
     box.innerHTML = `<div class="card"><h3>Off-hire ${esc(a.unit)} – ${esc(live.customer)}</h3><div class="form" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:end">
       <div><label>Off-hire date (last day charged)</label><input id="oh_d" type="date" value="${today()}"></div><div><label>Customer gave notice on</label><input id="oh_n" type="date"></div>
       <div style="grid-column:span 2"><label>Note</label><input id="oh_t" placeholder="e.g. collected by our driver, returned to yard"></div></div>
-      ${live.notice_days ? `<div class="small" style="margin-top:6px">This hire needs ${live.notice_days} days’ notice.</div>` : ''}
+      ${live.notice_term || live.notice_days ? `<div class="small" style="margin-top:6px">Notice on this hire: <b>${esc(X.noticeText ? X.noticeText(live, 'label') : live.notice_days + ' days')}</b><span id="oh_ne"></span></div>` : ''}
       <div style="display:flex;gap:8px;margin-top:10px"><button class="pri2" id="oh_go">Off-hire and start the check</button><button id="oh_x">Cancel</button><span id="oh_m" class="small"></span></div></div>`;
     $('oh_x').onclick = () => (box.innerHTML = '');
+    if ($('oh_ne') && X.noticeEnd) $('oh_n').onchange = () => { const e = X.noticeEnd(live.notice_term || (live.notice_days ? 'spot14' : ''), $('oh_n').value, live.rolling ? null : live.end_date); $('oh_ne').innerHTML = e ? ` – notice given then runs to <b>${fd(e)}</b>${e > ($('oh_d').value || today()) ? ' <span style="color:#B91C1C">(after the off-hire date – charge to ' + fd(e) + '?)</span>' : ''}` : ''; };
     $('oh_go').onclick = async () => {
       const d = $('oh_d').value || today(), n = $('oh_n').value;
       try {
@@ -385,7 +386,7 @@
       const d = $('ex_d').value || today(), why = $('ex_w').value, freeD = +$('ex_f').value || 0, to = $('ex_s').value, what = $('ex_t').value.trim(), dmg = why === 'Customer damage';
       try {
         await patch('contracts?id=eq.' + live.id, { end_date: d, active: false, rolling: false, notes: [live.notes, 'Exchanged for ' + nu.unit + ' on ' + fd(d) + ' – ' + why + (what ? ': ' + what : '')].filter(Boolean).join(' · ') });
-        const [nc] = await post('contracts', { unit: nu.unit, asset_type: live.asset_type, customer: live.customer, start_date: d, end_date: live.rolling ? null : live.end_date, rolling: live.rolling, notice_days: live.notice_days, monthly_rate: live.monthly_rate,
+        const [nc] = await post('contracts', { unit: nu.unit, asset_type: live.asset_type, customer: live.customer, start_date: d, end_date: live.rolling ? null : live.end_date, rolling: live.rolling, notice_term: live.notice_term || null, notice_days: live.notice_days, monthly_rate: live.monthly_rate,
           source: 'exchange', external_ref: live.external_ref, exchanged_from: live.id, free_days: freeD, notes: 'Exchange for ' + a.unit + ' (' + why + ')' + (freeD ? ' – ' + freeD + ' day' + (freeD === 1 ? '' : 's') + ' downtime not charged' : '') + (live.notes ? ' · ' + live.notes : ''), active: true });
         const ref = await api('rpc/next_works_order_ref', { method: 'POST', body: '{}' });
         await post('works_orders', { ref, asset_id: a.id, unit: a.unit, wo_type: dmg ? 'Damage' : 'Breakdown', status: 'Created', priority: 'High', title: why + ' – exchanged on ' + live.customer + '’s hire', description: what || null, opened_at: d,

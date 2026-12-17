@@ -11,6 +11,22 @@
   const YARD = 'Tanker Rent UK Ltd, Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire, LU7 4TS';
   const nl = (s) => esc(s).replace(/\n/g, '<br>');
 
+  // Return notice – set terms, not a free number of days. Shared by the agreement form, this document, contracts, Fleet and off-hire.
+  const NOTICE = {
+    spot14: { label: 'Spot hire – 14 days’ notice', short: '14 days', doc: '14 days’ written notice', days: 14, months: 0 },
+    contract1m: { label: 'Contract hire – 1 calendar month’s notice, on conclusion of the term', short: '1 month, end of term', doc: '1 calendar month’s written notice, to end on conclusion of the term', months: 1 },
+    contract3m: { label: 'Contract hire – 3 calendar months’ notice, on conclusion of the term', short: '3 months, end of term', doc: '3 calendar months’ written notice, to end on conclusion of the term', months: 3 }
+  };
+  const noticeText = (a, kind) => { const n = NOTICE[a && a.notice_term]; if (n) return n[kind || 'doc']; return a && a.notice_days ? a.notice_days + ' days’ written notice' : 'N/A'; };
+  // Earliest date a hire can end if notice is given on `given`: spot = +14 days; contract = the later of the term end and +N calendar months.
+  const noticeEnd = (code, given, termEnd) => {
+    const n = NOTICE[code]; if (!n || !given) return null; const d = new Date(String(given).slice(0, 10) + 'T12:00:00');
+    if (n.days) d.setDate(d.getDate() + n.days); else d.setMonth(d.getMonth() + n.months);
+    let iso = d.toISOString().slice(0, 10); if (!n.days && termEnd && termEnd > iso) iso = String(termEnd).slice(0, 10); return iso;
+  };
+  const noticeFor = (hireType) => (/spot/i.test(hireType || '') ? 'spot14' : 'contract1m');
+  Object.assign(W.CT, { NOTICE, noticeText, noticeEnd, noticeFor });
+
   function sections(u) {   // product specification: boxes from the product record, else the key-spec line split into bullets
     const s = Array.isArray(u.spec_sections) ? u.spec_sections.filter((x) => x && (x.items || []).some(Boolean)) : [];
     if (s.length) return s;
@@ -49,7 +65,7 @@
         <tr><th colspan="5">Key Specifications (Compartments, Volume, Axles etc)</th></tr><tr><td colspan="5" class="c">${esc(u.description || '')}${u.spec ? '. ' + esc(u.spec) : ''}</td></tr>
         <tr><th colspan="2">Weekly Rate (ex VAT)</th><td colspan="3" class="c">${gbp(u.weekly_rate)}</td></tr></table>`).join('')}
       <h3>2. Hire Period</h3><table class="bt"><tr><th>Hire Type</th><td class="c">${esc(a.hire_type || '')}</td></tr><tr><th>Estimated Start Date</th><td class="c">${fd(a.start_date)}</td></tr><tr><th>Initial Term End Date</th><td class="c">${a.initial_term_end ? fd(a.initial_term_end) : 'N/A'}</td></tr>
-        <tr><th>Delivery Location</th><td class="c">${esc(a.delivery_location || 'N/A')}</td></tr><tr><th>Collection/Return Location</th><td class="c">${esc(a.collection_location || YARD)}</td></tr><tr><th>Minimum Return Notice (days)</th><td class="c">${a.notice_days ? a.notice_days + ' days notice in writing' : 'N/A'}</td></tr></table>
+        <tr><th>Delivery Location</th><td class="c">${esc(a.delivery_location || 'N/A')}</td></tr><tr><th>Collection/Return Location</th><td class="c">${esc(a.collection_location || YARD)}</td></tr><tr><th>Minimum Return Notice (days)</th><td class="c">${noticeText(a)}</td></tr></table>
       <h3>3. Rentals</h3><table class="bt"><tr><th>Contract Weekly Rate (ex VAT)</th><td class="c">${gbp(w)}</td></tr><tr><th>Contract Monthly Rate (ex VAT)</th><td class="c">${spot(a) ? 'N/A' : gbp(w * 52 / 12)}</td></tr><tr><th>Deposit/Security</th><td class="c">${gbp(a.deposit || 0)}</td></tr>
         <tr><th>Delivery Charge (ex VAT)</th><td class="c">${gbp(a.delivery_charge || 0)}</td></tr><tr><th>Collection Charge (ex VAT)</th><td class="c">${gbp(a.collection_charge || 0)}</td></tr><tr><th>Payment Terms</th><td class="c">${esc(a.payment_terms || '')}</td></tr></table>
       <h3>4. Additional Charges</h3><table class="bt"><tr><th>Item</th><th>Charge (ex VAT)</th></tr>${rows(a.additional_charges)}</table>
@@ -73,7 +89,7 @@
         <tr><td>${esc([u.code, u.category].filter(Boolean).join(' – ') || '–')}</td><td><b>${esc(u.unit || 'TBC')}</b>${u.reg && u.reg !== u.unit ? '<br><span class="m">' + esc(u.reg) + '</span>' : ''}</td><td>${[u.chassis_no ? 'VIN: ' + esc(u.chassis_no) : '', u.tank_serial ? 'Tank: ' + esc(u.tank_serial) : ''].filter(Boolean).join('<br>') || '–'}</td><td>${esc([u.condition, u.year].filter(Boolean).join(' / ')) || '–'}</td><td>${u.replacement_value ? gbp(u.replacement_value) : '–'}</td></tr>
         <tr><td colspan="5" class="ks"><div class="ksh">Key specifications (compartments, volume, axles etc)</div><div class="kd">${nl(longDesc(u))}</div></td></tr>
         <tr class="wr"><th colspan="2">Weekly rate (ex VAT)</th><td colspan="3">${gbp(u.weekly_rate)}</td></tr></table></div>`).join('')}</div>
-      <div class="box"><h4>2. Hire period</h4>${kv([['Hire type', esc(a.hire_type)], ['Start date', fd(a.start_date)], ['Minimum term', a.min_term_months ? a.min_term_months + ' months' : 'None'], ['Initial term ends', a.initial_term_end ? fd(a.initial_term_end) : 'N/A'], ['After the initial term', a.rolls === false ? 'The hire ends and the equipment is returned' : 'Continues until notice is given'], ['Minimum return notice', a.notice_days ? a.notice_days + ' days in writing' : 'N/A'], ['Delivery to', esc(a.delivery_location || 'N/A')], ['Collection / return location', esc(a.collection_location || YARD)]])}
+      <div class="box"><h4>2. Hire period</h4>${kv([['Hire type', esc(a.hire_type)], ['Start date', fd(a.start_date)], ['Minimum term', a.min_term_months ? a.min_term_months + ' months' : 'None'], ['Initial term ends', a.initial_term_end ? fd(a.initial_term_end) : 'N/A'], ['After the initial term', a.rolls === false ? 'The hire ends and the equipment is returned' : 'Continues until notice is given'], ['Minimum return notice', noticeText(a)], ['Delivery to', esc(a.delivery_location || 'N/A')], ['Collection / return location', esc(a.collection_location || YARD)]])}
       </div>
       <div class="box"><h4>3. Rentals (ex VAT)</h4>${kv([['Contract weekly rate', '<b>' + gbp(w) + '</b>'], ['Contract monthly rate', spot(a) ? 'N/A' : '<b>' + gbp(w * 52 / 12) + '</b> <span class="m">(weekly × 52 ÷ 12)</span>'], ['Deposit / security', gbp(a.deposit || 0)], ['Delivery charge', gbp(a.delivery_charge || 0)], ['Collection charge', gbp(a.collection_charge || 0)], ['Payment terms', esc(a.payment_terms || '')]])}
       </div>
@@ -99,7 +115,7 @@
         <tbody><tr><td>${esc([u.code, u.category].filter(Boolean).join(' – ') || '–')}</td><td><b>${esc(u.unit || 'TBC')}</b>${u.reg && u.reg !== u.unit ? '<br><span class="sm">' + esc(u.reg) + '</span>' : ''}</td><td>${[u.chassis_no ? 'VIN: ' + esc(u.chassis_no) : '', u.tank_serial ? 'Tank: ' + esc(u.tank_serial) : ''].filter(Boolean).join('<br>') || '–'}</td><td>${esc([u.condition, u.year].filter(Boolean).join(' / ')) || '–'}</td><td>${u.replacement_value ? gbp(u.replacement_value) : '–'}</td></tr>
         <tr><td colspan="5" class="ks"><div class="ksh">Key specifications (compartments, volume, axles etc)</div>${nl(longDesc(u))}</td></tr>
         <tr class="wr"><th colspan="2">Weekly rate (ex VAT)</th><td colspan="3"><b>${gbp(u.weekly_rate)}</b></td></tr></tbody></table>`).join('')}
-      <h2>2. Hire period</h2><table class="kv">${row('Hire type', esc(a.hire_type))}${row('Start date', fd(a.start_date))}${row('Minimum term', a.min_term_months ? a.min_term_months + ' months' : 'None')}${row('Initial term ends', a.initial_term_end ? fd(a.initial_term_end) : 'N/A')}${row('After the initial term', a.rolls === false ? 'The hire ends and the equipment is returned' : 'Continues until notice is given')}${row('Minimum return notice', a.notice_days ? a.notice_days + ' days in writing' : 'N/A')}${row('Delivery to', esc(a.delivery_location || 'N/A'))}${row('Collection / return location', esc(a.collection_location || YARD))}</table>
+      <h2>2. Hire period</h2><table class="kv">${row('Hire type', esc(a.hire_type))}${row('Start date', fd(a.start_date))}${row('Minimum term', a.min_term_months ? a.min_term_months + ' months' : 'None')}${row('Initial term ends', a.initial_term_end ? fd(a.initial_term_end) : 'N/A')}${row('After the initial term', a.rolls === false ? 'The hire ends and the equipment is returned' : 'Continues until notice is given')}${row('Minimum return notice', noticeText(a))}${row('Delivery to', esc(a.delivery_location || 'N/A'))}${row('Collection / return location', esc(a.collection_location || YARD))}</table>
       <h2>3. Rentals (ex VAT)</h2><table class="kv">${row('Contract weekly rate', '<b>' + gbp(w) + '</b>')}${row('Contract monthly rate', spot(a) ? 'N/A' : '<b>' + gbp(w * 52 / 12) + '</b> <span class="sm">(weekly × 52 ÷ 12)</span>')}${row('Deposit / security', gbp(a.deposit || 0))}${row('Delivery charge', gbp(a.delivery_charge || 0))}${row('Collection charge', gbp(a.collection_charge || 0))}${row('Payment terms', esc(a.payment_terms || ''))}</table>
       <h2>4. Additional charges (ex VAT)</h2><table class="kv li">${rows(a.additional_charges)}</table>
       <h2>5. Options and add-ons</h2><table class="kv li">${rows(a.options)}</table>

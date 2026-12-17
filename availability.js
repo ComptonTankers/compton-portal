@@ -17,7 +17,7 @@
     FR = X.fleetReg; await FR.load();
     [QUOTES, COMP, WOS, AGS] = await Promise.all([api('quotes?select=id,ref,version,customer,status,lines,valid_until&status=in.(Draft,Sent,Accepted)&order=id.desc').catch(() => []),
       api('asset_compliance?select=asset_id,kind,next_due&active=is.true&next_due=not.is.null').catch(() => []), api('works_orders?select=id,ref,asset_id,unit,wo_type,status,vor,opened_at,due_date,title&status=not.in.(Complete,Closed)').catch(() => []),
-      api('hire_agreements?select=id,ref,initial_term_end,min_term_months,notice_days,delivery_location,status').catch(() => [])]);
+      api('hire_agreements?select=id,ref,initial_term_end,min_term_months,notice_days,notice_term,delivery_location,status').catch(() => [])]);
     CUSTS = [...new Set([...FR.contracts().map((c) => c.customer), ...QUOTES.map((q) => q.customer)].filter(Boolean))].sort();
   }
   // every period a unit is tied up: [{kind, from, to (null = open-ended), label, ref}]
@@ -134,7 +134,7 @@
     $('pl_form').innerHTML = `<div class="box2" style="padding:12px;margin-top:10px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:15px">${esc(u.unit)}</b> on hire to <b>${esc(c.customer)}</b>${u.id ? `<a class="mini" style="text-decoration:none;margin-left:auto" href="#/p-asset?u=${u.id}">Unit page – off-hire, exchange, checks</a>` : ''}</div>
       <table style="margin-top:6px">${row('Contract', esc(c.external_ref || '') + (ag ? ` <a href="#/p-agreements?a=${ag.id}">open agreement</a>` : ''))}${row('Rate', gbp(wk(c)) + ' a week · ' + gbp(+c.monthly_rate || 0) + ' a month' + (c.billing === 'Weekly' ? ' · billed weekly' : ''))}
         ${row('On hire since', fd(c.start_date))}${row('Term', c.end_date && !c.rolling ? 'Fixed – ends ' + fd(c.end_date) : 'Rolling' + (ag && ag.initial_term_end ? ' after the minimum term to ' + fd(ag.initial_term_end) + (ag.initial_term_end > today() ? '' : ' (passed)') : ''))}
-        ${row('Notice', (c.notice_days || (ag && ag.notice_days)) ? (c.notice_days || ag.notice_days) + ' days' : '')}${row('Off-hire date', c.end_date && c.active !== false && c.rolling === false ? fd(c.end_date) : '')}
+        ${row('Notice', (() => { const src = c.notice_term || c.notice_days ? c : ag; return src && (src.notice_term || src.notice_days) && X.noticeText ? esc(X.noticeText(src, 'label')) : ''; })())}${row('Off-hire date', c.end_date && c.active !== false && c.rolling === false ? fd(c.end_date) : '')}
         ${row('Where', esc(where(u)))}${row('Next due', comp.slice(0, 3).map((x) => `<span style="color:${x.next_due < today() ? '#B91C1C' : 'inherit'}">${esc(x.kind)} ${fd(x.next_due)}</span>`).join(' · '))}
         ${row('Workshop', jobs.map((w) => `<a href="#/p-workshop?wo=${w.id}">${esc(w.ref)}</a> ${esc(w.wo_type)}${w.vor ? ' (VOR)' : ''}`).join(' · '))}</table>
       <div style="margin-top:8px;display:flex;gap:8px"><button id="sc_next">Book it for the next customer from ${fd(c.end_date ? add(c.end_date, 1) : today())}</button><button id="sc_x">Close</button></div></div>`;

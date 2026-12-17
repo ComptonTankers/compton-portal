@@ -93,7 +93,7 @@
         <label>Hire type<select id="ag_hire_type" ${dis}>${['Monthly PCM', 'Spot Hire', 'Weekly', 'Fixed term'].map((t) => `<option ${t === a.hire_type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label>Start date${inp('start_date', 'date')}</label><label>Minimum term (months)${inp('min_term_months', 'number')}</label><label>Initial term ends<input id="ag_end" disabled value="${a.initial_term_end ? fd(a.initial_term_end) : '–'}"></label>
         <label>After the initial term<select id="ag_rolls" ${dis}><option value="1" ${a.rolls !== false ? 'selected' : ''}>Rolls on until notice is given</option><option value="0" ${a.rolls === false ? 'selected' : ''}>Ends – unit comes back</option></select></label>
-        <label>Return notice (days)${inp('notice_days', 'number', 'e.g. 28')}</label>
+        <label>Return notice<select id="ag_notice_term" ${dis}>${Object.entries(X.NOTICE || {}).map(([k, n]) => `<option value="${k}" ${k === (a.notice_term || (X.noticeFor ? X.noticeFor(a.hire_type) : '')) ? 'selected' : ''}>${esc(n.label)}</option>`).join('')}</select></label>
         <label style="grid-column:span 2">Delivery to${inp('delivery_location', 'text', 'Customer site, or collect from our yard')}</label><label style="grid-column:span 2">Collection / return location${inp('collection_location')}</label></div></div></div>
       <div class="card"><h3>3. Equipment</h3><div class="small muted" style="margin-bottom:6px">Pick each unit from the fleet register – its full description, serials and replacement value fill in from there (edit the unit in the Fleet register to change them for good). Each named unit is booked on the availability planner.</div>
         <datalist id="ag_ul">${units.map((u) => `<option value="${esc(u.unit)}">${esc(FR().cat(u.category_id).name || '')} – ${esc(FR().status(u))}</option>`).join('')}</datalist><div id="ag_units"></div>
@@ -145,6 +145,7 @@
     ['customer', 'company_no', 'customer_address', 'contact_name', 'contact_phone', 'contact_email', 'invoice_email', 'hire_type', 'start_date', 'delivery_location', 'collection_location', 'payment_terms', 'countries'].forEach((k) => { if (v(k) !== undefined) a[k] = v(k) || null; });
     ['min_term_months', 'notice_days', 'deposit', 'delivery_charge', 'collection_charge'].forEach((k) => { if (v(k) !== undefined) a[k] = v(k) === '' ? null : +v(k); });
     if ($('ag_rolls')) a.rolls = $('ag_rolls').value === '1';
+    if ($('ag_notice_term')) { a.notice_term = $('ag_notice_term').value || null; a.notice_days = a.notice_term && X.NOTICE[a.notice_term] ? X.NOTICE[a.notice_term].days || null : null; }
     a.initial_term_end = addMonths(a.start_date, a.min_term_months);
   }
   const msg = (t) => { const m = $('ag_msg'); if (m) m.textContent = t; };
@@ -152,7 +153,7 @@
   async function save(extra) {
     const a = CUR; if (!a.customer) { msg('Add the hirer first.'); return false; }
     const body = Object.assign({ customer: a.customer, company_no: a.company_no, customer_address: a.customer_address, contact_name: a.contact_name, contact_email: a.contact_email, contact_phone: a.contact_phone, invoice_email: a.invoice_email,
-      hire_type: a.hire_type, start_date: a.start_date, min_term_months: a.min_term_months, initial_term_end: a.initial_term_end, delivery_location: a.delivery_location, collection_location: a.collection_location, notice_days: a.notice_days,
+      hire_type: a.hire_type, start_date: a.start_date, min_term_months: a.min_term_months, initial_term_end: a.initial_term_end, delivery_location: a.delivery_location, collection_location: a.collection_location, notice_days: a.notice_days, notice_term: a.notice_term || null,
       units: a.units, deposit: a.deposit || 0, delivery_charge: a.delivery_charge || 0, collection_charge: a.collection_charge || 0, payment_terms: a.payment_terms, additional_charges: a.additional_charges, options: a.options, special_terms: a.special_terms,
       countries: a.countries, status: a.status, quote_id: a.quote_id || null, pipeline_id: a.pipeline_id || null, rolls: a.rolls !== false, notes: a.notes || null }, extra || {});
     try { let id = a.id;
@@ -166,6 +167,7 @@
   function wire(locked) {
     const a = CUR;
     $('ag_back').onclick = () => { if (location.hash.includes('?')) location.hash = '#/p-agreements'; else { CUR = null; list(); } };
+    if ($('ag_hire_type') && $('ag_notice_term') && X.noticeFor) $('ag_hire_type').addEventListener('change', () => { $('ag_notice_term').value = X.noticeFor($('ag_hire_type').value); });
     ['ag_start_date', 'ag_min_term_months'].forEach((id) => { if ($(id)) $(id).onchange = () => { read(); $('ag_end').value = a.initial_term_end ? fd(a.initial_term_end) : '–'; drawUnits(locked); }; });
     if (!locked) {
       $('ag_addu').onclick = () => { a.units.push({ unit: '', weekly_rate: '' }); drawUnits(locked); };
@@ -200,7 +202,7 @@
         const ids = [];
         for (const u of named) { const fu = FR().units().find((x) => FR().norm(x.unit) === FR().norm(u.unit));
           const [c] = await api('contracts', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ unit: u.unit, asset_type: u.category || (fu ? FR().cat(fu.category_id).name : null), customer: a.customer,
-            start_date: a.start_date, end_date: a.rolls === false ? a.initial_term_end : null, rolling: a.rolls !== false, notice_days: a.notice_days || null, monthly_rate: Math.round((+u.weekly_rate || 0) * 52 / 12 * 100) / 100,
+            start_date: a.start_date, end_date: a.rolls === false ? a.initial_term_end : null, rolling: a.rolls !== false, notice_days: a.notice_days || null, notice_term: a.notice_term || null, monthly_rate: Math.round((+u.weekly_rate || 0) * 52 / 12 * 100) / 100,
             source: 'hire agreement', external_ref: a.ref, billing: ['Weekly', 'Spot Hire'].includes(a.hire_type) ? 'Weekly' : 'Monthly', notes: (a.min_term_months ? 'Minimum term ' + a.min_term_months + ' months to ' + a.initial_term_end + '. ' : '') + 'Hire agreement ' + a.ref, active: true }) });
           ids.push(c.id);
           const asset = fu && fu.id ? fu : null; if (asset && X.compliance && asset.status !== 'On hire') await X.compliance.setStatus(asset, 'On hire', 'Hire agreement ' + a.ref + ' – ' + a.customer, a.ref).catch(() => {}); }
