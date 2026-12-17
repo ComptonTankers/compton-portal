@@ -59,8 +59,14 @@
     try { await load(); } catch (e) { el.innerHTML = X.head('Hire agreements', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
     const prm = new URLSearchParams(location.hash.split('?')[1] || '');
     CUR = prm.get('a') ? JSON.parse(JSON.stringify(A.find((x) => x.id === +prm.get('a')) || null)) : null;
+    if (CUR && !CUR.signed_at && ['Draft', 'Sent', undefined, null].includes(CUR.status)) topUp(CUR);
     CUR ? editor() : list();
   };
+  // fill any blank unit details on an unsigned agreement from the fleet register as it is now (nothing typed on the agreement is overwritten)
+  function topUp(a) {
+    (a.units || []).forEach((u) => { if (!u.unit) return; const s = unitSnap(u.unit, u.weekly_rate === '' ? null : u.weekly_rate);
+      Object.keys(s).forEach((k) => { const v = u[k]; if ((v == null || v === '' || (Array.isArray(v) && !v.length)) && s[k] != null && s[k] !== '') u[k] = s[k]; }); });
+  }
 
   function list() {
     const n = (s) => A.filter((a) => a.status === s), rows = A.filter((a) => FILTER === 'all' || (FILTER === 'open' ? !['Ended', 'Cancelled'].includes(a.status) : a.status === FILTER));
