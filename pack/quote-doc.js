@@ -478,11 +478,11 @@
     o = Object.assign({ base: '', print: true }, o || {});
     const base = o.base, P = base + 'pack/brand-kit/', FT = SH - 84, U = (a.units || []).filter((u) => u && (u.unit || u.description));
     const wk = U.reduce((t, u) => t + (+u.weekly_rate || 0), 0), spot = /spot/i.test(a.hire_type || ''), mo = wk * 52 / 12;
-    const ref = esc(a.ref || 'Draft'), YARD = 'Tanker Rent UK Ltd, Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS';
+    const ref = esc(a.ref || 'Draft'), YARD = 'Compton Tankers, Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS';
     const notice = W.CT.noticeText ? W.CT.noticeText(a) : (a.notice_days ? a.notice_days + ' days’ written notice' : 'N/A');
     const dep = W.CT.depText ? W.CT.depText(a) : (+a.deposit ? gbp2(a.deposit) : 'None');
     const term = a.min_term_months ? 'Minimum ' + a.min_term_months + ' month' + (+a.min_term_months === 1 ? '' : 's') : (spot ? 'Spot hire' : 'No minimum term');
-    const LOGOS = (h) => `<span style="display:flex;align-items:center;gap:12px"><img src="${base}assets/tanker-rent-logo.png" alt="Tanker Rent UK" style="height:${Math.round(h * .72)}px;width:auto"><span style="width:1px;align-self:stretch;background:#D5DBE5"></span><img src="${P}compton-logo.png" alt="Compton Tankers" style="height:${h}px;width:auto"></span>`;
+    const LOGOS = (h) => `<img src="${P}compton-logo.png" alt="Compton Tankers" style="height:${h}px;width:auto;display:block">`;
     const HDR = `<div class="rule"></div><div class="a" style="right:22px;top:12px">${LOGOS(46)}</div>`;
     const FOOT = `<div class="a" style="left:20px;top:${FT}px;width:${SW - 40}px;height:1px;background:#E4E7EC"></div>
       <div class="a" style="left:24px;top:${FT + 20}px;display:flex;gap:20px;align-items:center">${[['phone', C.phone + ', option 2'], ['mail', C.mail], ['web', C.web]].map(([k, x]) => `<span style="display:flex;align-items:center;gap:7px">${ico(k, 22)}<span style="font-size:11.5px;font-weight:600;color:var(--dk)">${x}</span></span>`).join('')}</div>
@@ -589,11 +589,11 @@
       <div style="flex:1"><div class="sig" style="gap:6px 14px;margin-top:0;grid-template-columns:1fr 1fr">${[['Name', esc(a.co_signed_name || '')], ['Position', esc(a.co_signed_position || '')], ['Signature', a.co_signature ? `<img src="${a.co_signature}" alt="Signature" style="max-height:36px;max-width:100%;display:block">` : ''], ['Date', a.co_signed_at ? new Date(a.co_signed_at).toLocaleDateString('en-GB') : '']].map(([l, v]) => `<div style="height:42px;display:flex;flex-direction:column;justify-content:space-between">${l}<b style="color:var(--dk);font-size:10.5px;font-weight:600">${v}</b></div>`).join('')}</div></div></div>`;
     const pC = `<div class="sheet">${HDR}${head('Charges and signatures', `${ref} · ${esc(String(a.customer || '').toUpperCase())}`)}
       <div class="stack" style="top:142px;height:${FT - 156}px" data-fitbox="1"><div class="row">${card('terms', 'ADDITIONAL CHARGES', `<div class="fitl">${list(a.additional_charges, 'None.')}</div>`)}${card('tick', 'OPTIONS AND ADD-ONS', `<div class="fitl">${list(a.options, 'None chosen.')}</div>`)}</div>
-        ${card('pin', 'SPECIAL TERMS', `<div class="fitl">${special}</div>`)}${card('answers', 'TO ACCEPT', sigs)}${card('secure', 'SIGNED FOR TANKER RENT UK LTD', coSig)}</div>${FOOT}</div>`;
+        ${card('pin', 'SPECIAL TERMS', `<div class="fitl">${special}</div>`)}${card('answers', 'TO ACCEPT', sigs)}${card('secure', 'SIGNED FOR COMPTON TANKERS', coSig)}</div>${FOOT}</div>`;
 
     // ---- the Master Hire Agreement terms: blocks poured into two columns, a new page whenever both are full ----
     const T = W.CT_TERMS, TB = T ? T.blocks.map((b) => (b.h ? `<h4>${esc(b.h)}</h4>` : `<p>${esc(b.p)}</p>`)) : [];
-    const tSheet = (n) => `<div class="sheet tsheet">${HDR}${head('Master Hire Agreement', `TANKER RENT UK LTD · TERMS OF ${ref}${n ? ' · CONTINUED' : ''}`)}<div class="a tcols" style="left:24px;right:24px;top:142px;height:${FT - 156}px;display:flex;gap:22px"><div class="tcol"></div><div class="tcol"></div></div>${FOOT}</div>`;
+    const tSheet = (n) => `<div class="sheet tsheet">${HDR}${head('Master Hire Agreement', `COMPTON TANKERS · TERMS OF ${ref}${n ? ' · CONTINUED' : ''}`)}<div class="a tcols" style="left:24px;right:24px;top:142px;height:${FT - 156}px;display:flex;gap:22px"><div class="tcol"></div><div class="tcol"></div></div>${FOOT}</div>`;
     const termsPages = T ? `<div id="tpages">${tSheet(0)}</div><script type="application/json" id="tdata">${JSON.stringify(TB).replace(/</g, '\\u003c')}<\/script><template id="tsheet">${tSheet(1)}</template>` : '';
 
     return `<!doctype html><html><head><meta charset="utf-8"><title>Hire agreement ${ref} – ${esc(a.customer || '')}</title>

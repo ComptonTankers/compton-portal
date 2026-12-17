@@ -8,7 +8,7 @@
   const gbp = (n) => (n == null || n === '' || isNaN(+n) ? '–' : '£' + (+n).toLocaleString('en-GB', { minimumFractionDigits: +n % 1 ? 2 : 0, maximumFractionDigits: 2 }));
   const fd = (s) => (s ? new Date(s).toLocaleDateString('en-GB') : 'N/A');
   const fdt = (s) => (s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-  const YARD = 'Tanker Rent UK Ltd, Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire, LU7 4TS';
+  const YARD = 'Compton Tankers, Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire, LU7 4TS';
   const nl = (s) => esc(s).replace(/\n/g, '<br>');
 
   // Return notice – set terms, not a free number of days. Shared by the agreement form, this document, contracts, Fleet and off-hire.
@@ -49,7 +49,7 @@
   }
   function terms() {
     const T = W.CT_TERMS; if (!T) return '';
-    return `<div class="pb"></div><div class="terms"><h2 class="th">Tanker Rent UK Ltd – ${esc(T.title)}</h2><div class="tc">${T.blocks.map((b) => (b.h ? `<h4>${esc(b.h)}</h4>` : `<p>${esc(b.p)}</p>`)).join('')}</div></div>`;
+    return `<div class="pb"></div><div class="terms"><h2 class="th">Compton Tankers – ${esc(T.title)}</h2><div class="tc">${T.blocks.map((b) => (b.h ? `<h4>${esc(b.h)}</h4>` : `<p>${esc(b.p)}</p>`)).join('')}</div></div>`;
   }
   const rows = (L, empty) => (L || []).filter((r) => r.item).map((r) => `<tr><td>${esc(r.item)}</td><td class="c">${esc(r.charge || '')}</td></tr>`).join('') || `<tr><td>${empty || 'N/A'}</td><td class="c">N/A</td></tr>`;
   const spot = (a) => /spot/i.test(a.hire_type || '');
@@ -57,7 +57,7 @@
   /* ---------- classic: the MCS contract, section for section ---------- */
   function classic(a, o) {
     const w = weekly(a);
-    return `<div class="hdr"><span style="display:flex;align-items:center;gap:14px"><img src="${o.base}assets/compton-logo.png" alt="Compton Tankers"><img src="${o.base}assets/tanker-rent-logo.png" alt="Tanker Rent UK" style="height:36px;width:auto;padding-left:14px;border-left:1px solid #D5DBE5"></span><div class="ad">Tanker Rent UK Ltd<br>Compton's Yard<br>Grovebury Road<br>Leighton Buzzard<br>Bedfordshire<br>LU7 4TS</div></div>
+    return `<div class="hdr"><span style="display:flex;align-items:center;gap:14px"><img src="${o.base}assets/compton-logo.png" alt="Compton Tankers"></span><div class="ad">Compton Tankers<br>Compton's Yard<br>Grovebury Road<br>Leighton Buzzard<br>Bedfordshire<br>LU7 4TS</div></div>
       <h1 class="ct">Contract Details</h1>
       <table class="kv"><tr><th>Agreement Reference:</th><td>${esc(a.ref || 'Draft')}</td></tr><tr><th>Hirer:</th><td>${esc(a.customer)}${a.company_no ? ' (No. ' + esc(a.company_no) + ')' : ''}</td></tr>
         <tr><th>Hirer's address:</th><td>${W.CT.addrLines ? W.CT.addrLines(a.customer_address) : nl(a.customer_address || '')}${a.contact_email ? '<br><br>Email: ' + esc(a.contact_email) : ''}</td></tr><tr><th>Company:</th><td>TANKER RENT UK LIMITED (No. 04432719)</td></tr>
@@ -83,7 +83,7 @@
     const unitPage = (u) => { const S = sections(u);
       return `<div class="pb"></div><div class="eyb">Your equipment</div><h2 class="h2">${esc(u.description || u.category || 'Equipment')}</h2><div class="sub">${esc(u.unit || '')}${u.category ? ' · ' + esc(u.category) : ''}</div>
         <div class="pic"><img src="${esc(u.photo_url)}" alt=""></div>${S.length ? `<div class="boxes">${S.map((x) => `<div class="box"><h4>${esc(x.title)}</h4><ul>${(x.items || []).filter(Boolean).map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}`; };
-    return `<div class="ph"><span style="display:flex;align-items:center;gap:14px"><img src="${o.base}assets/compton-logo.png" alt="Compton Tankers"><img src="${o.base}assets/tanker-rent-logo.png" alt="Tanker Rent UK" style="height:36px;width:auto;padding-left:14px;border-left:1px solid #D5DBE5"></span><span><b style="color:#082956">Tanker Rent UK Ltd</b>, trading as Compton Tankers<br>01525 371 707 · info@comptontankers.com</span></div>
+    return `<div class="ph"><span style="display:flex;align-items:center;gap:14px"><img src="${o.base}assets/compton-logo.png" alt="Compton Tankers"></span><span><b style="color:#082956">Compton Tankers</b><br>01525 371 707 · info@comptontankers.com</span></div>
       <div class="pt"><div class="eyb">Hire agreement ${esc(a.ref || '(draft)')}</div><h1>${esc(a.customer)}</h1><div class="sub">${U.length} unit${U.length === 1 ? '' : 's'} · ${esc(a.hire_type || '')} · contract start ${fd(a.start_date)}</div></div>
       <div class="box"><h4>Hirer</h4><dl><dt>Company</dt><dd><b>${esc(a.customer)}</b>${a.company_no ? ' (No. ' + esc(a.company_no) + ')' : ''}</dd><dt>Address</dt><dd>${W.CT.addrLines ? W.CT.addrLines(a.customer_address) : nl(a.customer_address || '')}</dd><dt>Contact</dt><dd>${esc([a.contact_name, a.contact_phone].filter(Boolean).join(' · ')) || '–'}</dd><dt>Email</dt><dd>${esc(a.contact_email || '–')}</dd><dt>Invoices to</dt><dd>${esc(a.invoice_email || a.contact_email || '–')}</dd></dl></div>
       <div class="box"><h4>Owner</h4><dl><dt>Company</dt><dd><b>Tanker Rent UK Ltd</b> (No. 04432719), trading as Compton Tankers</dd><dt>Address</dt><dd>${W.CT.addrLines ? W.CT.addrLines(W.CT.CO_ADDR) : 'Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS'}</dd><dt>Phone</dt><dd>01525 371 707</dd><dt>Email</dt><dd>info@comptontankers.com</dd></dl></div>
@@ -109,7 +109,7 @@
   /* ---------- standard: the original Compton look, everything stacked full width ---------- */
   function standard(a, o) {
     const w = weekly(a), row = (k, v) => `<tr><th>${k}</th><td>${v || '–'}</td></tr>`;
-    return `<div class="hd"><span style="display:flex;align-items:center;gap:14px"><img src="${o.base}assets/compton-logo.png" alt="Compton Tankers"><img src="${o.base}assets/tanker-rent-logo.png" alt="Tanker Rent UK" style="height:36px;width:auto;padding-left:14px;border-left:1px solid #D5DBE5"></span><div class="r"><b class="tag">Tanker Rent UK Ltd, trading as Compton Tankers</b><br>Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS<br>T 01525 371 707 · E info@comptontankers.com · W www.comptontankers.com</div></div>
+    return `<div class="hd"><span style="display:flex;align-items:center;gap:14px"><img src="${o.base}assets/compton-logo.png" alt="Compton Tankers"></span><div class="r"><b class="tag">Compton Tankers</b><br>Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS<br>T 01525 371 707 · E info@comptontankers.com · W www.comptontankers.com</div></div>
       <h1>Hire agreement</h1><div class="sub">Agreement ${esc(a.ref || '(draft)')} · contract start ${fd(a.start_date)}</div>
       <h2>Hirer</h2><table class="kv">${row('Company', '<b>' + esc(a.customer) + '</b>' + (a.company_no ? ' (No. ' + esc(a.company_no) + ')' : ''))}${row('Address', nl(a.customer_address || ''))}${row('Contact', esc([a.contact_name, a.contact_phone].filter(Boolean).join(' · ')))}${row('Email', esc(a.contact_email || ''))}${row('Invoices to', esc(a.invoice_email || a.contact_email || ''))}</table>
       <h2>Owner</h2><table class="kv">${row('Company', '<b>Tanker Rent UK Ltd</b> (No. 04432719), trading as Compton Tankers')}${row('Address', W.CT.addrLines ? W.CT.addrLines(W.CT.CO_ADDR) : 'Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS')}${row('Phone', '01525 371 707')}${row('Email', 'info@comptontankers.com')}</table>

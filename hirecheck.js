@@ -305,7 +305,7 @@
     const pics = []; for (const p of H.photos || []) { const d = await smallData(p.path); const pp = isOff && prev && (prev.photos || []).find((x) => x.slot === p.slot); pics.push({ l: p.label || (SLOTS.find((s) => s[0] === p.slot) || [])[1] || 'Photo', d, dd: pp ? await smallData(pp.path, 360, 0.55) : '' }); }
     for (const d of H.damage || []) if (d.photo) pics.push({ l: 'Damage – ' + [d.where, d.desc].filter(Boolean).join(' – '), d: await smallData(d.photo) });
     const T = isOff ? 'Off-hire check and return report' : 'Delivery note and on-hire check';
-    const head = (n, of) => `<div class="hd"><div><img src="${base}assets/compton-logo.png" style="height:40px"> <img src="${base}assets/tanker-rent-logo.png" style="height:34px;margin-left:10px"></div><div style="text-align:right"><div class="t">${T}</div><div class="s">${esc(H.ref || '')} · ${fd(H.check_date)} · page ${n} of ${of}</div></div></div>`;
+    const head = (n, of) => `<div class="hd"><div><img src="${base}assets/compton-logo.png" style="height:40px"></div><div style="text-align:right"><div class="t">${T}</div><div class="s">${esc(H.ref || '')} · ${fd(H.check_date)} · page ${n} of ${of}</div></div></div>`;
     const foot = `<div class="ft">Tanker Rent UK Ltd, Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707 · info@comptontankers.com<br>Compton Tankers – specialists in Tanker Hire, Tanker Sales and HGV Parking</div>`;
     const rows = (L) => L.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([l, v]) => `<tr><td class="l">${l}</td><td>${esc(v)}</td></tr>`).join('');
     const items = Object.entries(H.items || {}).filter(([, v]) => v && v.v);

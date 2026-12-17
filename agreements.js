@@ -9,7 +9,7 @@
   const today = () => new Date().toISOString().slice(0, 10);
   const addMonths = (s, m) => { if (!s || !m) return null; const d = new Date(s); d.setMonth(d.getMonth() + +m); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); };
   const fd = (s) => (s ? new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
-  const YARD = 'Tanker Rent UK Ltd, Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS';
+  const YARD = 'Compton Tankers, Compton’s Yard, Grovebury Road, Leighton Buzzard, Bedfordshire LU7 4TS';
   const CHARGES = [['Missed collection / return', '£600'], ['External cleaning', 'Cost + 20%'], ['Internal cleaning', 'Cost + 20%'], ['Per tyre damaged or beyond allowed wear', '£450'],
     ['Call-out / breakdown (hirer fault)', 'Cost + 20%'], ['Late payment interest', '8% above Bank of England base rate'], ['Document / admin fee', '£0']];
   const OPTIONS = [['Maintenance package (details specified separately)', 'Included'], ['Telematics / tracker', 'Included'], ['Purchase option at end of initial term (separate agreement)', 'N/A']];
@@ -219,7 +219,7 @@
       // whoever sends it signs for Tanker Rent UK Ltd – with the signature they drew once (asked for here the first time)
       let ME = await mySig();
       if (!CUR.co_signed_at && (!ME.signature || !ME.position)) {
-        $('ag_msg').innerHTML = `<div class="box2" style="padding:10px;margin-top:6px"><b>Sign for Tanker Rent UK Ltd</b> – you sign every agreement you send. Draw your signature once; it is kept for next time (change it on My dashboard).
+        $('ag_msg').innerHTML = `<div class="box2" style="padding:10px;margin-top:6px"><b>Sign for Compton Tankers</b> – you sign every agreement you send. Draw your signature once; it is kept for next time (change it on My dashboard).
           <label style="display:block;margin-top:6px">Your position<input id="cs_pos" value="${esc(ME.position || '')}" placeholder="e.g. Head of Industrial and Waste"></label><div id="cs_pad" style="margin-top:6px"></div>
           <button class="pri2" id="cs_go" style="margin-top:6px">Save my signature and send</button> <span id="cs_m" class="small"></span></div>`;
         const pad = X.sigPad($('cs_pad')); if (ME.signature) $('cs_pad').insertAdjacentHTML('afterbegin', '<div class="small muted">Your saved signature is kept unless you draw a new one.</div>');

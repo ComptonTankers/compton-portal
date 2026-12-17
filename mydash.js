@@ -101,7 +101,7 @@
           ${ych.map((y) => row(`Yard check (${esc(y.kind || '')}) submitted – review it`, `<a class="small" href="#/p-yard">Review ›</a>`)).join('')}
           ${ytasks.map((y) => row(`<b>${esc(y.name)}</b>`, when(y.next_due))).join('')}
           ${parkN ? '' : none('Nothing waiting on parking.')}`, go('#/p-parkov', 'Parking')) : ''}
-        ${card('My signature', 0, `<div class="hint">Used to sign hire agreements for Tanker Rent UK Ltd when you send them.</div><div id="md_sig" style="margin-top:6px"></div>`, '')}
+        ${card('My signature', 0, `<div class="hint">Used to sign hire agreements for Compton Tankers when you send them.</div><div id="md_sig" style="margin-top:6px"></div>`, '')}
         ${card('Overdue invoices', overdue.length, overdue.length ? overdue.slice(0, 15).map((x) => row(`<b>${esc(x.no)}</b> ${cust(x.c)}`, `${gbp(x.v)} ${when(x.d)}`)).join('') + '<div class="hint" style="margin-top:6px">From the last Xero check and portal invoices.</div>' : none('Nothing overdue on record.'), '')}
       </div>`;
 
