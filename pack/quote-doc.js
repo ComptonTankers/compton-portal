@@ -218,7 +218,20 @@
       var mm=document.getElementById('ct_dlm');if(mm)mm.innerHTML='Nothing happened? <a href="'+CTPDF.url+'" target="_blank" style="color:#F15C16;font-weight:700">Open the PDF</a> and use Share → Save to Files.';}
     function ctPhone(){ctBar();var b=document.getElementById('ct_dlb');ctBuild().then(function(r){CTPDF=r;b.disabled=false;b.style.opacity=1;b.textContent='⬇ Download PDF';document.getElementById('ct_dlm').textContent=r.name+' · '+Math.max(1,Math.round(r.blob.size/1024/102.4)/10)+' MB';})
       .catch(function(e){b.textContent='Could not make the PDF';document.getElementById('ct_dlm').textContent=String(e.message||e);});}
-    function ctPrint(){if(ctMob())return;window.print();}`;
+    function ctPrint(){if(ctMob())return;window.print();}
+    /* "Email with PDF attached": an email link can't carry a file, so the PDF is made here first. Phone: share sheet straight into Outlook/Mail with the PDF attached.
+       Computer: the PDF is saved to Downloads and the email opens (to, subject, message filled in) ready to drag it in. */
+    var CTMAIL=null;function ctMailTo(){return 'mailto:'+encodeURIComponent(CTMAIL.to||'')+'?subject='+encodeURIComponent(CTMAIL.subject||'')+'&body='+encodeURIComponent(CTMAIL.body||'');}
+    function ctMailBar(M){CTMAIL=M;var st=document.createElement('style');st.textContent='@media print{#ct_dl{display:none!important}}';document.head.appendChild(st);ctBar();var b=document.getElementById('ct_dlb'),mm=document.getElementById('ct_dlm');b.textContent='Preparing the PDF for your email…';b.onclick=ctMailGo;
+      ctBuild().then(function(r){CTPDF=r;b.disabled=false;b.style.opacity=1;b.textContent='✉ Email with PDF attached';mm.textContent=r.name+' · '+Math.max(1,Math.round(r.blob.size/1024/102.4)/10)+' MB'+(M.to?' · to '+M.to:'');})
+      .catch(function(e){b.textContent='Could not make the PDF';mm.innerHTML=String(e.message||e)+' · <a href="'+ctMailTo()+'" style="color:#F15C16;font-weight:700">open the email anyway</a>';});}
+    async function ctMailGo(){if(!CTPDF)return;var f=null,mm=document.getElementById('ct_dlm');try{f=new File([CTPDF.blob],CTPDF.name,{type:'application/pdf'});}catch(e){}
+      var can=f&&navigator.canShare&&navigator.canShare({files:[f]});
+      if(can&&ctMob()){try{await navigator.share({files:[f],title:CTMAIL.subject,text:CTMAIL.body});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+      var a=document.createElement('a');a.href=CTPDF.url;a.download=CTPDF.name;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(function(){location.href=ctMailTo();},600);
+      mm.innerHTML='<b style="color:#fff">'+CTPDF.name+'</b> is in your Downloads – drag it into the email (or Attach file → it is at the top of Recent). '+(can?'<a href="#" id="ct_sh" style="color:#F15C16;font-weight:700">Or share it instead</a> · ':'')+'<a href="'+ctMailTo()+'" style="color:#F15C16;font-weight:700">Open the email again</a>';
+      var sh=document.getElementById('ct_sh');if(sh)sh.onclick=function(ev){ev.preventDefault();navigator.share({files:[f],title:CTMAIL.subject,text:CTMAIL.body}).catch(function(){});};}`;
   window.CT_PRINT_JS = PRINT_JS; // shared with the hire check reports (hirecheck.js)
   W.CT.quoteDoc = function (m, base) {
     const P = base + 'pack/brand-kit/', q = m.q, SALE = m.kind === 'sales', U = Object.assign({}, m.unit || {}, m.kind === 'sales' ? {} : { hire: true }), ins = m.insp || null, LINK = m.link || '';
@@ -616,7 +629,7 @@
       b.querySelectorAll('[data-opt]').forEach(function(e){if(over())e.remove();});
       var L=b.querySelectorAll('.fitl'),f=10;while(over()&&f>7&&L.length){f-=0.25;L.forEach(function(x){x.style.fontSize=f+'px';});}});
     pour();
-    ${o.print ? 'setTimeout(ctPrint,500);' : ''}if(ctMob())setTimeout(ctPhone,300);});})();<\/script></body></html>`;
+    ${o.print ? 'setTimeout(ctPrint,500);' : ''}${o.mail ? 'setTimeout(function(){ctMailBar('+JSON.stringify(o.mail).replace(/</g,'\\u003c')+');},300);' : 'if(ctMob())setTimeout(ctPhone,300);'}});})();<\/script></body></html>`;
   };
 
   W.CT.parkAgreementDoc = function (a, o) {

@@ -236,7 +236,8 @@
       const link = signUrl(CUR), subj = 'Hire agreement ' + CUR.ref + ' – ' + CUR.customer + ' – please sign', body = `Hello${CUR.contact_name ? ' ' + CUR.contact_name.split(' ')[0] : ''},\n\nPlease find your hire agreement ${CUR.ref} for ${(CUR.units || []).map((u) => u.unit || u.description).join(', ')}. You can read it and sign it online here:\n\n${link}\n\nIt takes a couple of minutes on a phone or computer. Any questions, call us on 01525 371 707.\n\nKind regards,\nCompton Tankers`;
       $('ag_msg').innerHTML = `<div class="box2" style="padding:10px;margin-top:6px"><b>E-signature link for ${esc(CUR.customer)}</b> – send it to whoever signs for them. It works until they sign.
         <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><input id="es_link" readonly value="${esc(link)}" style="flex:1;min-width:280px" onclick="this.select()"><button class="mini" id="es_copy">Copy link</button>
-        <a class="mini" style="text-decoration:none" href="mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}">Email it (opens Outlook)</a><a class="mini" style="text-decoration:none" target="_blank" href="${esc(link)}">Preview what they see</a></div></div>`;
+        <button class="mini" id="es_mailpdf" style="background:#F15C16;color:#fff;border-color:#F15C16">✉ Email with PDF attached</button><a class="mini" style="text-decoration:none" href="mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}">Email link only</a><a class="mini" style="text-decoration:none" target="_blank" href="${esc(link)}">Preview what they see</a></div></div>`;
+      $('es_mailpdf').onclick = () => pdf(CUR, false, { to, subject: subj, body: body.replace('Please find your hire agreement', 'Please find attached your hire agreement') });
       $('es_copy').onclick = async () => { try { await navigator.clipboard.writeText(link); $('es_copy').textContent = 'Copied ✓'; } catch (e) { $('es_link').select(); } };
     };
     if ($('ag_sign')) $('ag_sign').onclick = () => {
@@ -271,10 +272,10 @@
   }
 
   // ---- the agreement document (agreement-doc.js) in a print window → save as PDF ----
-  function pdf(a, signedCopy) {
+  function pdf(a, signedCopy, mail) {
     const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''), w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal to open the agreement.'); return; }
     const doc = signedCopy && a.signed_snapshot ? Object.assign({}, a.signed_snapshot, { signature: a.signature, signed_at: a.signed_at, signed_name: a.signed_name, signed_position: a.signed_position, signed_po: a.signed_po, ref: a.ref, our_contact_name: a.our_contact_name, our_contact_phone: a.our_contact_phone, our_contact_email: a.our_contact_email, co_signed_name: a.co_signed_name, co_signed_position: a.co_signed_position, co_signed_at: a.co_signed_at, co_signature: a.co_signature }) : a;
-    w.document.write(X.agreementDoc(doc, { base, style: a.doc_style || 'house' })); w.document.close();
+    w.document.write(X.agreementDoc(doc, { base, style: a.doc_style || 'house', mail: mail || null })); w.document.close();
   }
   const signUrl = (a) => location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'sign/#' + a.sign_token;
 })();
