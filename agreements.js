@@ -16,6 +16,23 @@
   const ST = { Draft: '#B45309', Sent: '#164698', Signed: '#7C3AED', 'On hire': '#16A34A', Ended: '#64748B', Cancelled: '#94A3B8' };
   let A = [], BK = [], CUR = null, EL = null, FILTER = 'open';
   const FR = () => X.fleetReg;
+  // a signature pad: draw with finger or mouse → PNG data URL (trimmed, small)
+  X.sigPad = (box) => {
+    box.innerHTML = '<canvas width="560" height="160" style="width:100%;max-width:560px;height:140px;border:1px dashed #94A3B8;border-radius:6px;background:#fff;touch-action:none;display:block"></canvas><button type="button" class="mini" style="margin-top:4px">Clear</button>';
+    const c = box.querySelector('canvas'), g = c.getContext('2d'); let down = false, drawn = false, last = null;
+    g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#0B2A66';
+    const pt = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    c.onpointerdown = (e) => { down = true; last = pt(e); c.setPointerCapture(e.pointerId); };
+    c.onpointermove = (e) => { if (!down) return; const p = pt(e); g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(p[0], p[1]); g.stroke(); last = p; drawn = true; };
+    c.onpointerup = c.onpointercancel = () => { down = false; };
+    box.querySelector('button').onclick = () => { g.clearRect(0, 0, c.width, c.height); drawn = false; };
+    return { drawn: () => drawn, get: () => { if (!drawn) return null; const d = g.getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      const t = document.createElement('canvas'); t.width = x1 - x0 + 8; t.height = y1 - y0 + 8; t.getContext('2d').drawImage(c, x0 - 4, y0 - 4, t.width, t.height, 0, 0, t.width, t.height); return t.toDataURL('image/png'); } };
+  };
+  async function mySig() { try { const s = await X.session(); const r = await api('staff?select=name,position,signature&user_id=eq.' + s.user.id); return r[0] || {}; } catch (e) { return {}; } }
+  X.mySig = mySig;
+
 
   async function load() { if (FR()) await FR().load(); [A, BK] = await Promise.all([all('hire_agreements', 'id.desc'), api('hire_bookings?select=*&status=neq.Cancelled')]); }
   const depW = (a) => (a.deposit_weeks != null ? +a.deposit_weeks : (+a.deposit ? -1 : 0));   // -1 = an older agreement with a typed amount
@@ -193,9 +210,22 @@
     if ($('ag_signed')) $('ag_signed').onclick = () => pdf(CUR, true);
     if ($('ag_esign')) $('ag_esign').onclick = async () => {
       read(); if (!(CUR.units || []).length) { msg('Add the equipment first.'); return; }
+      // whoever sends it signs for Tanker Rent UK Ltd – with the signature they drew once (asked for here the first time)
+      let ME = await mySig();
+      if (!CUR.co_signed_at && (!ME.signature || !ME.position)) {
+        $('ag_msg').innerHTML = `<div class="box2" style="padding:10px;margin-top:6px"><b>Sign for Tanker Rent UK Ltd</b> – you sign every agreement you send. Draw your signature once; it is kept for next time (change it on My dashboard).
+          <label style="display:block;margin-top:6px">Your position<input id="cs_pos" value="${esc(ME.position || '')}" placeholder="e.g. Head of Industrial and Waste"></label><div id="cs_pad" style="margin-top:6px"></div>
+          <button class="pri2" id="cs_go" style="margin-top:6px">Save my signature and send</button> <span id="cs_m" class="small"></span></div>`;
+        const pad = X.sigPad($('cs_pad')); if (ME.signature) $('cs_pad').insertAdjacentHTML('afterbegin', '<div class="small muted">Your saved signature is kept unless you draw a new one.</div>');
+        $('cs_go').onclick = async () => { const pos = $('cs_pos').value.trim(), sg = pad.get() || ME.signature; if (!pos || !sg) { $('cs_m').textContent = 'Add your position and draw your signature.'; return; }
+          try { await api('rpc/set_my_signature', { method: 'POST', body: JSON.stringify({ p_signature: pad.get(), p_position: pos }) }); $('ag_esign').click(); } catch (e) { $('cs_m').textContent = 'Could not save: ' + e.message; } };
+        return;
+      }
       if (!CUR.sign_token) CUR.sign_token = crypto.randomUUID();
       const to = CUR.sent_to || CUR.contact_email || '';
-      if (!(await save({ sign_token: CUR.sign_token, status: 'Sent', sent_at: CUR.sent_at || new Date().toISOString(), sent_to: to || null, doc_style: CUR.doc_style || 'house' }))) return;
+      const co = CUR.co_signed_at ? {} : { co_signed_name: ME.name || null, co_signed_position: ME.position || null, co_signature: ME.signature || null, co_signed_at: new Date().toISOString() };
+      Object.assign(CUR, co);
+      if (!(await save(Object.assign({ sign_token: CUR.sign_token, status: 'Sent', sent_at: CUR.sent_at || new Date().toISOString(), sent_to: to || null, doc_style: CUR.doc_style || 'house' }, co)))) return;
       const link = signUrl(CUR), subj = 'Hire agreement ' + CUR.ref + ' – ' + CUR.customer + ' – please sign', body = `Hello${CUR.contact_name ? ' ' + CUR.contact_name.split(' ')[0] : ''},\n\nPlease find your hire agreement ${CUR.ref} for ${(CUR.units || []).map((u) => u.unit || u.description).join(', ')}. You can read it and sign it online here:\n\n${link}\n\nIt takes a couple of minutes on a phone or computer. Any questions, call us on 01525 371 707.\n\nKind regards,\nCompton Tankers`;
       $('ag_msg').innerHTML = `<div class="box2" style="padding:10px;margin-top:6px"><b>E-signature link for ${esc(CUR.customer)}</b> – send it to whoever signs for them. It works until they sign.
         <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><input id="es_link" readonly value="${esc(link)}" style="flex:1;min-width:280px" onclick="this.select()"><button class="mini" id="es_copy">Copy link</button>
@@ -236,7 +266,7 @@
   // ---- the agreement document (agreement-doc.js) in a print window → save as PDF ----
   function pdf(a, signedCopy) {
     const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''), w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal to open the agreement.'); return; }
-    const doc = signedCopy && a.signed_snapshot ? Object.assign({}, a.signed_snapshot, { signature: a.signature, signed_at: a.signed_at, signed_name: a.signed_name, signed_position: a.signed_position, signed_po: a.signed_po, ref: a.ref }) : a;
+    const doc = signedCopy && a.signed_snapshot ? Object.assign({}, a.signed_snapshot, { signature: a.signature, signed_at: a.signed_at, signed_name: a.signed_name, signed_position: a.signed_position, signed_po: a.signed_po, ref: a.ref, co_signed_name: a.co_signed_name, co_signed_position: a.co_signed_position, co_signed_at: a.co_signed_at, co_signature: a.co_signature }) : a;
     w.document.write(X.agreementDoc(doc, { base, style: a.doc_style || 'house' })); w.document.close();
   }
   const signUrl = (a) => location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'sign/#' + a.sign_token;
