@@ -206,7 +206,13 @@
     }
     if ($('ag_deposit_weeks')) $('ag_deposit_weeks').onchange = () => depShow();
     $('ag_style').onchange = async () => { CUR.doc_style = $('ag_style').value; if (CUR.id) await api('hire_agreements?id=eq.' + CUR.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ doc_style: CUR.doc_style }) }); };
-    $('ag_pdf').onclick = async () => { if (!locked && !a.signed_at) { read(); if (!(await save())) return; } pdf(CUR); };
+    $('ag_pdf').onclick = async () => {
+      if (!locked && !a.signed_at) { read();
+        // a PDF goes to the customer, so give it its signing link (like the quotes) and Compton's countersignature if one is saved
+        const extra = {}; if (!CUR.sign_token) extra.sign_token = CUR.sign_token = crypto.randomUUID();
+        if (!CUR.co_signed_at) { const ME = await mySig(); if (ME.signature) Object.assign(extra, { co_signed_name: ME.name || null, co_signed_position: ME.position || null, co_signature: ME.signature, co_signed_at: new Date().toISOString() }); }
+        Object.assign(CUR, extra); if (!(await save(extra))) return; }
+      pdf(CUR); };
     if ($('ag_signed')) $('ag_signed').onclick = () => pdf(CUR, true);
     if ($('ag_esign')) $('ag_esign').onclick = async () => {
       read(); if (!(CUR.units || []).length) { msg('Add the equipment first.'); return; }
