@@ -18,6 +18,7 @@
   const FR = () => X.fleetReg;
 
   async function load() { if (FR()) await FR().load(); [A, BK] = await Promise.all([all('hire_agreements', 'id.desc'), api('hire_bookings?select=*&status=neq.Cancelled')]); }
+  const depW = (a) => (a.deposit_weeks != null ? +a.deposit_weeks : (+a.deposit ? -1 : 0));   // -1 = an older agreement with a typed amount
   const weekly = (a) => (a.units || []).reduce((t, u) => t + (+u.weekly_rate || 0), 0);
 
   // the unit snapshot printed on the agreement (taken from the fleet register, editable on the agreement)
@@ -105,7 +106,7 @@
         <datalist id="ag_ul">${units.map((u) => `<option value="${esc(u.unit)}">${esc(FR().cat(u.category_id).name || '')} – ${esc(FR().status(u))}</option>`).join('')}</datalist><div id="ag_units"></div>
         ${locked ? '' : '<button class="mini" id="ag_addu" style="margin-top:6px">+ Add a unit</button>'}</div>
       <div class="grid2"><div class="card"><h3>4. Rentals</h3><div class="form" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <label>Deposit / security £${inp('deposit', 'number')}</label><label>Payment terms${inp('payment_terms')}</label><label>Delivery charge £${inp('delivery_charge', 'number')}</label><label>Collection charge £${inp('collection_charge', 'number')}</label></div><div id="ag_tot" style="margin-top:10px"></div></div>
+        <label>Deposit / security<select id="ag_deposit_weeks" ${dis}>${[[0, 'None'], [2, '2 weeks’ hire'], [4, '4 weeks’ hire']].concat(depW(a) === -1 ? [[-1, 'As typed – ' + gbp(a.deposit)]] : []).map(([w, l]) => `<option value="${w}" ${w === depW(a) ? 'selected' : ''}>${l}</option>`).join('')}</select><span id="ag_dep_amt" class="small" style="display:block;margin-top:3px"></span></label><label>Payment terms${inp('payment_terms')}</label><label>Delivery charge £${inp('delivery_charge', 'number')}</label><label>Collection charge £${inp('collection_charge', 'number')}</label></div><div id="ag_tot" style="margin-top:10px"></div></div>
       <div class="card"><h3>7. Special terms</h3><div class="form" style="display:grid;gap:8px"><label>Equipment may only be used in${inp('countries')}</label><div id="ag_special"></div>${locked ? '' : '<button class="mini" id="ag_adds">+ Add a special term</button>'}</div></div></div>
       <div class="grid2"><div class="card"><h3>5. Additional charges</h3><div id="ag_charges"></div>${locked ? '' : '<button class="mini" id="ag_addc">+ Add a charge</button>'}</div><div class="card"><h3>6. Options and add-ons</h3><div id="ag_options"></div>${locked ? '' : '<button class="mini" id="ag_addo">+ Add an option</button>'}</div></div>
       <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${locked ? '' : '<button class="pri2" id="ag_save">Save</button>'}
@@ -145,12 +146,16 @@
     $(box).querySelectorAll('[data-li]').forEach((x) => (x.oninput = () => { L[+x.dataset.li][x.dataset.k] = x.value; }));
     $(box).querySelectorAll('[data-rml]').forEach((x) => (x.onclick = (e) => { e.preventDefault(); L.splice(+x.dataset.rml, 1); drawList(box, key, locked); }));
   }
-  function tot() { const w = weekly(CUR); if ($('ag_tot')) $('ag_tot').innerHTML = `<div style="display:flex;gap:24px;font-size:14px"><div><span class="small muted">Contract weekly rate</span><br><b>${gbp(w)}</b></div><div><span class="small muted">Contract monthly rate</span><br><b>${gbp(w * 52 / 12)}</b></div><div class="small muted" style="align-self:end">ex VAT · monthly = weekly × 52 ÷ 12</div></div>`; }
+  function depShow() { const e = $('ag_dep_amt'), sel = $('ag_deposit_weeks'); if (!e || !sel) return; const w = +sel.value;
+    if (w > 0) { CUR.deposit_weeks = w; CUR.deposit = Math.round(w * weekly(CUR) * 100) / 100; e.innerHTML = `<b>${gbp(CUR.deposit)}</b> <span class="muted">= ${w} × ${gbp(weekly(CUR))} a week</span>`; }
+    else if (w === 0) { CUR.deposit_weeks = 0; CUR.deposit = 0; e.textContent = 'No deposit'; } }
+  function tot() { depShow(); const w = weekly(CUR); if ($('ag_tot')) $('ag_tot').innerHTML = `<div style="display:flex;gap:24px;font-size:14px"><div><span class="small muted">Contract weekly rate</span><br><b>${gbp(w)}</b></div><div><span class="small muted">Contract monthly rate</span><br><b>${gbp(w * 52 / 12)}</b></div><div class="small muted" style="align-self:end">ex VAT · monthly = weekly × 52 ÷ 12</div></div>`; }
   function read() {
     const a = CUR, v = (k) => ($('ag_' + k) ? $('ag_' + k).value.trim() : undefined);
     ['customer', 'company_no', 'customer_address', 'contact_name', 'contact_phone', 'contact_email', 'invoice_email', 'hire_type', 'start_date', 'delivery_location', 'collection_location', 'payment_terms', 'countries'].forEach((k) => { if (v(k) !== undefined) a[k] = v(k) || null; });
-    ['min_term_months', 'notice_days', 'deposit', 'delivery_charge', 'collection_charge'].forEach((k) => { if (v(k) !== undefined) a[k] = v(k) === '' ? null : +v(k); });
+    ['min_term_months', 'notice_days', 'delivery_charge', 'collection_charge'].forEach((k) => { if (v(k) !== undefined) a[k] = v(k) === '' ? null : +v(k); });
     if ($('ag_rolls')) a.rolls = $('ag_rolls').value === '1';
+    if ($('ag_deposit_weeks')) { const w = +$('ag_deposit_weeks').value; if (w >= 0) { a.deposit_weeks = w; a.deposit = Math.round(w * weekly(a) * 100) / 100; } }
     if ($('ag_notice_term')) { a.notice_term = $('ag_notice_term').value || null; a.notice_days = a.notice_term && X.NOTICE[a.notice_term] ? X.NOTICE[a.notice_term].days || null : null; }
     a.initial_term_end = addMonths(a.start_date, a.min_term_months);
   }
@@ -160,7 +165,7 @@
     const a = CUR; if (!a.customer) { msg('Add the hirer first.'); return false; }
     const body = Object.assign({ customer: a.customer, company_no: a.company_no, customer_address: a.customer_address, contact_name: a.contact_name, contact_email: a.contact_email, contact_phone: a.contact_phone, invoice_email: a.invoice_email,
       hire_type: a.hire_type, start_date: a.start_date, min_term_months: a.min_term_months, initial_term_end: a.initial_term_end, delivery_location: a.delivery_location, collection_location: a.collection_location, notice_days: a.notice_days, notice_term: a.notice_term || null,
-      units: a.units, deposit: a.deposit || 0, delivery_charge: a.delivery_charge || 0, collection_charge: a.collection_charge || 0, payment_terms: a.payment_terms, additional_charges: a.additional_charges, options: a.options, special_terms: a.special_terms,
+      units: a.units, deposit: a.deposit || 0, deposit_weeks: a.deposit_weeks ?? null, delivery_charge: a.delivery_charge || 0, collection_charge: a.collection_charge || 0, payment_terms: a.payment_terms, additional_charges: a.additional_charges, options: a.options, special_terms: a.special_terms,
       countries: a.countries, status: a.status, quote_id: a.quote_id || null, pipeline_id: a.pipeline_id || null, rolls: a.rolls !== false, notes: a.notes || null }, extra || {});
     try { let id = a.id;
       if (id) await api('hire_agreements?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
@@ -182,6 +187,7 @@
       $('ag_adds').onclick = () => { a.special_terms.push({ item: '', charge: '' }); drawList('ag_special', 'special_terms', locked); };
       $('ag_save').onclick = async () => { read(); if (await save()) msg('Saved – units booked on the availability planner.'); };
     }
+    if ($('ag_deposit_weeks')) $('ag_deposit_weeks').onchange = () => depShow();
     $('ag_style').onchange = async () => { CUR.doc_style = $('ag_style').value; if (CUR.id) await api('hire_agreements?id=eq.' + CUR.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ doc_style: CUR.doc_style }) }); };
     $('ag_pdf').onclick = async () => { if (!locked && !a.signed_at) { read(); if (!(await save())) return; } pdf(CUR); };
     if ($('ag_signed')) $('ag_signed').onclick = () => pdf(CUR, true);
