@@ -59,7 +59,6 @@
     try { await load(); } catch (e) { el.innerHTML = X.head('Hire agreements', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
     const prm = new URLSearchParams(location.hash.split('?')[1] || '');
     CUR = prm.get('a') ? JSON.parse(JSON.stringify(A.find((x) => x.id === +prm.get('a')) || null)) : null;
-    if (CUR && !CUR.signed_at && ['Draft', 'Sent', undefined, null].includes(CUR.status)) topUp(CUR);
     CUR ? editor() : list();
   };
   // fill any blank unit details on an unsigned agreement from the fleet register as it is now (nothing typed on the agreement is overwritten)
@@ -86,6 +85,7 @@
   }
 
   function editor() {
+    if (CUR && !CUR.signed_at && ['Draft', 'Sent', undefined, null].includes(CUR.status)) topUp(CUR);
     const a = CUR, locked = ['On hire', 'Ended', 'Cancelled'].includes(a.status), dis = locked ? 'disabled' : '';
     const inp = (k, t = 'text', ph = '') => `<input id="ag_${k}" type="${t}" value="${esc(a[k] ?? '')}" placeholder="${ph}" ${dis}>`;
     const units = FR() ? FR().units() : [];
