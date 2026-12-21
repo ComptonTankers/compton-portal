@@ -200,7 +200,7 @@
         ${q.id && !locked ? '<div class="qgrp"><span class="qlab">Customer’s answer</span><button class="qb qb-ok" id="qe_acc">✓ Accepted</button><button class="qb qb-no" id="qe_dec">✕ Declined</button></div>' : ''}
         ${q.status === 'Accepted' && (q.lines || []).some((l) => l.type !== 'hire') ? '<div class="qgrp"><span class="qlab">Invoicing</span>' + (q.invoice_no ? `<span class="qok">Invoiced ${esc(q.invoice_no)} · ${new Date(q.invoiced_at).toLocaleDateString('en-GB')}${q.paid_at ? ' · paid ' + new Date(q.paid_at).toLocaleDateString('en-GB') : ''}</span>${q.paid_at ? '' : '<button class="qb qb-out" id="qe_paid">Mark as paid</button>'}` : '<button class="qb qb-out" id="qe_dep">Deposit invoice</button><button class="qb qb-acc" id="qe_fin">Final invoice</button><a href="#" class="qlink" id="qe_inv" title="If the invoice was raised in Xero by hand">already invoiced in Xero?</a>') + '<span id="qe_invs" class="small"></span></div>' : ''}
         ${q.status === 'Accepted' && (q.lines || []).some((l) => l.type === 'hire') ? '<div class="qgrp"><span class="qlab">Hire</span>' + (HA.find((h) => h.quote_id === q.id) ? `<a class="qb qb-out" style="text-decoration:none" href="#/p-agreements?a=${HA.find((h) => h.quote_id === q.id).id}">Hire agreement ${esc(HA.find((h) => h.quote_id === q.id).ref)} (${esc(HA.find((h) => h.quote_id === q.id).status)})</a>` : '<button class="qb qb-acc" id="qe_ha">Raise hire agreement</button>') + '</div>' : ''}
-        <div class="qgrp qend">${q.id ? '<button class="qb qb-ghost" id="qe_ver">New version</button>' : ''}${q.id && q.status === 'Draft' ? '<button class="qb qb-ghost qb-del" id="qe_del">Delete draft</button>' : ''}${deal ? `<a href="#/p-pipeline" class="qlink">Open in pipeline (${esc(deal.ref)})</a>` : ''}</div>
+        <div class="qgrp qend">${q.id ? '<button class="qb qb-ghost" id="qe_ver">New version</button><button class="qb qb-ghost" id="qe_dup" title="Same equipment, prices, photos and wording on a new quote for a different customer">Duplicate for another customer</button>' : ''}${q.id && q.status === 'Draft' ? '<button class="qb qb-ghost qb-del" id="qe_del">Delete draft</button>' : ''}${deal ? `<a href="#/p-pipeline" class="qlink">Open in pipeline (${esc(deal.ref)})</a>` : ''}</div>
         <div id="qe_msg" class="qmsg"></div></div>`;
     lines(); wire(locked);
   }
@@ -323,6 +323,11 @@
       const nv = Object.assign(JSON.parse(JSON.stringify(base)), { id: null, version: maxV + 1, status: 'Draft', quote_date: today(), valid_until: addDays(today(), 30), sent_at: null, accepted_at: null, accepted_by: null });
       for (const old of Q.filter((x) => x.ref === base.ref && ['Draft', 'Sent'].includes(x.status))) await api('quotes?id=eq.' + old.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Superseded' }) });
       CUR = nv; await save(); msg('Version ' + nv.version + ' started – earlier open versions are marked superseded.'); };
+    // same kit for a different customer: a fresh quote (own ref, own pipeline deal, version 1) with the lines, photos and wording copied – customer left blank to pick
+    if ($('qe_dup')) $('qe_dup').onclick = () => { if (!locked) read(); const b = JSON.parse(JSON.stringify(CUR)), from = b.ref + (b.version > 1 ? ' v' + b.version : '') + ' (' + (b.customer || '') + ')';
+      CUR = fresh({ division: b.division || DIV, intro: b.intro, terms: b.terms, lines: b.lines || [], show_prices: b.show_prices, handover: b.handover || null, photo_pick: b.photo_pick || null, maintenance: b.maintenance || null,
+        ready_from: b.ready_from || null, ready_note: b.ready_note || null, source: b.source || 'blank' });
+      DIV = CUR.division; editor(); msg('Copied from ' + from + ' – pick the new customer, check the prices, then Save. It gets its own quote number.'); const c = $('qe_customer'); if (c) c.focus(); };
     if ($('qe_del')) $('qe_del').onclick = async () => { if (!confirm('Delete this draft?')) return; await api('quotes?id=eq.' + CUR.id, { method: 'DELETE' }); await load(); CUR = null; list(); };
   }
   const msg = (t) => { const m = $('qe_msg'); if (m) m.textContent = t; };
