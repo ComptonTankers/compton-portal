@@ -488,7 +488,7 @@
               for(var i=cs.length-1;i>=0&&over();i--)ns.insertBefore(cs[i],ns.firstChild);
               sh.querySelectorAll('[data-ico]').forEach(function(e){var k=e.getAttribute('data-ico');if(I[k]&&!e.innerHTML)e.innerHTML=I[k].svg;});}}}
         var h=document.getElementById('c_h');if(h){var room=${SH - 150 - 16} - (h.getBoundingClientRect().top - h.closest('.sheet').getBoundingClientRect().top);if(room<h.offsetHeight&&room>200)h.style.height=room+'px';}
-        ${m.print ? 'setTimeout(ctPrint,500);' : ''}if(ctMob())setTimeout(ctPhone,300);});})();<\/script></body></html>`;
+        ${m.print ? 'setTimeout(ctPrint,500);' : ''}${m.mail ? 'setTimeout(function(){ctMailBar('+JSON.stringify(m.mail).replace(/</g,'\\u003c')+');},300);' : 'if(ctMob())setTimeout(ctPhone,300);'}});})();<\/script></body></html>`;
   };
 
   /* ================= PARKING AGREEMENT – the quotation framework (cover, cards, navy/orange) for a licence to park =================
