@@ -302,8 +302,10 @@
     if ($('qe_rnow')) $('qe_rnow').onclick = () => { $('qe_ready_from').value = today(); };
     $('qe_pdf').onclick = async () => { if (!locked) { read(); if (!(await save())) return; } pdf(CUR, { noPrint: CUR.status === 'Draft' });
       if (CUR.status === 'Draft') msg('Preview opened – check it, then press “Mark as sent” once it has gone to the customer.'); };
-    if ($('qe_mail')) $('qe_mail').onclick = async () => { if (!locked) { read(); if (!(await save())) return; } pdf(CUR, { noPrint: true, email: true });
-      if (CUR.status === 'Draft') msg('Email opened with the quote – once it has gone, press “Mark as sent”.'); };
+    // emailing it is sending it: a draft is marked as sent, so the accept-online link in the email works (drafts can't be opened online)
+    if ($('qe_mail')) $('qe_mail').onclick = async () => { if (!locked) { read(); if (!(await save())) return; } const wasDraft = CUR.status === 'Draft'; pdf(CUR, { noPrint: true, email: true });
+      if (wasDraft) { await setStatus('Sent', { sent_at: new Date().toISOString() }, { stage: 'Quoted', next_action: 'Follow up quote ' + CUR.ref + ' v' + CUR.version, next_action_date: addDays(today(), 5) });
+        msg('Email opened with the quote, and the quote is marked as sent so its online link works – follow-up set in the pipeline for ' + new Date(addDays(today(), 5)).toLocaleDateString('en-GB') + '.'); } };
     if ($('qe_sent')) $('qe_sent').onclick = async () => { read(); if (!(await save())) return;
       { await setStatus('Sent', { sent_at: new Date().toISOString() }, { stage: 'Quoted', next_action: 'Follow up quote ' + CUR.ref + ' v' + CUR.version, next_action_date: addDays(today(), 5) }); msg('Marked as sent – follow-up set in the pipeline for ' + new Date(addDays(today(), 5)).toLocaleDateString('en-GB') + '.'); } };
     if ($('qe_acc')) $('qe_acc').onclick = async () => { const who = prompt('Who accepted it? (name, and PO number if they gave one)', CUR.contact_name || ''); if (who === null) return; read(); if (!(await save())) return;
