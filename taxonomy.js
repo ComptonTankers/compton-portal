@@ -33,7 +33,10 @@
   const qsetOf = (catId) => { const g = group(catId); return (g && g.question_set) || ''; };
   const qset = (catId) => { const k = qsetOf(catId); return QSET_USE[k] || k; };   // the question set to use today
   const qsetName = (catId) => QSET_NAME[qsetOf(catId)] || '';
-  X.tax = { load, DIVS, groups: () => G, subs: () => S, locs: () => L, group, sub, loc, subsOf, label, pickHtml, parse, locHtml, qset, qsetOf, qsetName, QSET_NAME };
+  /* a group "borrows" when its question set was written for another type of unit (e.g. Aviation on the petroleum questions) */
+  const OWN = { artic_petroleum: ['petroleum'], rigid_fuel: ['petroleum'], artic_waste: ['waste'], rigid_waste: ['waste'], rigid_combi: ['combination'], artic_bitumen: ['bitumen'], tractor_unit: ['tractor'], rigid_recycler: ['recycler'], artic_adr_waste: ['adr'], rigid_adr_waste: ['adr'], artic_water: ['water'], general: [] };
+  const borrowed = (g) => { g = typeof g === 'object' ? g : group(g); if (!g || !g.question_set) return false; const w = String(g.name || '').toLowerCase().split(/[\s–-]+/)[0]; return !(OWN[g.question_set] || []).includes(w); };
+  X.tax = { borrowed, load, DIVS, groups: () => G, subs: () => S, locs: () => L, group, sub, loc, subsOf, label, pickHtml, parse, locHtml, qset, qsetOf, qsetName, QSET_NAME };
 
   // ---------------- Admin → Lists & prices ----------------
   const KINDS = ['Our yard', 'Partner yard / workshop', 'Customer site', 'Other site'];

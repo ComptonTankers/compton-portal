@@ -28,7 +28,42 @@
     if (mode !== 'cut') try { const lg = await loadImg('assets/compton-logo-white.png'), lw = c.width * .2, lh = lw * lg.height / lg.width, m = c.width * .025; g.save(); g.globalAlpha = .9; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = c.width * .008; g.shadowOffsetY = c.width * .0015; g.drawImage(lg, m, c.height - lh - m, lw, lh); g.restore(); } catch (e) { /* no logo */ }
     return await new Promise((res) => c.toBlob(res, 'image/jpeg', .92)); }
   const me = async () => { try { const ss = await X.session(); return (ss.user && ss.user.email || '').split('@')[0]; } catch (e) { return ''; } };
-  const load = async () => { L = await api('spec_library?select=*&order=name.asc'); return L; };
+  let U = [];   // fleet units' own specs (linked to the unit) – kept out of the library list
+  const load = async () => { const all = await api('spec_library?select=*&order=name.asc'); L = all.filter((x) => !x.asset_id); U = all.filter((x) => x.asset_id); return L; };
+  const normU = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  /* copy a unit's spec onto its fleet record, which hire agreements, the Fleet page and the asset page read */
+  async function syncUnit(p) {
+    const rows = (p.spec || []).filter((r) => r && r[0] !== 'Job' && !NA.test(String(r[2] ?? '').trim()));
+    const v = (re) => { const r = rows.find((x) => re.test(String(x[1]))); return r ? String(r[2]).trim() : null; };
+    const order = []; rows.forEach((r) => { if (!order.includes(r[0])) order.push(r[0]); });
+    const secs = order.map((t) => ({ title: t, items: rows.filter((r) => r[0] === t && !/^(registration|mileage|odometer|inspector|location|walkaround)/i.test(r[1])).map((r) => r[1] + ': ' + r[2]) })).filter((x) => x.items.length);
+    const body = { spec_sections: secs.length ? secs : null, long_description: p.description || null, updated_at: new Date().toISOString() };
+    const mk = v(/^make$/i), md = v(/^model$/i), vin = v(/chassis number|^vin/i), tk = v(/tank serial|body serial/i), yr = v(/year of (first )?registration|^year$|body build year/i), cap = v(/total plated capacity|^capacity$/i);
+    if (mk) body.make = mk; if (md) body.model = md; if (vin) body.chassis_no = vin; if (tk) body.tank_serial = tk; if (cap) body.capacity = cap; if (yr && /\d{4}/.test(yr)) body.year = +yr.match(/\d{4}/)[0];
+    const ph = (p.photos || []).find((x) => x.cut) || (p.photos || [])[0];   // the main picture: the first cut-out, copied where agreements can show it
+    if (ph && ph.path) { const name = 'unit-' + p.asset_id + '-' + ph.path.split('/').pop().replace(/[^\w.\-]+/g, '_'), [cur] = await api('assets?select=photo_url&id=eq.' + p.asset_id);
+      if (!String((cur || {}).photo_url || '').endsWith(name)) { const ss = await X.session(), c = cfg();
+        const r = await fetch(c.url + '/storage/v1/object/authenticated/inspections/' + ph.path, { headers: { apikey: c.anonKey, Authorization: 'Bearer ' + ss.access_token } });
+        if (r.ok) { const b = await r.blob(); const u = await fetch(c.url + '/storage/v1/object/product/' + name, { method: 'POST', headers: { apikey: c.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': b.type || 'image/jpeg', 'x-upsert': 'true' }, body: b });
+          if (u.ok) body.photo_url = c.url + '/storage/v1/object/public/product/' + name; } } }
+    await api('assets?id=eq.' + p.asset_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+  }
+  /* open (or start) a fleet unit's own spec: started from its latest inspection, if it has one */
+  async function openUnit(el, aid) {
+    let [e] = await api('spec_library?select=id&asset_id=eq.' + aid), a = null, j = null;
+    [a] = await api('assets?select=*&id=eq.' + aid); if (!a) { el.insertAdjacentHTML('afterbegin', '<div class="hint">That unit was not found.</div>'); return; }
+    const keys = [a.unit, a.reg, a.fa_ref].filter(Boolean).map(normU);
+    const js = await api('jobs?select=id,reg,vehicle_type,status,submitted_at,data&status=in.(submitted,reviewed)&order=submitted_at.desc').catch(() => []);
+    j = js.find((x) => keys.includes(normU(String(x.reg || '').split(/\s+[-–]\s+/)[0]))) || null;
+    if (!e) { const rows = j ? ((j.data || {}).rows || []).filter((r) => r && r[0] !== 'Job' && !NA.test(String(r[2] ?? '').trim())) : [];
+      [e] = await api('spec_library', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ name: a.unit + (a.description ? ' – ' + a.description : (a.make || a.model ? ' – ' + [a.make, a.model].filter(Boolean).join(' ') : '')),
+        category_id: a.category_id, subgroup_id: a.subgroup_id, typical: false, vehicle_type: (a.category_id && X.tax.qset(a.category_id)) || null, description: a.long_description || null, spec: rows, photos: [], files: [], notes: null, asset_id: aid, created_by: await me() }) });
+      await syncUnit(e).catch(() => {});   // the inspection's answers go straight onto the fleet record
+      await load(); }
+    UNIT = { a, j }; await edit(el, e.id);
+    if (j && $('sl_reg') && !(U.find((x) => x.id === e.id) || {}).photos?.length) { $('sl_reg').value = a.unit; if ($('sl_get')) $('sl_get').click(); }
+  }
+  let UNIT = null;
   const filled = (s) => (s.spec || []).filter((r) => !NA.test(String(r[2] ?? '').trim())).length;
   const typeName = (k) => (((X.specQs && X.specQs.TYPES) || []).find((t) => t[0] === k) || [, k || ''])[1];
 
@@ -45,7 +80,9 @@
     el.innerHTML = X.head('Spec library', '') + '<div class="empty">Loading…</div>';
     try { await X.tax.load(); await load(); } catch (e) { el.innerHTML = X.head('Spec library', '') + `<div class="card"><div class="hint">Could not load: ${esc(e.message)}</div></div>`; return; }
     draw(el);
-    const want = new URLSearchParams(location.hash.split('?')[1] || '').get('id'); if (want) edit(el, +want);
+    const qp = new URLSearchParams(location.hash.split('?')[1] || ''), want = qp.get('id'), wu = qp.get('unit');
+    if (wu) { try { await openUnit(el, +wu); $('sl_ed') && $('sl_ed').scrollIntoView({ block: 'start' }); } catch (e) { el.insertAdjacentHTML('afterbegin', '<div class="hint">Could not open the unit’s spec: ' + esc(e.message) + '</div>'); } }
+    else if (want) edit(el, +want);
   };
 
   function draw(el) {
@@ -87,7 +124,7 @@
   const W = window;
 
   async function edit(el, id, catId, subId, quiet) {
-    const src = id ? L.find((s) => s.id === id) : null;
+    const src = id ? (L.find((s) => s.id === id) || U.find((s) => s.id === id)) : null;
     const p = JSON.parse(JSON.stringify(src || { name: '', category_id: catId || null, subgroup_id: subId || null, typical: false, vehicle_type: '', description: '', spec: [], photos: [], files: [], notes: '' }));
     OPEN = { id }; let nR = 0; const box = $('sl_ed'), TYPES = (X.specQs && X.specQs.TYPES) || [];
     const render = async () => {
@@ -97,12 +134,15 @@
       const extra = (p.spec || []).filter((r) => !qs.some((q) => q[1].toLowerCase() === String(r[1]).toLowerCase()) && !NA.test(String(r[2] ?? '').trim()));
       const urls = await Promise.all((p.photos || []).map((x) => fileUrl(x.path)));
       const secs = [...new Set(qs.map((q) => q[0]))];
-      box.innerHTML = `<div class="card" style="border:2px solid #F15C16"><h3 style="margin-top:0">${id ? 'Edit spec' : 'New spec'}</h3>
+      const GU = p.category_id && X.tax.group(p.category_id), UA = p.asset_id && UNIT && UNIT.a && UNIT.a.id === p.asset_id ? UNIT : null;
+      box.innerHTML = `<div class="card" style="border:2px solid #F15C16">${p.asset_id ? `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap"><h3 style="margin-top:0">Spec for fleet unit ${esc((UA && UA.a.unit) || p.name.split(' – ')[0])}</h3><a href="#/p-register" class="small">← Back to Fleet</a></div>
+        <div class="hint" style="margin-bottom:10px">This is the unit's own record: answer its questions, add photos and a description. It saves as you go and goes straight onto the unit's hire quotes and agreements.${UA ? (UA.j ? ' Answers were started from its inspection of ' + esc(new Date(UA.j.submitted_at).toLocaleDateString('en-GB')) + ' – check them.' : ' <b>This unit has not been inspected yet.</b>') : ''}</div>
+        ${GU && !GU.qset_checked ? `<div class="small" style="background:#FEF3C7;color:#92400E;border-radius:6px;padding:6px 10px;margin-bottom:10px">⚠ The questions for <b>${esc(GU.name)}</b> (the ${esc(X.tax.qsetName(p.category_id) || 'general')} set${X.tax.borrowed(GU) ? ', borrowed from another type' : ''}) haven't been checked yet – Inspection questions › Groups and their questions.</div>` : ''}` : `<h3 style="margin-top:0">${id ? 'Edit spec' : 'New spec'}</h3>`}
         <div class="fg" style="grid-template-columns:2fr 2fr 1.4fr">
           <label>Name <span class="small muted">– what it is, as you’d say it</span><input id="sl_nm" value="${esc(p.name || '')}" placeholder="e.g. Volvo FE320 / Whale Kilowhale combi – new build"></label>
           <label>Group › subgroup ${X.tax.pickHtml('sl_grp', p.category_id, p.subgroup_id)}</label>
           <label>Questions <span class="small muted">(set by the group)</span><div class="small" style="padding:9px 0">${p.category_id ? (X.tax.qsetName(p.category_id) ? '<b>' + esc(X.tax.qsetName(p.category_id)) + '</b> questions' : '<span style="color:#B45309">this group has no questions linked yet</span>') : '<span class="muted">choose the group first</span>'}</div></label></div>
-        <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="sl_typ" ${p.typical ? 'checked' : ''} style="width:auto"> Use as the <b>typical unit</b> for this subgroup – hire quotes “by category” show this spec, marked as a typical example</label>
+        <label class="small" style="display:${p.asset_id ? 'none' : 'flex'};gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="sl_typ" ${p.typical ? 'checked' : ''} style="width:auto"> Use as the <b>typical unit</b> for this subgroup – hire quotes “by category” show this spec, marked as a typical example</label>
 
         <h4 style="margin:16px 0 6px">Manufacturer / seller spec <span class="small muted">– optional: drop the PDF or photos of it and let the reader fill in the answers below</span></h4>
         <div id="sl_drop" style="border:2px dashed #9db0d3;border-radius:8px;padding:12px;text-align:center;background:#fff">Drop spec files here or <label style="display:inline;color:#164698;text-decoration:underline;cursor:pointer">choose files<input type="file" id="sl_sf" multiple accept=".pdf,application/pdf,image/*" style="display:none"></label></div>
@@ -230,11 +270,13 @@
       // saves by itself: a new spec as soon as it has a name and a group, then every change a moment after it is made
       const doSave = async (quiet) => { if (!$('sl_nm')) return; read(); if (!p.name) { if (!quiet) msg('Give the spec a name.', true); return; } if (!p.subgroup_id && !p.category_id) { if (!quiet) msg('Choose its group and subgroup.', true); return; }
         const body = { name: p.name, category_id: p.category_id, subgroup_id: p.subgroup_id, typical: !!p.typical, vehicle_type: p.vehicle_type || null, description: p.description || null, spec: p.spec || [], photos: p.photos || [], files: p.files || [], notes: p.notes || null, photo_note: p.photo_note || null, updated_at: new Date().toISOString() };
+        if (p.asset_id) { body.asset_id = p.asset_id; body.typical = false; }
         try {
           if (p.typical) { const others = L.filter((s) => s.typical && s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)); for (const o of others) await api('spec_library?id=eq.' + o.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ typical: false }) }); }
           let sid = id; if (id) await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
           else { body.created_by = await me(); const [n] = await api('spec_library', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); sid = n.id; }
-          if (quiet && id) { const o = L.find((s) => s.id === id); if (o) Object.assign(o, body); if (p.typical) L.forEach((s) => { if (s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)) s.typical = false; }); msg('Saved automatically ✓ ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })); return; }
+          if (p.asset_id) await syncUnit(p).catch((e) => console.warn('unit spec not copied to the fleet record', e));
+          if (quiet && id) { const o = L.find((s) => s.id === id) || U.find((s) => s.id === id); if (o) Object.assign(o, body); if (p.typical) L.forEach((s) => { if (s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)) s.typical = false; }); msg('Saved automatically ✓ ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })); return; }
           await load(); OPEN = null; draw(el); await edit(el, sid, null, null, quiet); const m = $('sl_m'); if (m) m.innerHTML = '<span style="color:#15803D">' + (quiet ? 'Saved automatically ✓ – you can come back and change it any time' : 'Saved ✓') + '</span>';
         } catch (er) { msg('Could not save: ' + er.message, true); } };
       $('sl_save').onclick = () => doSave(false);

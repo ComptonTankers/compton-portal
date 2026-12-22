@@ -596,7 +596,13 @@
         if (insp) { const v = (re) => { const r = insp.rows.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
           const sz = v(/compartment sizes/i), szT = sz ? sz.split('=')[0].split('/').reduce((t, x) => t + (+String(x).replace(/[^\d.]/g, '') || 0), 0) : 0, cap = v(/total plated capacity|^capacity/i) || (szT ? szT.toLocaleString('en-GB') + ' L' : ''), cn = parseInt(v(/number of compartments/i), 10);
           unit = { title: String(hs.desc || '').split(' – ')[0], year: v(/^year/i), type: '', capacity: [cap, cn > 1 ? cn + ' compartments' : ''].filter(Boolean).join(' · '), long: String(st.long_description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: st.vehicle_type || insp.vtype }; } } }
-    if (!SALE && !insp) {   // hire: the first unit's latest inspection gives the photos and specification
+    let UE = null, UEinsp = null;   // a fleet unit's own spec (Spec for fleet unit) comes first: its answers, photos and description
+    if (!SALE && !insp) { const hl = lines.find((l) => l.type === 'hire' && l.units && l.units.length), reg = hl ? String(hl.units[0]) : '', nm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const fu = reg && X.fleetReg ? (X.fleetReg.units() || []).find((u) => nm(u.unit) === nm(reg) || (u.reg && nm(u.reg) === nm(reg))) : null;
+      if (fu) { const [ue] = await api('spec_library?select=*&asset_id=eq.' + fu.id).catch(() => []); if (ue && ((ue.spec || []).length || (ue.photos || []).length)) UE = Object.assign(ue, { _line: hl }); }
+      if (UE && !(UE.photos || []).length && reg) UEinsp = await inspection(null, true, reg);   // no photos on the unit's spec yet: its inspection photos
+    }
+    if (!SALE && !insp && !UE) {   // hire: the first unit's latest inspection gives the photos and specification
       const hl = lines.find((l) => l.type === 'hire' && l.units && l.units.length), reg = hl ? String(hl.units[0]) : '';
       if (reg) insp = await inspection(null, true, reg);
       if (insp) { const v = (re) => { const r = insp.rows.find(([, l]) => re.test(l)); return r ? String(r[2]) : ''; };
@@ -604,10 +610,11 @@
         unit = { title: String(hl.desc || '').split(' – ')[0], year: v(/^year/i), type: '', capacity: [cap, cn > 1 ? cn + ' compartments' : ''].filter(Boolean).join(' · '), long: '', vtype: insp.vtype }; }
     }
     if (!SALE && !insp && X.specLib) {   // a specific Spec library entry on the hire quote
-      const hl = lines.find((l) => l.type === 'hire' && l.spec_id), sp = hl ? await X.specLib.get(hl.spec_id) : null;
+      const hl = UE ? UE._line : lines.find((l) => l.type === 'hire' && l.spec_id), sp = UE || (hl ? await X.specLib.get(hl.spec_id) : null);
       if (sp) { const { ph, cut, cutList } = await specPhotos(sp.photos);
         insp = { status: 'spec', date: '', rows: (sp.spec || []).filter((r) => r && String(r[2] ?? '').trim() && !BAD.test(String(r[2]).trim()) && !/vin|chassis n|^registration$|fleet n|serial/i.test(r[1] || '')), photos: ph, cut, cutList, vtype: sp.vehicle_type || '', typical: !!sp.typical };
-        unit = { title: String(hl.desc || sp.name || ''), year: '', type: '', capacity: '', long: String(sp.description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: sp.vehicle_type || '', typical: !!sp.typical }; } }
+        unit = { title: String(hl.desc || sp.name || ''), year: '', type: '', capacity: '', long: String(sp.description || '').replace(/\s*Sold as seen\.?/i, ''), vtype: sp.vehicle_type || '', typical: !!sp.typical };
+        if (UE && UEinsp && !(insp.photos || []).length) { insp.photos = UEinsp.photos || []; insp.cut = UEinsp.cut; insp.cutList = UEinsp.cutList || []; } } }
     if (!SALE && !insp && X.hireProfile) {   // quote by category: the Hire range profile for the line's group / subgroup
       const hl = lines.find((l) => l.type === 'hire' && (l.cat_id || l.sub_id)) || null; let cid = hl && hl.cat_id, sid = hl && hl.sub_id;
       if (hl && !cid && sid && X.tax) { await X.tax.load(); const s = X.tax.sub(sid); cid = s && s.category_id; }
