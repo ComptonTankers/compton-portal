@@ -7,7 +7,7 @@
   const STATUS = ['Available', 'Reserved', 'Booked', 'On hire', 'Off-hired', 'Inspection', 'Workshop', 'VOR', 'For sale', 'On order'];
   const REMOVE = ['Sold', 'Scrapped / disposed', 'Moved off fleet', 'Entered in error'];
   const norm = (s) => String(s || '').toUpperCase().replace(/\s+/g, '');
-  let CATS = [], UNITS = [], CON = [], AGD = [], PAG = [], BK = [], STK = [], INSP = [], TAB = 'units', F = { div: '', cat: '', sub: '', loc: '', status: '', q: '', removed: false, noag: false }, EDIT = null;
+  let CATS = [], UNITS = [], CON = [], AGD = [], PAG = [], BK = [], STK = [], INSP = [], TAB = 'units', F = { div: '', cat: '', sub: '', loc: '', status: '', q: '', removed: false, noag: false, ready: '' }, EDIT = null;
   const DIVS = ['Waste & industrial', 'Energy', 'Other assets'], DCOL = { 'Waste & industrial': '#E4611D', Energy: '#164698', 'Other assets': '#64748B' };
 
   async function load() {
@@ -42,6 +42,14 @@
   const regKey = (r) => norm(String(r || '').split(/\s+[-–]\s+/)[0]);
   const inspFor = (u) => { const keys = [norm(u.unit), u.reg ? norm(u.reg) : null, u.fa_ref ? norm(u.fa_ref) : null].filter(Boolean);
     const st = STK.filter((x) => keys.includes(regKey(x.reg))).map((x) => x.id); return INSP.find((j) => st.includes(j.stock_id)) || null; };
+  // what a hire quote / hire agreement needs from the unit's own record: photo, spec boxes, description. 'type' = only the general wording for that type of unit
+  const ready = (u) => { const ij = inspFor(u), secs = Array.isArray(u.spec_sections) && u.spec_sections.some((x) => x && (x.items || []).length);
+    const photo = u.photo_url ? 'ok' : ij && photoCount(ij) ? 'insp' : 'no', spec = secs ? 'ok' : 'no', desc = u.long_description ? 'ok' : (sub(u.subgroup_id).long_description || cat(u.category_id).long_description) ? 'type' : 'no';
+    return { photo, spec, desc, ok: photo === 'ok' && spec === 'ok' && desc === 'ok' }; };
+  const RCOL = { ok: '#15803D', insp: '#D97706', type: '#D97706', no: '#DC2626' };
+  const RTIP = { photo: { ok: 'Photo on the unit record', insp: 'Inspection photos exist – click Edit and pick one to put on the record', no: 'No photo' },
+    spec: { ok: 'Specification boxes filled in', no: 'No specification boxes' }, desc: { ok: 'Unit description written', type: 'Only the general description for this type of unit', no: 'No description' } };
+  const readyChips = (u) => { const r = ready(u); return `<span style="white-space:nowrap">${[['photo', 'Photo'], ['spec', 'Spec'], ['desc', 'Desc']].map(([k, t]) => `<span title="${RTIP[k][r[k]]}" style="display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:9px;margin:0 2px 2px 0;color:#fff;background:${RCOL[r[k]]}">${r[k] === 'ok' ? '✓' : r[k] === 'no' ? '✗' : '!'} ${t}</span>`).join('')}</span>`; };
   const photoCount = (j) => (Array.isArray(j.photos) ? j.photos.filter((x) => x && x.path).length : 0) + (Array.isArray(j.cutouts) ? j.cutouts.length : 0);
   // the full product description used on quotes and hire agreements
   const fullDesc = (u) => { const c = cat(u.category_id); return { title: u.description || c.name || u.unit, lines: [[u.make, u.model].filter(Boolean).join(' '), u.capacity, u.spec, c.spec].filter(Boolean),
@@ -244,7 +252,7 @@
   // ---------------- units ----------------
   function units(box, el) {
     const q = F.q.toLowerCase();
-    const rows = UNITS.filter((u) => (F.removed ? u.active === false : u.active !== false) && (!F.div || division(u) === F.div) && (!F.cat || String(u.category_id) === F.cat) && (!F.sub || String(u.subgroup_id) === F.sub) && (!F.loc || (F.loc === 'none' ? !u.location_id : String(u.location_id) === F.loc)) && (!F.status || status(u) === F.status) && (!F.noag || noAg(u))
+    const rows = UNITS.filter((u) => (F.removed ? u.active === false : u.active !== false) && (!F.div || division(u) === F.div) && (!F.cat || String(u.category_id) === F.cat) && (!F.sub || String(u.subgroup_id) === F.sub) && (!F.loc || (F.loc === 'none' ? !u.location_id : String(u.location_id) === F.loc)) && (!F.status || status(u) === F.status) && (!F.noag || noAg(u)) && (!F.ready || (forHire(u) && (F.ready === 'ok' ? ready(u).ok : !ready(u).ok)))
       && (!q || [u.unit, u.reg, u.make, u.model, locName(u), (con(u) || {}).customer, cat(u.category_id).name, sub(u.subgroup_id).name, sub(u.subgroup_id).code, u.serial_no, u.chassis_no, u.tank_serial].join(' ').toLowerCase().includes(q) || [u.serial_no, u.chassis_no, u.tank_serial].some((x) => x && norm(x).includes(norm(q)))));
     box.innerHTML = `<div class="form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
         <label>Division <select id="fr_d"><option value="">All</option>${DIVS.map((d) => `<option ${d === F.div ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
@@ -255,11 +263,16 @@
         <label>Search <input id="fr_q" value="${esc(F.q)}" placeholder="Unit, reg, serial no., customer…"></label>
         <label class="small" style="align-self:center"><input type="checkbox" id="fr_r" ${F.removed ? 'checked' : ''}> Show removed units</label>
         <label class="small" style="align-self:center;color:#B91C1C"><input type="checkbox" id="fr_na" ${F.noag ? 'checked' : ''}> <span style="color:#DC2626">★</span> Missing agreement (${UNITS.filter(noAg).length})</label>
+        <label>Ready to quote <select id="fr_rd"><option value="">All</option><option value="no" ${F.ready === 'no' ? 'selected' : ''}>Missing photo / spec / description</option><option value="ok" ${F.ready === 'ok' ? 'selected' : ''}>Complete</option></select></label>
         <button class="pri2" id="fr_add" style="margin-left:auto">+ Add unit</button></div><div id="fr_form"></div>
+      ${(() => { const H = UNITS.filter((u) => u.active !== false && forHire(u)), R = H.map(ready), n = (k, v) => R.filter((r) => r[k] !== v).length;
+        return `<div class="box2" style="padding:8px 12px;margin-bottom:10px;font-size:13px"><b>Ready to quote and put on a hire agreement:</b> <b style="color:${R.filter((r) => r.ok).length === H.length ? '#15803D' : '#DC2626'}">${R.filter((r) => r.ok).length} of ${H.length}</b> hire units have their own photo, spec and description.
+          <span class="muted">Missing: photo ${n('photo', 'ok')} · spec ${n('spec', 'ok')} · description ${n('desc', 'ok')}.</span> <a href="#" id="fr_rdgo">Show the ones to do</a>
+          <div class="small muted" style="margin-top:3px">${readyChips({ photo_url: 1, spec_sections: [{ items: [1] }], long_description: 1 }).replace(/title="[^"]*"/g, '')} = done · <span style="color:#D97706;font-weight:600">!</span> = only inspection photos, or only the general wording for that type · <span style="color:#DC2626;font-weight:600">✗</span> = missing. Click <b>Edit</b> on a unit to fill it in.</div></div>`; })()}
       ${yardChips()}
       <div id="fr_move"></div>
       <div class="small muted" style="margin-bottom:6px">${rows.length} units · tick units to move them to another yard</div>
-      <table><thead><tr><th style="width:26px"><input type="checkbox" id="fr_all" title="Tick all shown"></th><th>Unit</th><th>Location</th><th>Division / group / subgroup</th><th>Serial numbers</th><th>Status</th><th>Customer</th><th class="n">On-hire £/wk</th><th class="n">Standard £/wk</th><th></th></tr></thead><tbody>
+      <table><thead><tr><th style="width:26px"><input type="checkbox" id="fr_all" title="Tick all shown"></th><th>Unit</th><th>Location</th><th>Division / group / subgroup</th><th>Serial numbers</th><th>Status</th><th>Customer</th><th class="n">On-hire £/wk</th><th class="n">Standard £/wk</th><th>Ready to quote</th><th></th></tr></thead><tbody>
       ${rows.map((u) => { const c = con(u), st = status(u);
         const ij = inspFor(u);
         return `<tr><td><input type="checkbox" data-mv="${u.id}" ${SEL.has(u.id) ? 'checked' : ''}></td><td><a href="#/p-asset?u=${u.id}" title="Open the unit's page"><b>${esc(u.unit)}</b></a>${u.reg && u.reg !== u.unit ? `<div class="small muted">${esc(u.reg)}</div>` : ''}${ij ? `<div class="small"><a href="#/p-stock" style="color:#15803D" title="Inspection on Stock & inspections">✓ Inspected ${new Date(ij.reviewed_at || ij.submitted_at).toLocaleDateString('en-GB')} · ${photoCount(ij)} photos</a></div>` : ''}${u.make || u.model ? `<div class="small muted">${esc([u.make, u.model, u.year].filter(Boolean).join(' '))}</div>` : ''}</td>
@@ -267,7 +280,7 @@
           <td><span class="small" style="color:${DCOL[division(u)]};font-weight:600">${esc(division(u))}</span><br>${esc(cat(u.category_id).name || '–')}${u.subgroup_id ? `<div class="small muted">› ${esc(sub(u.subgroup_id).name || '')}</div>` : (X.tax && X.tax.subsOf(u.category_id).length ? '<div class="small" style="color:#B45309">subgroup not set</div>' : '')}</td>
           <td class="small">${serials(u).map(([k, x]) => `<div><span class="muted">${k}</span> ${esc(x)}</div>`).join('') || '<span class="muted">none recorded</span>'}</td><td><a href="#" data-hist="${u.id}" title="Hire record – who has it, dates, history" style="text-decoration:none;color:${st === 'On hire' ? '#164698' : st === 'Available' ? '#16A34A' : st === 'Removed' ? '#94A3B8' : st === 'Booked' ? '#7C3AED' : '#B45309'};font-weight:600;${st === 'On hire' || st === 'Booked' ? 'border-bottom:1px dashed currentColor' : ''}">${esc(st)}</a>${noAg(u) ? STAR : ''}${u.removed_reason ? `<div class="small muted">${esc(u.removed_reason)} ${u.removed_at ? new Date(u.removed_at).toLocaleDateString('en-GB') : ''}</div>` : ''}</td>
           <td>${c ? `<a href="#" data-hist="${u.id}" style="color:inherit">${esc(c.customer)}</a>` : ''}</td><td class="n">${c ? gbp(c.monthly_rate * 12 / 52) : ''}</td><td class="n">${stdRate(u) != null ? gbp(stdRate(u)) : '<span class="muted">–</span>'}</td>
-          <td><a href="#" data-ed="${u.id}">Edit</a></td></tr>`; }).join('') || '<tr><td colspan="10" class="muted">No units match.</td></tr>'}</tbody></table>`;
+          <td>${forHire(u) ? readyChips(u) : '<span class="small muted">not for hire</span>'}</td><td><a href="#" data-ed="${u.id}">Edit</a></td></tr>`; }).join('') || '<tr><td colspan="11" class="muted">No units match.</td></tr>'}</tbody></table>`;
     box.querySelectorAll('[data-hist]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); hireRecord(UNITS.find((x) => String(x.id) === a.dataset.hist)); }));
     $('fr_d').onchange = (e) => { F.div = e.target.value; if (F.cat && cat(+F.cat).division !== F.div && F.div) F.cat = ''; units(box, el); };
     $('fr_c').onchange = (e) => { F.cat = e.target.value; F.sub = ''; units(box, el); };
@@ -277,6 +290,8 @@
     $('fr_q').oninput = (e) => { F.q = e.target.value; const pos = e.target.selectionStart; units(box, el); const i = $('fr_q'); i.focus(); i.setSelectionRange(pos, pos); };
     $('fr_r').onchange = (e) => { F.removed = e.target.checked; units(box, el); };
     $('fr_na').onchange = (e) => { F.noag = e.target.checked; units(box, el); };
+    $('fr_rd').onchange = (e) => { F.ready = e.target.value; units(box, el); };
+    $('fr_rdgo').onclick = (e) => { e.preventDefault(); F.ready = 'no'; units(box, el); };
     $('fr_add').onclick = () => unitForm(null, box, el);
     box.querySelectorAll('[data-yf]').forEach((c) => (c.onclick = () => { F.loc = F.loc === c.dataset.yf ? '' : c.dataset.yf; units(box, el); }));
     const bar = () => moveBar(box, el, rows);
