@@ -139,7 +139,7 @@
   }
   function drawUnits(locked) {
     const a = CUR, dis = locked ? 'disabled' : '';
-    $('ag_units').innerHTML = `<table><thead><tr><th style="width:120px">Fleet no.</th><th>Full description and key specification</th><th>Year / condition</th><th>Serials</th><th class="n">Replacement value £</th><th class="n">£/week</th><th></th></tr></thead><tbody>
+    $('ag_units').innerHTML = `<table><thead><tr><th style="width:120px">Fleet no.</th><th>Full description and key specification</th><th>Year / condition</th><th>Serials</th><th class="n"><span title="The amount the hirer must insure the equipment for – printed on the agreement">Insurance (replacement) value £</span></th><th class="n">£/week</th><th></th></tr></thead><tbody>
       ${(a.units || []).map((u, i) => { const clash = u.unit && X.availability && (() => { const fu = FR().units().find((x) => FR().norm(x.unit) === FR().norm(u.unit)); if (!fu) return 'Not on the fleet register';
           const s = X.availability.spans(fu).find((s) => !(s.b && s.b.agreement_id === a.id) && s.from <= (a.rolls === false && a.initial_term_end ? a.initial_term_end : '9999-12-31') && (s.to || '9999-12-31') >= (a.start_date || today()) && s.kind !== 'sale');
           return s ? (s.kind === 'shop' ? fu.status : 'Already ' + (s.kind === 'hire' ? 'on hire' : 'booked') + ' to ' + s.label + ' from ' + new Date(s.from).toLocaleDateString('en-GB')) : ''; })();

@@ -60,7 +60,14 @@
         category_id: a.category_id, subgroup_id: a.subgroup_id, typical: false, vehicle_type: (a.category_id && X.tax.qset(a.category_id)) || null, description: a.long_description || null, spec: rows, photos: [], files: [], notes: null, asset_id: aid, created_by: await me() }) });
       await syncUnit(e).catch(() => {});   // the inspection's answers go straight onto the fleet record
       await load(); }
-    UNIT = { a, j }; await edit(el, e.id);
+    let fa = null; try { const fr = await api('fa_assets?select=*'); fa = fr.find((f) => [a.fa_ref, a.unit, a.reg].filter(Boolean).map(normU).includes(normU(f.ref))) || null; if (fa && X.fa && X.fa.load) await X.fa.load().catch(() => {}); } catch (er) { fa = null; }
+    UNIT = { a, j, fa };
+    if (!el._vals) { el._vals = true; el.addEventListener('change', async (ev) => { const t = ev.target; if (!t.matches || !t.matches('[data-val]') || !UNIT) return; ev.stopPropagation();
+      const k = t.dataset.val, n = t.value === '' ? null : +t.value, m = document.getElementById('sv_m');
+      try { if (k === 'rep') { await api('assets?id=eq.' + UNIT.a.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ replacement_value: n }) }); UNIT.a.replacement_value = n; }
+        else if (UNIT.fa) { const body = k === 'cost' ? { cost: n } : { est_market_value: n }; await api('fa_assets?id=eq.' + UNIT.fa.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) }); Object.assign(UNIT.fa, body); }
+        if (m) m.innerHTML = '<span style="color:#15803D">Saved ✓</span>'; } catch (er) { if (m) m.innerHTML = '<span style="color:#b3261e">Could not save: ' + esc(er.message) + '</span>'; } }, true); }
+    await edit(el, e.id);
     if (j && $('sl_reg') && !(U.find((x) => x.id === e.id) || {}).photos?.length) { $('sl_reg').value = a.unit; if ($('sl_get')) $('sl_get').click(); }
   }
   let UNIT = null;
@@ -137,6 +144,13 @@
       const GU = p.category_id && X.tax.group(p.category_id), UA = p.asset_id && UNIT && UNIT.a && UNIT.a.id === p.asset_id ? UNIT : null;
       box.innerHTML = `<div class="card" style="border:2px solid #F15C16">${p.asset_id ? `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap"><h3 style="margin-top:0">Spec for fleet unit ${esc((UA && UA.a.unit) || p.name.split(' – ')[0])}</h3><a href="#/p-register" class="small">← Back to Fleet</a></div>
         <div class="hint" style="margin-bottom:10px">This is the unit's own record: answer its questions, add photos and a description. It saves as you go and goes straight onto the unit's hire quotes and agreements.${UA ? (UA.j ? ' Answers were started from its inspection of ' + esc(new Date(UA.j.submitted_at).toLocaleDateString('en-GB')) + ' – check them.' : ' <b>This unit has not been inspected yet.</b>') : ''}</div>
+        ${UA ? (() => { const fa = UA.fa, bv = fa && X.fa && X.fa.nbvToday ? (() => { try { return X.fa.nbvToday(fa); } catch (er) { return null; } })() : null, gb = (x) => '£' + Math.round(+x).toLocaleString('en-GB');
+          return `<div style="border:1px solid #D6DEEA;background:#F7F9FC;border-radius:8px;padding:10px 12px;margin-bottom:10px"><b>Values</b> <span class="small muted">– office only, never shown on quotes</span> <span id="sv_m" class="small"></span>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:6px">
+            <label class="small">Purchase price £<input data-val="cost" type="number" step="1" value="${fa && fa.cost != null ? +fa.cost : ''}" ${fa ? '' : 'disabled'}><span class="muted">${fa ? (fa.purchase_date ? 'Bought ' + new Date(fa.purchase_date).toLocaleDateString('en-GB') : 'Purchase date not recorded') : 'Not on the fixed asset register'}</span></label>
+            <label class="small">Book value today<div style="padding:8px 0;font-weight:700">${bv != null && fa && fa.cost != null ? gb(bv) : '–'}</div><span class="muted">cost less depreciation</span></label>
+            <label class="small">Recommended sale price £<input data-val="mkt" type="number" step="100" value="${fa && fa.est_market_value != null ? +fa.est_market_value : ''}" ${fa ? '' : 'disabled'}><span class="muted">used on Sales overview</span></label>
+            <label class="small">Insurance (replacement) value £<input data-val="rep" type="number" step="100" value="${UA.a.replacement_value != null ? +UA.a.replacement_value : ''}"><span class="muted">what the hirer must insure it for – printed on hire agreements</span></label></div></div>`; })() : ''}
         ${GU && !GU.qset_checked ? `<div class="small" style="background:#FEF3C7;color:#92400E;border-radius:6px;padding:6px 10px;margin-bottom:10px">⚠ The questions for <b>${esc(GU.name)}</b> (the ${esc(X.tax.qsetName(p.category_id) || 'general')} set${X.tax.borrowed(GU) ? ', borrowed from another type' : ''}) haven't been checked yet – Inspection questions › Groups and their questions.</div>` : ''}` : `<h3 style="margin-top:0">${id ? 'Edit spec' : 'New spec'}</h3>`}
         <div class="fg" style="grid-template-columns:2fr 2fr 1.4fr">
           <label>Name <span class="small muted">– what it is, as you’d say it</span><input id="sl_nm" value="${esc(p.name || '')}" placeholder="e.g. Volvo FE320 / Whale Kilowhale combi – new build"></label>
