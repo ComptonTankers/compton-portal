@@ -16,6 +16,7 @@
     // hire agreements on file: copied documents (hire_docs) and agreements issued from the portal
     try { [AGD, PAG] = await Promise.all([api('hire_docs?kind=eq.agreement&select=unit,contract_id,start_date,details'), api('hire_agreements?select=units,status,ended_at')]); } catch (e) { AGD = AGD || []; PAG = PAG || []; }
     try { BK = await api('hire_bookings?select=*&status=neq.Cancelled&order=start_date.asc'); } catch (e) { BK = []; }
+    try { FAL = await api('fa_assets?select=ref,purchase_date,cost,nbv_open'); } catch (e) { FAL = null; }   // purchase dates (finance users)
     // inspections live on stock records (Stock & inspections); link them to fleet units by fleet number or registration
     try { [STK, INSP] = await Promise.all([api('stock?select=id,reg,status,fa_id'), api('jobs?select=id,stock_id,status,submitted_at,reviewed_at,photos:data->photos,cutouts:data->cutouts&status=in.(submitted,reviewed)&order=submitted_at.desc')]); } catch (e) { STK = []; INSP = []; }
   }
@@ -43,13 +44,20 @@
   const inspFor = (u) => { const keys = [norm(u.unit), u.reg ? norm(u.reg) : null, u.fa_ref ? norm(u.fa_ref) : null].filter(Boolean);
     const st = STK.filter((x) => keys.includes(regKey(x.reg))).map((x) => x.id); return INSP.find((j) => st.includes(j.stock_id)) || null; };
   // what a hire quote / hire agreement needs from the unit's own record: photo, spec boxes, description. 'type' = only the general wording for that type of unit
+  let FAL = null;
+  /* the unit's basic facts still missing – the list to chase so every hire unit is complete */
+  const missing = (u) => { const m = [], kind = (cat(u.category_id).name || '').toLowerCase();
+    if (!u.make) m.push('make'); if (!u.year) m.push('year'); if (!u.capacity && !/megalifter|excavator|tractor/.test(kind)) m.push('capacity');
+    if (!u.chassis_no) m.push('chassis / VIN');
+    if (FAL) { const f = FAL.find((x) => norm(x.ref) === norm(u.fa_ref || u.unit)); if (!f) m.push('not on the fixed asset register'); else { if (!f.purchase_date && f.nbv_open == null) m.push('purchase date'); if (f.cost == null) m.push('purchase price'); } }
+    return m; };
   const ready = (u) => { const ij = inspFor(u), secs = Array.isArray(u.spec_sections) && u.spec_sections.some((x) => x && (x.items || []).length);
     const photo = u.photo_url ? 'ok' : ij && photoCount(ij) ? 'insp' : 'no', spec = secs ? 'ok' : 'no', desc = u.long_description ? 'ok' : (sub(u.subgroup_id).long_description || cat(u.category_id).long_description) ? 'type' : 'no';
     return { photo, spec, desc, ok: photo === 'ok' && spec === 'ok' && desc === 'ok' }; };
   const RCOL = { ok: '#15803D', insp: '#D97706', type: '#D97706', no: '#DC2626' };
   const RTIP = { photo: { ok: 'Photo on the unit record', insp: 'Inspection photos exist – click Edit and pick one to put on the record', no: 'No photo' },
     spec: { ok: 'Specification boxes filled in', no: 'No specification boxes' }, desc: { ok: 'Unit description written', type: 'Only the general description for this type of unit', no: 'No description' } };
-  const readyChips = (u) => { const r = ready(u); return `<span style="white-space:nowrap">${[['photo', 'Photo'], ['spec', 'Spec'], ['desc', 'Desc']].map(([k, t]) => `<span title="${RTIP[k][r[k]]}" style="display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:9px;margin:0 2px 2px 0;color:#fff;background:${RCOL[r[k]]}">${r[k] === 'ok' ? '✓' : r[k] === 'no' ? '✗' : '!'} ${t}</span>`).join('')}</span>`; };
+  const readyChips = (u) => { const r = ready(u); return `<span style="white-space:nowrap">${[['photo', 'Photo'], ['spec', 'Spec'], ['desc', 'Desc']].map(([k, t]) => `<span title="${RTIP[k][r[k]]}" style="display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:9px;margin:0 2px 2px 0;color:#fff;background:${RCOL[r[k]]}">${r[k] === 'ok' ? '✓' : r[k] === 'no' ? '✗' : '!'} ${t}</span>`).join('')}${u.id ? (() => { const ms = missing(u); return `<span title="${ms.length ? 'Missing: ' + ms.join(', ') : 'Make, year, capacity, VIN and purchase details all recorded'}" style="display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:9px;margin:0 2px 2px 0;color:#fff;background:${ms.length ? '#DC2626' : '#15803D'}">${ms.length ? '✗ Details (' + ms.length + ')' : '✓ Details'}</span>`; })() : ''}</span>`; };
   const photoCount = (j) => (Array.isArray(j.photos) ? j.photos.filter((x) => x && x.path).length : 0) + (Array.isArray(j.cutouts) ? j.cutouts.length : 0);
   // the full product description used on quotes and hire agreements
   const fullDesc = (u) => { const c = cat(u.category_id); return { title: u.description || c.name || u.unit, lines: [[u.make, u.model].filter(Boolean).join(' '), u.capacity, u.spec, c.spec].filter(Boolean),
@@ -252,7 +260,7 @@
   // ---------------- units ----------------
   function units(box, el) {
     const q = F.q.toLowerCase();
-    const rows = UNITS.filter((u) => (F.removed ? u.active === false : u.active !== false) && (!F.div || division(u) === F.div) && (!F.cat || String(u.category_id) === F.cat) && (!F.sub || String(u.subgroup_id) === F.sub) && (!F.loc || (F.loc === 'none' ? !u.location_id : String(u.location_id) === F.loc)) && (!F.status || status(u) === F.status) && (!F.noag || noAg(u)) && (!F.ready || (forHire(u) && (F.ready === 'ok' ? ready(u).ok : !ready(u).ok)))
+    const rows = UNITS.filter((u) => (F.removed ? u.active === false : u.active !== false) && (!F.div || division(u) === F.div) && (!F.cat || String(u.category_id) === F.cat) && (!F.sub || String(u.subgroup_id) === F.sub) && (!F.loc || (F.loc === 'none' ? !u.location_id : String(u.location_id) === F.loc)) && (!F.status || status(u) === F.status) && (!F.noag || noAg(u)) && (!F.ready || (forHire(u) && (F.ready === 'det' ? missing(u).length > 0 : F.ready === 'ok' ? ready(u).ok : !ready(u).ok)))
       && (!q || [u.unit, u.reg, u.make, u.model, locName(u), (con(u) || {}).customer, cat(u.category_id).name, sub(u.subgroup_id).name, sub(u.subgroup_id).code, u.serial_no, u.chassis_no, u.tank_serial].join(' ').toLowerCase().includes(q) || [u.serial_no, u.chassis_no, u.tank_serial].some((x) => x && norm(x).includes(norm(q)))));
     box.innerHTML = `<div class="form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
         <label>Division <select id="fr_d"><option value="">All</option>${DIVS.map((d) => `<option ${d === F.div ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
@@ -263,11 +271,11 @@
         <label>Search <input id="fr_q" value="${esc(F.q)}" placeholder="Unit, reg, serial no., customer…"></label>
         <label class="small" style="align-self:center"><input type="checkbox" id="fr_r" ${F.removed ? 'checked' : ''}> Show removed units</label>
         <label class="small" style="align-self:center;color:#B91C1C"><input type="checkbox" id="fr_na" ${F.noag ? 'checked' : ''}> <span style="color:#DC2626">★</span> Missing agreement (${UNITS.filter(noAg).length})</label>
-        <label>Ready to quote <select id="fr_rd"><option value="">All</option><option value="no" ${F.ready === 'no' ? 'selected' : ''}>Missing photo / spec / description</option><option value="ok" ${F.ready === 'ok' ? 'selected' : ''}>Complete</option></select></label>
+        <label>Ready to quote <select id="fr_rd"><option value="">All</option><option value="no" ${F.ready === 'no' ? 'selected' : ''}>Missing photo / spec / description</option><option value="ok" ${F.ready === 'ok' ? 'selected' : ''}>Complete</option><option value="det" ${F.ready === 'det' ? 'selected' : ''}>Missing details (year, VIN, purchase date…)</option></select></label>
         <button class="pri2" id="fr_add" style="margin-left:auto">+ Add unit</button></div><div id="fr_form"></div>
       ${(() => { const H = UNITS.filter((u) => u.active !== false && forHire(u)), R = H.map(ready), n = (k, v) => R.filter((r) => r[k] !== v).length;
         return `<div class="box2" style="padding:8px 12px;margin-bottom:10px;font-size:13px"><b>Ready to quote and put on a hire agreement:</b> <b style="color:${R.filter((r) => r.ok).length === H.length ? '#15803D' : '#DC2626'}">${R.filter((r) => r.ok).length} of ${H.length}</b> hire units have their own photo, spec and description.
-          <span class="muted">Missing: photo ${n('photo', 'ok')} · spec ${n('spec', 'ok')} · description ${n('desc', 'ok')}.</span> <a href="#" id="fr_rdgo">Show the ones to do</a>
+          <span class="muted">Missing: photo ${n('photo', 'ok')} · spec ${n('spec', 'ok')} · description ${n('desc', 'ok')} · basic details (year, VIN, purchase date…) on ${H.filter((u) => missing(u).length).length} units.</span> <a href="#" id="fr_rdgo">Show the ones to do</a>
           <div class="small muted" style="margin-top:3px">${readyChips({ photo_url: 1, spec_sections: [{ items: [1] }], long_description: 1 }).replace(/title="[^"]*"/g, '')} = done · <span style="color:#D97706;font-weight:600">!</span> = only inspection photos, or only the general wording for that type · <span style="color:#DC2626;font-weight:600">✗</span> = missing. Click <b>Edit</b> on a unit to fill it in.</div></div>`; })()}
       ${yardChips()}
       <div id="fr_move"></div>
