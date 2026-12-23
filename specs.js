@@ -39,6 +39,8 @@
     const secs = order.map((t) => ({ title: t, items: rows.filter((r) => r[0] === t && !/^(registration|mileage|odometer|inspector|location|walkaround)/i.test(r[1])).map((r) => r[1] + ': ' + r[2]) })).filter((x) => x.items.length);
     const body = { spec_sections: secs.length ? secs : null, long_description: p.description || null, updated_at: new Date().toISOString() };
     const mk = v(/^make$/i), md = v(/^model$/i), vin = v(/chassis number|^vin/i), tk = v(/tank serial|body serial/i), yr = v(/year of (first )?registration|^year$|body build year/i), cap = v(/total plated capacity|^capacity$/i);
+    const comp = v(/number of compartments|^compartments$/i), ax = v(/axle layout/i), su = v(/^suspension$/i);
+    body.spec = [cap, comp ? comp + ' compartment' + (+comp === 1 ? '' : 's') : '', ax, su ? su + ' suspension' : ''].filter(Boolean).join(' · ') || null;
     if (mk) body.make = mk; if (md) body.model = md; if (vin) body.chassis_no = vin; if (tk) body.tank_serial = tk; if (cap) body.capacity = cap; if (yr && /\d{4}/.test(yr)) body.year = +yr.match(/\d{4}/)[0];
     const ph = (p.photos || []).find((x) => x.cut) || (p.photos || [])[0];   // the main picture: the first cut-out, copied where agreements can show it
     if (ph && ph.path) { const name = 'unit-' + p.asset_id + '-' + ph.path.split('/').pop().replace(/[^\w.\-]+/g, '_'), [cur] = await api('assets?select=photo_url&id=eq.' + p.asset_id);
@@ -49,9 +51,12 @@
     await api('assets?id=eq.' + p.asset_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
   }
   /* open (or start) a fleet unit's own spec: started from its latest inspection, if it has one */
-  async function openUnit(el, aid) {
+  let INLINE = false;
+  /* the unit's spec, values and HP inside another page (the Fleet page's Edit panel) – no moving around the app */
+  async function mountUnit(host, aid) { INLINE = true; try { await load(); host.innerHTML = '<div id="sl_ed"></div>'; await openUnit(null, aid, host); } catch (e) { host.innerHTML = '<div class="hint">Could not load the unit’s spec: ' + esc(e.message) + '</div>'; } }
+  async function openUnit(el, aid, host) { const H = host || el; if (!host) INLINE = false;
     let [e] = await api('spec_library?select=id&asset_id=eq.' + aid), a = null, j = null;
-    [a] = await api('assets?select=*&id=eq.' + aid); if (!a) { el.insertAdjacentHTML('afterbegin', '<div class="hint">That unit was not found.</div>'); return; }
+    [a] = await api('assets?select=*&id=eq.' + aid); if (!a) { H.insertAdjacentHTML('afterbegin', '<div class="hint">That unit was not found.</div>'); return; }
     const keys = [a.unit, a.reg, a.fa_ref].filter(Boolean).map(normU);
     const js = await api('jobs?select=id,reg,vehicle_type,status,submitted_at,data&status=in.(submitted,reviewed)&order=submitted_at.desc').catch(() => []);
     j = js.find((x) => keys.includes(normU(String(x.reg || '').split(/\s+[-–]\s+/)[0]))) || null;
@@ -64,11 +69,11 @@
     let ad = null, hp = null;   // HP, revenue and profit for this unit (the asset register's figures) – finance users only
     try { if (X.assetData) { const d = await X.assetData(); const k = d.norm(a.unit); ad = (d.rows || []).find((r) => d.norm(r.unit) === k) || null; hp = d.hpFor(k); } } catch (er) { ad = null; hp = null; }
     UNIT = { a, j, fa, ad, hp };
-    if (!el._vals) { el._vals = true; el.addEventListener('change', async (ev) => { const t = ev.target; if (!t.matches || !t.matches('[data-val]') || !UNIT) return; ev.stopPropagation();
+    if (!H._vals) { H._vals = true; H.addEventListener('change', async (ev) => { const t = ev.target; if (!t.matches || !t.matches('[data-val]') || !UNIT) return; ev.stopPropagation();
       const k = t.dataset.val, n = t.value === '' ? null : +t.value, m = document.getElementById('sv_m');
       try { if (k === 'rep') { await api('assets?id=eq.' + UNIT.a.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ replacement_value: n }) }); UNIT.a.replacement_value = n; }
-        else if (UNIT.fa) { const body = k === 'cost' ? { cost: n } : { est_market_value: n }; await api('fa_assets?id=eq.' + UNIT.fa.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) }); Object.assign(UNIT.fa, body); }
-        if (m) m.innerHTML = '<span style="color:#15803D">Saved ✓</span>'; } catch (er) { if (m) m.innerHTML = '<span style="color:#b3261e">Could not save: ' + esc(er.message) + '</span>'; } }, true); }
+        else if (UNIT.fa) { const body = k === 'cost' ? { cost: n } : k === 'pdate' ? { purchase_date: t.value || null } : { est_market_value: n }; await api('fa_assets?id=eq.' + UNIT.fa.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) }); Object.assign(UNIT.fa, body); }
+        if (m) m.innerHTML = '<span style="color:#15803D">Saved ✓</span>'; if ((k === 'pdate' || k === 'cost') && UNIT.fa) { const bv = document.getElementById('sv_bv'), f = UNIT.fa; let x = null; try { x = f.cost != null && (f.purchase_date || f.nbv_open != null) && X.fa && X.fa.nbvToday ? X.fa.nbvToday(f) : null; } catch (er) { x = null; } if (bv) bv.textContent = x == null ? '–' : '£' + Math.round(x).toLocaleString('en-GB'); } } catch (er) { if (m) m.innerHTML = '<span style="color:#b3261e">Could not save: ' + esc(er.message) + '</span>'; } }, true); }
     await edit(el, e.id);
     if (j && $('sl_reg') && !(U.find((x) => x.id === e.id) || {}).photos?.length) { $('sl_reg').value = a.unit; if ($('sl_get')) $('sl_get').click(); }
   }
@@ -77,7 +82,7 @@
   const typeName = (k) => (((X.specQs && X.specQs.TYPES) || []).find((t) => t[0] === k) || [, k || ''])[1];
 
   // ---- used by quotes ----
-  X.specLib = {
+  X.specLib = { mountUnit,
     async list() { if (!L.length) await load().catch(() => []); return L; },
     async get(id) { const [s] = await api('spec_library?id=eq.' + id + '&select=*').catch(() => []); return s || null; },
     // the typical unit for a group / subgroup: the subgroup's own, otherwise one set for the whole group
@@ -144,15 +149,15 @@
       const urls = await Promise.all((p.photos || []).map((x) => fileUrl(x.path)));
       const secs = [...new Set(qs.map((q) => q[0]))];
       const GU = p.category_id && X.tax.group(p.category_id), UA = p.asset_id && UNIT && UNIT.a && UNIT.a.id === p.asset_id ? UNIT : null;
-      box.innerHTML = `<div class="card" style="border:2px solid #F15C16">${p.asset_id ? `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap"><h3 style="margin-top:0">Spec for fleet unit ${esc((UA && UA.a.unit) || p.name.split(' – ')[0])}</h3><a href="#/p-register" class="small">← Back to Fleet</a></div>
-        <div class="hint" style="margin-bottom:10px">This is the unit's own record: answer its questions, add photos and a description. It saves as you go and goes straight onto the unit's hire quotes and agreements.${UA ? (UA.j ? ' Answers were started from its inspection of ' + esc(new Date(UA.j.submitted_at).toLocaleDateString('en-GB')) + ' – check them.' : ' <b>This unit has not been inspected yet.</b>') : ''}</div>
-        ${UA ? (() => { const fa = UA.fa, ad = UA.ad, hp = UA.hp, A = UA.a, bv = fa && X.fa && X.fa.nbvToday ? (() => { try { return X.fa.nbvToday(fa); } catch (er) { return null; } })() : null, gb = (x) => x == null || isNaN(x) ? '–' : '£' + Math.round(+x).toLocaleString('en-GB');
+      box.innerHTML = `<div class="card" style="border:2px solid #F15C16">${p.asset_id ? `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap"><h3 style="margin-top:0">${INLINE ? 'Specification, photos, description &amp; values' : 'Spec for fleet unit ' + esc((UA && UA.a.unit) || p.name.split(' – ')[0])}</h3>${INLINE ? '' : '<a href="#/p-register" class="small">← Back to Fleet</a>'}</div>
+        <div class="hint" style="margin-bottom:10px">This is the unit's own record: answer its questions, add photos and a description. It saves as you go (no need to press Save) and goes straight onto the unit's hire quotes and agreements.${UA ? (UA.j ? ' Answers were started from its inspection of ' + esc(new Date(UA.j.submitted_at).toLocaleDateString('en-GB')) + ' – check them.' : ' <b>This unit has not been inspected yet.</b>') : ''}</div>
+        ${UA ? (() => { const fa = UA.fa, ad = UA.ad, hp = UA.hp, A = UA.a, bv = fa && fa.cost != null && (fa.purchase_date || fa.nbv_open != null) && X.fa && X.fa.nbvToday ? (() => { try { return X.fa.nbvToday(fa); } catch (er) { return null; } })() : null, gb = (x) => x == null || isNaN(x) ? '–' : '£' + Math.round(+x).toLocaleString('en-GB');
           const mEnd = (e) => e ? new Date(Math.floor(e / 12), e % 12, 1).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '–', kv = (k, v) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid #EEF1F6"><span class="muted">${k}</span><b style="text-align:right">${v}</b></div>`;
           const box = (t, body) => `<div style="background:#fff;border:1px solid #E3E7EE;border-radius:8px;padding:8px 10px"><div style="font-weight:700;color:#082956;font-size:13px;margin-bottom:4px">${t}</div><div class="small">${body}</div></div>`;
           return `<div style="border:1px solid #D6DEEA;background:#F7F9FC;border-radius:8px;padding:10px 12px;margin-bottom:10px"><b>Everything about ${esc(A.unit)}</b> <span class="small muted">– office only, never shown on quotes or agreements</span> <span id="sv_m" class="small"></span>
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:6px">
-            <label class="small">Purchase price £<input data-val="cost" type="number" step="1" value="${fa && fa.cost != null ? +fa.cost : ''}" ${fa ? '' : 'disabled'}><span class="muted">${fa ? (fa.purchase_date ? 'Bought ' + new Date(fa.purchase_date).toLocaleDateString('en-GB') : 'Purchase date not recorded') : 'Not on the fixed asset register'}</span></label>
-            <label class="small">Book value today<div style="padding:8px 0;font-weight:700">${bv != null && fa && fa.cost != null ? gb(bv) : '–'}</div><span class="muted">cost less depreciation</span></label>
+            <label class="small">Purchase price £<input data-val="cost" type="number" step="1" value="${fa && fa.cost != null ? +fa.cost : ''}" ${fa ? '' : 'disabled'}>${fa ? `<span class="muted">Bought</span><input data-val="pdate" type="date" value="${fa.purchase_date || ''}" style="margin-top:2px">` : '<span class="muted">Not on the fixed asset register</span>'}</label>
+            <label class="small">Book value today<div id="sv_bv" style="padding:8px 0;font-weight:700">${bv != null && fa && fa.cost != null ? gb(bv) : '–'}</div><span class="muted">${fa && fa.cost != null && !fa.purchase_date && fa.nbv_open == null ? '<b style="color:#92400E">Add the purchase date to work it out</b>' : 'cost less depreciation'}</span></label>
             <label class="small">Recommended sale price £<input data-val="mkt" type="number" step="100" value="${fa && fa.est_market_value != null ? +fa.est_market_value : ''}" ${fa ? '' : 'disabled'}><span class="muted">used on Sales overview</span></label>
             <label class="small">Insurance (replacement) value £<input data-val="rep" type="number" step="100" value="${A.replacement_value != null ? +A.replacement_value : ''}"><span class="muted">what the hirer must insure it for – printed on hire agreements</span></label></div>
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px">
@@ -301,9 +306,10 @@
           else { body.created_by = await me(); const [n] = await api('spec_library', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); sid = n.id; }
           if (p.asset_id) await syncUnit(p).catch((e) => console.warn('unit spec not copied to the fleet record', e));
           if (quiet && id) { const o = L.find((s) => s.id === id) || U.find((s) => s.id === id); if (o) Object.assign(o, body); if (p.typical) L.forEach((s) => { if (s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)) s.typical = false; }); msg('Saved automatically ✓ ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })); return; }
-          await load(); OPEN = null; draw(el); await edit(el, sid, null, null, quiet); const m = $('sl_m'); if (m) m.innerHTML = '<span style="color:#15803D">' + (quiet ? 'Saved automatically ✓ – you can come back and change it any time' : 'Saved ✓') + '</span>';
+          await load(); OPEN = null; if (el) draw(el); await edit(el, sid, null, null, quiet); const m = $('sl_m'); if (m) m.innerHTML = '<span style="color:#15803D">' + (quiet ? 'Saved automatically ✓ – you can come back and change it any time' : 'Saved ✓') + '</span>';
         } catch (er) { msg('Could not save: ' + er.message, true); } };
       $('sl_save').onclick = () => doSave(false);
+      if (p.asset_id) ['sl_dup', 'sl_del'].forEach((k) => { const b = $(k); if (b) b.style.display = 'none'; });
       const auto = () => { clearTimeout(AUTO); AUTO = setTimeout(() => { if (OPEN && OPEN.id === id && !PENDHS) doSave(true); }, id ? 1500 : 300); };
       if (id && nR++) auto();   // re-drawn after a change (photos moved, files added, answers used): save it
       if (id) { box.oninput = auto; box.onchange = (e) => { if (!e.target.matches('[data-hs],input[type=file]')) auto(); }; }
@@ -313,6 +319,6 @@
       if ($('sl_del')) $('sl_del').onclick = async () => { if ($('sl_del').dataset.sure !== '1') { $('sl_del').dataset.sure = '1'; $('sl_del').textContent = 'Click again to delete'; return; }
         try { await api('spec_library?id=eq.' + id, { method: 'DELETE' }); await load(); OPEN = null; draw(el); } catch (er) { msg('Could not delete: ' + er.message, true); } };
     };
-    await render(); if (!quiet) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await render(); if (!quiet && el) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 })();

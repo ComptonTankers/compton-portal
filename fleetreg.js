@@ -308,38 +308,40 @@
       <label>Unit / fleet no.<input id="fu_unit" value="${f('unit')}"></label><label>Registration<input id="fu_reg" value="${f('reg')}"></label>
       <label>Group › subgroup${X.tax.pickHtml('fu_cat', v.category_id, v.subgroup_id, { blank: false })}</label>
       <label>Status<select id="fu_status">${STATUS.map((s) => `<option ${s === v.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
-      <label>Make<input id="fu_make" value="${f('make')}"></label><label>Model<input id="fu_model" value="${f('model')}"></label>
-      <label>Year<input id="fu_year" type="number" value="${f('year')}"></label><label>Capacity<input id="fu_capacity" value="${f('capacity')}" placeholder="e.g. 38,000 L, 5 compartments"></label>
+      
+      
       <label>Location (where it is kept)${X.tax.locHtml('fu_loc', v.location_id)}</label><label>Standard £/wk (blank = subgroup / group rate)<input id="fu_rate" type="number" step="0.01" value="${f('weekly_rate')}"></label>
       <label style="grid-column:span 2">Full description (shown on quotes and hire agreements)<input id="fu_description" value="${f('description')}" placeholder="e.g. 18t Whale gully tanker, 9,000 L sludge / 4,000 L water"></label>
-      <label style="grid-column:span 2">Key specification<input id="fu_spec" value="${f('spec')}" placeholder="Compartments, volume, axles, pump, ADR…"></label>
-      <label>Condition<select id="fu_condition">${['', 'New', 'Excellent used', 'Good used', 'Fair used'].map((c) => `<option ${c === (v.condition || '') ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      
+      
       <label>Division<select id="fu_division"><option value="">From category${v.category_id ? ' (' + esc(cat(v.category_id).division || '') + ')' : ''}</option>${DIVS.map((d) => `<option ${d === v.division ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
-      <label>Chassis / VIN<input id="fu_chassis_no" value="${f('chassis_no')}"></label><label>Tank / barrel serial no.<input id="fu_tank_serial" value="${f('tank_serial')}"></label>
+      
       <label>Other serial no. (pump, plant, equipment)<input id="fu_serial_no" value="${f('serial_no')}"></label>
-      <label title="Printed on hire agreements as the amount the hirer must insure the equipment for">Insurance (replacement) value £<input id="fu_replacement_value" type="number" step="1" value="${f('replacement_value')}"></label>
-      <label style="grid-column:span 4">Internal notes<input id="fu_notes" value="${f('notes')}"></label>${u ? (() => { const r = ready(u); return `<div style="grid-column:1/-1;border:1px solid #D6DEEA;border-radius:8px;padding:10px 12px;background:#F7F9FC"><b>Specification, photos & description</b> ${readyChips(u)}
-        <div class="small muted" style="margin:4px 0 8px">One place for the unit's spec: the same questions as its inspection, filled from its latest inspection where there is one. Hire quotes and agreements are built from it.</div>
-        <a class="mini pri2" style="text-decoration:none;display:inline-block" href="#/p-specs?unit=${u.id}">${r.ok ? 'Open the unit’s spec' : 'Fill in the unit’s spec'} →</a></div>`; })() : '<div style="grid-column:1/-1" class="small muted">Save the unit first – then fill in its specification, photos and description.</div>'}</div>
+      
+      <label style="grid-column:span 4">Internal notes<input id="fu_notes" value="${f('notes')}"></label>${u ? '' : '<div style="grid-column:1/-1" class="small muted">Save the unit first – its specification, photos, description and values then open underneath.</div>'}</div>
       ${u && con(u) ? `<div class="small muted" style="margin-top:6px">On hire to ${esc(con(u).customer)} – status shows “On hire” while the contract is live.</div>` : ''}
-      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pri2" id="fu_save">Save</button><button id="fu_x">Cancel</button>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pri2" id="fu_save">Save details</button><button id="fu_x">${u ? 'Close' : 'Cancel'}</button>
       ${u ? (removed ? '<button id="fu_restore">Put back on the fleet</button>' : `<span style="margin-left:auto" class="small">Remove from fleet: <select id="fu_why">${REMOVE.map((r) => `<option>${r}</option>`).join('')}</select> <input id="fu_when" type="date" value="${new Date().toISOString().slice(0, 10)}"> <button id="fu_rm" style="border-color:#DC2626;color:#B91C1C">Remove</button></span>`) : ''}
       <span id="fu_msg" class="small muted"></span></div></div>`;
-    $('fu_x').onclick = () => ($('fr_form').innerHTML = '');
+    $('fu_x').onclick = () => done();
+    // everything else about the unit opens right here, under its details: overview, values, HP, spec questions, photos, description
+    if (u && X.specLib && X.specLib.mountUnit) { $('fr_form').insertAdjacentHTML('beforeend', '<div id="fu_specbox" style="margin-top:12px"><div class="empty">Loading the unit’s spec…</div></div>'); X.specLib.mountUnit($('fu_specbox'), u.id); }
+    $('fr_form').scrollIntoView({ block: 'start' });
     const done = async () => { await load(); draw(el); };
     $('fu_save').onclick = async () => {
-      const g = (k) => $('fu_' + k).value.trim(), body = { unit: g('unit'), reg: g('reg') || null, ...X.tax.parse($('fu_cat').value), location_id: $('fu_loc').value ? +$('fu_loc').value : null, status: g('status'), make: g('make') || null, model: g('model') || null, year: g('year') ? +g('year') : null,
-        capacity: g('capacity') || null, weekly_rate: g('rate') === '' ? null : +g('rate'), notes: g('notes') || null, description: g('description') || null, spec: g('spec') || null, condition: g('condition') || null, chassis_no: g('chassis_no') || null, tank_serial: g('tank_serial') || null, serial_no: g('serial_no') || null, division: g('division') || null, replacement_value: g('replacement_value') === '' ? null : +g('replacement_value'), updated_at: new Date().toISOString() };
+      const g = (k) => $('fu_' + k).value.trim(), body = { unit: g('unit'), reg: g('reg') || null, ...X.tax.parse($('fu_cat').value), location_id: $('fu_loc').value ? +$('fu_loc').value : null, status: g('status'), 
+        weekly_rate: g('rate') === '' ? null : +g('rate'), notes: g('notes') || null, description: g('description') || null, serial_no: g('serial_no') || null, division: g('division') || null, updated_at: new Date().toISOString() };
       if (!body.unit) { $('fu_msg').textContent = 'Give the unit a fleet number.'; return; }
       if (!body.category_id) { $('fu_msg').textContent = 'Choose a group.'; return; }
       if (!u && UNITS.some((x) => norm(x.unit) === norm(body.unit))) { $('fu_msg').textContent = body.unit + ' is already on the register.'; return; }
       const dup = [['chassis_no', 'chassis / VIN'], ['tank_serial', 'tank serial'], ['serial_no', 'serial no.']].map(([k, t]) => { const x = body[k] && UNITS.find((o) => o.id !== (u && u.id) && [o.chassis_no, o.tank_serial, o.serial_no].some((y) => y && norm(y) === norm(body[k]))); return x ? 'The ' + t + ' ' + body[k] + ' is already recorded on ' + x.unit : ''; }).filter(Boolean);
       if (dup.length && !confirm(dup.join('\n') + '\n\nSave anyway?')) return;
       if (body.location_id) { const l = X.tax.loc(body.location_id); body.location = l ? l.name : body.location; }
-      try { await api(u ? 'assets?id=eq.' + u.id : 'assets', { method: u ? 'PATCH' : 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+      try { const [row] = await api(u ? 'assets?id=eq.' + u.id : 'assets', { method: u ? 'PATCH' : 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
         if (u && u.status !== body.status) await api('asset_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ asset_id: u.id, unit: body.unit, status: body.status, reason: 'Changed on the fleet register', by_user: await me() }) }).catch(() => {});   /* dated status history */
         if (u && (u.location_id || null) !== body.location_id) await api('asset_moves', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ asset_id: u.id, from_location_id: u.location_id || null, to_location_id: body.location_id, moved_by: await me() }) }).catch(() => {});
-        await done(); }
+        if (u) { Object.assign(u, body); $('fu_msg').innerHTML = '<span style="color:#15803D">Saved ✓</span>'; }   // stay on the unit
+        else { await load(); draw(el); const nu = UNITS.find((x) => row && x.id === row.id); if (nu) unitForm(nu, box, el); } }
       catch (e) { $('fu_msg').textContent = 'Could not save: ' + e.message; } };
     if ($('fu_rm')) $('fu_rm').onclick = async () => { if (con(u) && !confirm(u.unit + ' is on hire to ' + con(u).customer + '. Remove it from the fleet anyway?')) return;
       await api('assets?id=eq.' + u.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ active: false, removed_reason: $('fu_why').value, removed_at: $('fu_when').value || null, updated_at: new Date().toISOString() }) });
