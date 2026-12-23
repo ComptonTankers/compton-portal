@@ -46,7 +46,7 @@
     if (ph && ph.path) { const name = 'unit-' + p.asset_id + '-' + ph.path.split('/').pop().replace(/[^\w.\-]+/g, '_'), [cur] = await api('assets?select=photo_url&id=eq.' + p.asset_id);
       if (!String((cur || {}).photo_url || '').endsWith(name)) { const ss = await X.session(), c = cfg();
         const r = await fetch(c.url + '/storage/v1/object/authenticated/inspections/' + ph.path, { headers: { apikey: c.anonKey, Authorization: 'Bearer ' + ss.access_token } });
-        if (r.ok) { const b = await r.blob(); const u = await fetch(c.url + '/storage/v1/object/product/' + name, { method: 'POST', headers: { apikey: c.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': b.type || 'image/jpeg', 'x-upsert': 'true' }, body: b });
+        if (r.ok) { const b = await r.blob(); const u = await fetch(c.url + '/storage/v1/object/product/' + name, { method: 'POST', headers: { apikey: c.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': b.type || 'image/jpeg' }, body: b });
           if (u.ok) body.photo_url = c.url + '/storage/v1/object/public/product/' + name; } } }
     await api('assets?id=eq.' + p.asset_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
   }
