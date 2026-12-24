@@ -330,11 +330,12 @@
       
       <label style="grid-column:span 4">Internal notes<input id="fu_notes" value="${f('notes')}"></label>${u ? '' : '<div style="grid-column:1/-1" class="small muted">Save the unit first – its specification, photos, description and values then open underneath.</div>'}</div>
       ${u && con(u) ? `<div class="small muted" style="margin-top:6px">On hire to ${esc(con(u).customer)} – status shows “On hire” while the contract is live.</div>` : ''}
-      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pri2" id="fu_save">Save details</button><button id="fu_x">${u ? 'Close' : 'Cancel'}</button>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pri2" id="fu_save">Save details</button><button id="fu_x">${u ? 'Close' : 'Cancel'}</button>${u && forHire(u) ? `<button id="fu_quote" title="Start a hire quote for ${esc(u.unit)} – uses this unit's own spec and photos">Quote ${esc(u.unit)} for hire</button>` : ''}
       ${u ? (removed ? '<button id="fu_restore">Put back on the fleet</button>' : `<span style="margin-left:auto" class="small">Remove from fleet: <select id="fu_why">${REMOVE.map((r) => `<option>${r}</option>`).join('')}</select> <input id="fu_when" type="date" value="${new Date().toISOString().slice(0, 10)}"> <button id="fu_rm" style="border-color:#DC2626;color:#B91C1C">Remove</button></span>`) : ''}
       <span id="fu_msg" class="small muted"></span></div></div>`;
     $('fu_x').onclick = () => done();
     // everything else about the unit opens right here, under its details: overview, values, HP, spec questions, photos, description
+    if ($('fu_quote')) $('fu_quote').onclick = () => { location.hash = '#/p-quotes?div=hire&unit=' + u.id; };
     if (u && X.specLib && X.specLib.mountUnit) { $('fr_form').insertAdjacentHTML('beforeend', '<div id="fu_specbox" style="margin-top:12px"><div class="empty">Loading the unit’s spec…</div></div>'); X.specLib.mountUnit($('fu_specbox'), u.id); }
     $('fr_form').scrollIntoView({ block: 'start' });
     const done = async () => { await load(); draw(el); };

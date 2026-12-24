@@ -83,10 +83,11 @@
 
   // ---- used by quotes ----
   X.specLib = { mountUnit,
-    async list() { if (!L.length) await load().catch(() => []); return L; },
+    async list(withUnits) { if (!L.length && !U.length) await load().catch(() => []); return withUnits ? L.concat(U) : L; },
+    async units() { if (!L.length && !U.length) await load().catch(() => []); return U; },
     async get(id) { const [s] = await api('spec_library?id=eq.' + id + '&select=*').catch(() => []); return s || null; },
     // the typical unit for a group / subgroup: the subgroup's own, otherwise one set for the whole group
-    async typical(catId, subId) { await this.list(); return (subId && L.find((s) => s.typical && s.category_id === catId && s.subgroup_id === subId)) || L.find((s) => s.typical && s.category_id === catId && !s.subgroup_id) || null; },
+    async typical(catId, subId) { const A = await this.list(true); return (subId && A.find((s) => s.typical && s.category_id === catId && s.subgroup_id === subId)) || A.find((s) => s.typical && s.category_id === catId && !s.subgroup_id) || null; },
   };
   X.hireProfile = (catId, subId) => X.specLib.typical(catId, subId);
 
@@ -101,7 +102,7 @@
 
   function draw(el) {
     const G = X.tax.groups(), q = Q.toLowerCase(), hit = (s) => !q || [s.name, typeName(s.vehicle_type), s.description, X.tax.label(s.category_id, s.subgroup_id)].join(' ').toLowerCase().includes(q);
-    const row = (s) => `<tr data-ed="${s.id}" style="cursor:pointer"><td style="padding-left:40px"><b>${esc(s.name)}</b>${s.typical ? ' <span class="pill g" title="Used when quoting this subgroup by category">typical unit</span>' : ''}</td><td class="small">${esc(typeName(s.vehicle_type))}</td>
+    const row = (s) => `<tr data-ed="${s.id}" style="cursor:pointer"><td style="padding-left:40px"><b>${esc(s.name)}</b>${s.asset_id ? ' <span class="small muted">(fleet unit)</span>' : ''}${s.typical ? ' <span class="pill g" title="Used when quoting this subgroup by category">typical unit</span>' : ''}</td><td class="small">${esc(typeName(s.vehicle_type))}</td>
       <td class="small">${filled(s)} answers · ${(s.photos || []).length} photo${(s.photos || []).length === 1 ? '' : 's'}${(s.files || []).length ? ' · ' + s.files.length + ' spec file' + (s.files.length > 1 ? 's' : '') : ''}</td><td class="small muted">${s.updated_at ? new Date(s.updated_at).toLocaleDateString('en-GB') : ''}</td></tr>`;
     const unfiled = L.filter((s) => !s.category_id && hit(s));
     const divs = [...new Set(G.map((g) => g.division || 'Other'))];
@@ -111,14 +112,14 @@
       <div id="sl_ed"></div>
       ${unfiled.length ? `<div class="card"><h3>Not filed under a subgroup yet</h3><table><tbody>${unfiled.map(row).join('')}</tbody></table></div>` : ''}
       ${divs.map((dv) => { const gs = G.filter((g) => (g.division || 'Other') === dv); return `<div class="card"><h3>${esc(dv)}</h3><table><thead><tr><th>Group › subgroup › spec</th><th>Type</th><th>Filled in</th><th>Updated</th></tr></thead><tbody>${gs.map((g) => {
-        const inG = L.filter((s) => s.category_id === g.id && hit(s)); if (q && !inG.length) return '';
+        const inG = L.concat(U.filter((s) => s.typical)).filter((s) => s.category_id === g.id && hit(s)); if (q && !inG.length) return '';
         return `<tr style="background:#F7F9FC"><td colspan="3"><b>${esc(g.name)}</b> <span class="small muted">${inG.length || ''}</span></td><td><a href="#" class="small" data-add="${g.id}:0">+ add</a></td></tr>` +
           inG.filter((s) => !s.subgroup_id).map(row).join('') +
           X.tax.subsOf(g.id).map((sb) => { const inS = inG.filter((s) => s.subgroup_id === sb.id); if (q && !inS.length) return '';
             return `<tr><td colspan="3" style="padding-left:22px">› ${esc(sb.name)} ${inS.length ? '' : '<span class="small muted">– no specs yet</span>'}</td><td><a href="#" class="small" data-add="${g.id}:${sb.id}">+ add</a></td></tr>` + inS.map(row).join(''); }).join(''); }).join('')}</tbody></table></div>`; }).join('')}`;
     $('sl_q').oninput = (e) => { Q = e.target.value; clearTimeout(draw.t); draw.t = setTimeout(() => { draw(el); const i = $('sl_q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
     $('sl_new').onclick = () => edit(el, null);
-    el.querySelectorAll('[data-ed]').forEach((r) => (r.onclick = () => edit(el, +r.dataset.ed)));
+    el.querySelectorAll('[data-ed]').forEach((r) => (r.onclick = () => { const u = U.find((s) => s.id === +r.dataset.ed); return u ? openUnit(el, u.asset_id) : edit(el, +r.dataset.ed); }));
     el.querySelectorAll('[data-add]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [c, s] = a.dataset.add.split(':').map(Number); edit(el, null, c, s || null); }));
     if (OPEN && OPEN.redraw) edit(el, OPEN.id);
   }
@@ -171,7 +172,7 @@
           <label>Name <span class="small muted">– what it is, as you’d say it</span><input id="sl_nm" value="${esc(p.name || '')}" placeholder="e.g. Volvo FE320 / Whale Kilowhale combi – new build"></label>
           <label>Group › subgroup ${X.tax.pickHtml('sl_grp', p.category_id, p.subgroup_id)}</label>
           <label>Questions <span class="small muted">(set by the group)</span><div class="small" style="padding:9px 0">${p.category_id ? (X.tax.qsetName(p.category_id) ? '<b>' + esc(X.tax.qsetName(p.category_id)) + '</b> questions' : '<span style="color:#B45309">this group has no questions linked yet</span>') : '<span class="muted">choose the group first</span>'}</div></label></div>
-        <label class="small" style="display:${p.asset_id ? 'none' : 'flex'};gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="sl_typ" ${p.typical ? 'checked' : ''} style="width:auto"> Use as the <b>typical unit</b> for this subgroup – hire quotes “by category” show this spec, marked as a typical example</label>
+        <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="sl_typ" ${p.typical ? 'checked' : ''} style="width:auto"> Use as the <b>typical unit</b> for this subgroup – hire quotes “by category” show this spec, marked as a typical example</label>
 
         <h4 style="margin:16px 0 6px">Manufacturer / seller spec <span class="small muted">– optional: drop the PDF or photos of it and let the reader fill in the answers below</span></h4>
         <div id="sl_drop" style="border:2px dashed #9db0d3;border-radius:8px;padding:12px;text-align:center;background:#fff">Drop spec files here or <label style="display:inline;color:#164698;text-decoration:underline;cursor:pointer">choose files<input type="file" id="sl_sf" multiple accept=".pdf,application/pdf,image/*" style="display:none"></label></div>
@@ -209,7 +210,7 @@
       const msg = (t, bad) => { const m = $('sl_m'); if (m) m.innerHTML = `<span style="color:${bad ? '#b3261e' : '#15803D'}">${esc(t)}</span>`; };
       $('sl_grp').onchange = () => { read(); render(); };
       $('sl_draft').onclick = () => { read(); const d = X.draftUnitDesc ? X.draftUnitDesc(p.spec || [], '', (typeName(p.vehicle_type) || '').replace(/^(artic|rigid) – /i, '$1 ').toLowerCase()) : '';
-        $('sl_ds').value = d.replace(/ ?Sold as seen\.?/i, '').replace(/,? ?inspected by Compton Tankers on \S+/i, '').trim() + (p.typical ? ' Typical example – the unit supplied may differ in detail.' : ''); };
+        $('sl_ds').value = d.replace(/ ?Sold as seen\.?/i, '').replace(/,? ?inspected by Compton Tankers on \S+/i, '').trim() + (p.typical && !p.asset_id ? ' Typical example – the unit supplied may differ in detail.' : ''); };
       // spec files and the reader
       const addFiles = async (list) => { read(); const fs = [...list].filter((f) => /pdf|image\//i.test(f.type) || /\.(pdf|jpe?g|png|webp)$/i.test(f.name)); if (!fs.length) return;
         for (let i = 0; i < fs.length; i++) { msg('Uploading ' + fs[i].name + '…'); try { p.files = [...(p.files || []), { path: await upload(fs[i], 'lib-' + (id || 'new')), name: fs[i].name }]; } catch (er) { msg('Could not upload: ' + er.message, true); return; } }
@@ -299,13 +300,13 @@
       // saves by itself: a new spec as soon as it has a name and a group, then every change a moment after it is made
       const doSave = async (quiet) => { if (!$('sl_nm')) return; read(); if (!p.name) { if (!quiet) msg('Give the spec a name.', true); return; } if (!p.subgroup_id && !p.category_id) { if (!quiet) msg('Choose its group and subgroup.', true); return; }
         const body = { name: p.name, category_id: p.category_id, subgroup_id: p.subgroup_id, typical: !!p.typical, vehicle_type: p.vehicle_type || null, description: p.description || null, spec: p.spec || [], photos: p.photos || [], files: p.files || [], notes: p.notes || null, photo_note: p.photo_note || null, updated_at: new Date().toISOString() };
-        if (p.asset_id) { body.asset_id = p.asset_id; body.typical = false; }
+        if (p.asset_id) body.asset_id = p.asset_id;
         try {
-          if (p.typical) { const others = L.filter((s) => s.typical && s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)); for (const o of others) await api('spec_library?id=eq.' + o.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ typical: false }) }); }
+          if (p.typical) { const others = L.concat(U).filter((s) => s.typical && s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)); for (const o of others) await api('spec_library?id=eq.' + o.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ typical: false }) }); }
           let sid = id; if (id) await api('spec_library?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
           else { body.created_by = await me(); const [n] = await api('spec_library', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); sid = n.id; }
           if (p.asset_id) await syncUnit(p).catch((e) => console.warn('unit spec not copied to the fleet record', e));
-          if (quiet && id) { const o = L.find((s) => s.id === id) || U.find((s) => s.id === id); if (o) Object.assign(o, body); if (p.typical) L.forEach((s) => { if (s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)) s.typical = false; }); msg('Saved automatically ✓ ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })); return; }
+          if (quiet && id) { const o = L.find((s) => s.id === id) || U.find((s) => s.id === id); if (o) Object.assign(o, body); if (p.typical) L.concat(U).forEach((s) => { if (s.id !== id && s.category_id === p.category_id && (s.subgroup_id || null) === (p.subgroup_id || null)) s.typical = false; }); msg('Saved automatically ✓ ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })); return; }
           await load(); OPEN = null; if (el) draw(el); await edit(el, sid, null, null, quiet); const m = $('sl_m'); if (m) m.innerHTML = '<span style="color:#15803D">' + (quiet ? 'Saved automatically ✓ – you can come back and change it any time' : 'Saved ✓') + '</span>';
         } catch (er) { msg('Could not save: ' + er.message, true); } };
       $('sl_save').onclick = () => doSave(false);
