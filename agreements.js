@@ -127,7 +127,7 @@
       <div class="card"><h3>7. Special terms</h3><div class="form" style="display:grid;gap:8px"><label>Equipment may only be used in${inp('countries')}</label><div id="ag_special"></div>${locked ? '' : '<button class="mini" id="ag_adds">+ Add a special term</button>'}</div></div></div>
       <div class="grid2"><div class="card"><h3>5. Additional charges</h3><div id="ag_charges"></div>${locked ? '' : '<button class="mini" id="ag_addc">+ Add a charge</button>'}</div><div class="card"><h3>6. Options and add-ons</h3><div id="ag_options"></div>${locked ? '' : '<button class="mini" id="ag_addo">+ Add an option</button>'}</div></div>
       <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${locked ? '' : '<button class="pri2" id="ag_save">Save</button>'}
-        <label class="small" style="display:flex;gap:6px;align-items:center">Look <select id="ag_style">${[['house', 'Compton house style'], ['pack', 'Compton style (older)'], ['standard', 'Compton plain (Arial)'], ['classic', 'MCS contract layout']].map(([k, t]) => `<option value="${k}" ${(a.doc_style || 'house') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+
         <button id="ag_pdf">${a.signed_at ? 'Unsigned copy (PDF)' : 'Agreement PDF'}</button>
         ${a.id && ['Draft', 'Sent'].includes(a.status) ? '<button class="pri2" id="ag_esign">Send for e-signature</button><button id="ag_sign" style="border-color:#7C3AED;color:#6D28D9">Signed on paper</button>' : ''}
         ${a.signed_at && a.signature ? '<button class="pri2" id="ag_signed">Signed copy (PDF)</button>' : ''}
@@ -206,7 +206,7 @@
       $('ag_save').onclick = async () => { read(); if (await save()) msg('Saved – units booked on the availability planner.'); };
     }
     if ($('ag_deposit_weeks')) $('ag_deposit_weeks').onchange = () => depShow();
-    $('ag_style').onchange = async () => { CUR.doc_style = $('ag_style').value; if (CUR.id) await api('hire_agreements?id=eq.' + CUR.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ doc_style: CUR.doc_style }) }); };
+
     $('ag_pdf').onclick = async () => {
       if (!locked && !a.signed_at) { read();
         // a PDF goes to the customer, so give it its signing link (like the quotes) and Compton's countersignature if one is saved

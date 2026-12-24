@@ -168,7 +168,7 @@
   // full HTML document; o = { base, style:'pack'|'classic', print:true|false }
   W.CT.agreementDoc = function (a, o) {
     o = Object.assign({ base: '', style: a.doc_style || 'house', print: true }, o || {});
-    if ((o.style === 'house' || !['classic', 'pack', 'standard'].includes(o.style)) && W.CT.hireAgreementDoc) return W.CT.hireAgreementDoc(a, o);
+    if (W.CT.hireAgreementDoc) return W.CT.hireAgreementDoc(a, Object.assign(o, { style: 'house' }));   // one look for every hire agreement: the house style
     const st = ['classic', 'pack', 'standard'].includes(o.style) ? o.style : 'pack';
     return `<!doctype html><html><head><meta charset="utf-8"><title>Hire agreement ${esc(a.ref || '')} – ${esc(a.customer || '')}</title><style>${CSS[st]}@media screen{body{background:#eef1f5}.pg,.terms{background:#fff;margin:12px auto;max-width:210mm;box-shadow:0 2px 10px rgba(0,0,0,.08)}body{max-width:200mm;margin:14px auto;background:#fff;padding:14px}}</style></head><body>
       ${st === 'classic' ? classic(a, o) : st === 'pack' ? pack(a, o) : standard(a, o)}${terms()}${o.print ? '<script>window.onload=function(){setTimeout(function(){window.print()},500)}<\/script>' : ''}</body></html>`;
