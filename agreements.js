@@ -272,8 +272,9 @@
   }
 
   // ---- the agreement document (agreement-doc.js) in a print window → save as PDF ----
-  function pdf(a, signedCopy, mail) {
+  async function pdf(a, signedCopy, mail) {
     const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''), w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for the portal to open the agreement.'); return; }
+    if (!a.our_contact_name && !a.signed_at) { try { const ME = await mySig(); if (ME.name) { a.our_contact_name = ME.name; a.our_contact_phone = ME.mobile || null; a.our_contact_email = ME.contact_email || null; if (a.id) api('hire_agreements?id=eq.' + a.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ our_contact_name: a.our_contact_name, our_contact_phone: a.our_contact_phone, our_contact_email: a.our_contact_email }) }).catch(() => {}); } } catch (e) {} }   // the sender is the customer's contact
     const doc = signedCopy && a.signed_snapshot ? Object.assign({}, a.signed_snapshot, { signature: a.signature, signed_at: a.signed_at, signed_name: a.signed_name, signed_position: a.signed_position, signed_po: a.signed_po, ref: a.ref, our_contact_name: a.our_contact_name, our_contact_phone: a.our_contact_phone, our_contact_email: a.our_contact_email, co_signed_name: a.co_signed_name, co_signed_position: a.co_signed_position, co_signed_at: a.co_signed_at, co_signature: a.co_signature }) : a;
     w.document.write(X.agreementDoc(doc, { base, style: a.doc_style || 'house', mail: mail || null })); w.document.close();
   }
