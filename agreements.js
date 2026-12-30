@@ -82,6 +82,7 @@
   // fill any blank unit details on an unsigned agreement from the fleet register as it is now (nothing typed on the agreement is overwritten)
   function topUp(a) {
     (a.units || []).forEach((u) => { if (!u.unit) return; const s = unitSnap(u.unit, u.weekly_rate === '' ? null : u.weekly_rate);
+      if (s.photo_url && s.photo_url !== u.photo_url) u.photo_url = s.photo_url;   // the picture belongs to the unit (its cut-out): always the latest until signed
       Object.keys(s).forEach((k) => { const v = u[k]; if ((v == null || v === '' || (Array.isArray(v) && !v.length)) && s[k] != null && s[k] !== '') u[k] = s[k]; }); });
   }
 
