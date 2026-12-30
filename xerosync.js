@@ -30,7 +30,7 @@
     // what changes for each matched customer
     pairs.forEach((p) => { p.fill = []; p.diff = [];
       FIELDS.forEach(([f, lab, get]) => { const v = String(get(p.x) || '').trim(); if (!v) return; const cur = String(p.c[f] || '').trim();
-        if (!cur) p.fill.push({ f, lab, v }); else if (norm(cur) !== norm(v)) p.diff.push({ f, lab, v, cur }); });
+        if (!cur) p.fill.push({ f, lab, v }); else if (norm(cur) !== norm(v)) { if (norm(v).replace(/ /g, '').includes(norm(cur).replace(/ /g, ''))) p.fill.push({ f, lab: lab + ' (fuller in Xero)', v }); else p.diff.push({ f, lab, v, cur }); } });   // portal has only part of it (e.g. just the postcode) → take Xero's
       const have = new Set(PPL.filter((q) => K(q.customer) === K(p.c.name)).map((q) => String(q.email || '').toLowerCase()).filter(Boolean));
       const ppl = [];
       if (p.x.email && (p.x.first || p.x.last)) ppl.push({ name: (p.x.first + ' ' + p.x.last).trim(), email: p.x.email, role: 'Accounts / invoices' });
