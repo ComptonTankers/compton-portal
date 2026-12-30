@@ -22,8 +22,18 @@
   const STATUSES = ['Available', 'Reserved', 'Booked', 'On hire', 'Off-hired', 'Inspection', 'Workshop', 'VOR', 'For sale', 'On order'];
   const SCOL = { Available: 'g', 'On hire': 'b', Reserved: 'a', Booked: 'a', 'Off-hired': 'a', Inspection: 'a', Workshop: 'r', VOR: 'r', 'For sale': '', 'On order': '' };
   const pill = (s) => `<span class="pill ${SCOL[s] ?? ''}">${esc(s || '–')}</span>`;
+  /* a unit going back to work (Available / On hire / For sale) with a works order still open would keep showing VOR or
+     workshop – offer to close them as completed */
+  X.closeOpenWorks = async function (asset, status) {
+    if (!asset || !['Available', 'On hire', 'For sale', 'Reserved'].includes(status)) return;
+    const wos = await api('works_orders?select=id,ref,title,vor&status=not.in.(Completed,Closed,Cancelled)&or=(asset_id.eq.' + asset.id + ',unit.eq.' + encodeURIComponent(asset.unit) + ')').catch(() => []);
+    if (!wos.length) return;
+    if (!confirm(asset.unit + ' still has ' + (wos.length === 1 ? 'a works order' : wos.length + ' works orders') + ' open:\n\n' + wos.map((w) => '• ' + w.ref + ' – ' + (w.title || '') + (w.vor ? ' (VOR)' : '')).join('\n') + '\n\nClose ' + (wos.length === 1 ? 'it' : 'them') + ' as completed today? (Cancel keeps ' + (wos.length === 1 ? 'it' : 'them') + ' open – the unit will still show as in the workshop.)')) return;
+    await api('works_orders?id=in.(' + wos.map((w) => w.id).join(',') + ')', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Completed', vor: false, completed_at: new Date().toISOString().slice(0, 10), updated_at: new Date().toISOString() }) });
+  };
   async function setStatus(asset, status, reason, ref) {
     if (!asset || !status || asset.status === status) return;
+    await X.closeOpenWorks(asset, status).catch(() => {});
     await patch('assets?id=eq.' + asset.id, { status, updated_at: new Date().toISOString() });
     await post('asset_events', { asset_id: asset.id, unit: asset.unit, status, reason: reason || null, ref: ref || null, by_user: await me() });
     asset.status = status;

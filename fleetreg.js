@@ -349,6 +349,7 @@
       if (dup.length && !confirm(dup.join('\n') + '\n\nSave anyway?')) return;
       if (body.location_id) { const l = X.tax.loc(body.location_id); body.location = l ? l.name : body.location; }
       try { const [row] = await api(u ? 'assets?id=eq.' + u.id : 'assets', { method: u ? 'PATCH' : 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
+        if (u && u.status !== body.status && X.closeOpenWorks) await X.closeOpenWorks(u, body.status).catch(() => {});
         if (u && u.status !== body.status) await api('asset_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ asset_id: u.id, unit: body.unit, status: body.status, reason: 'Changed on the fleet register', by_user: await me() }) }).catch(() => {});   /* dated status history */
         if (u && (u.location_id || null) !== body.location_id) await api('asset_moves', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ asset_id: u.id, from_location_id: u.location_id || null, to_location_id: body.location_id, moved_by: await me() }) }).catch(() => {});
         if (u) { Object.assign(u, body); $('fu_msg').innerHTML = '<span style="color:#15803D">Saved ✓</span>'; }   // stay on the unit
