@@ -1,0 +1,251 @@
+/* Contract page – everything about one hire contract (a portal hire agreement, or an MCS-era contract ref) on one page:
+   the units, what it has earned, what is clocked up and not invoiced yet, the value still committed, deposit, documents,
+   invoices, delivery / return checks, inspections and what's due. Route: #/p-contract?ref=<agreement or contract ref>
+   Also #/p-contracts – every contract, live and ended, for all customers. */
+(function () {
+  const X = window.CT; const { api, esc, gbp } = X;
+  const $ = (id) => document.getElementById(id);
+  const today = () => new Date().toISOString().slice(0, 10);
+  const dOf = (s) => new Date(String(s).slice(0, 10) + 'T00:00:00Z');
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const addDays = (s, n) => { const d = dOf(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+  const addMonths = (s, n) => { const d = dOf(s); d.setUTCMonth(d.getUTCMonth() + n); return iso(d); };
+  const days = (a, b) => Math.round((dOf(b) - dOf(a)) / 864e5);
+  const fd = (s) => (s ? dOf(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '–');
+  const g0 = (n) => gbp(Math.round(+n || 0));
+  const nm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const ckey = (s) => String(s || '').trim().toUpperCase().replace(/\s+(LIMITED|LTD\.?|PLC)$/, '').replace(/[^A-Z0-9]/g, '');
+  const enc = encodeURIComponent;
+  // pro rata: monthly = weekly × 52 ÷ 12, a day = weekly ÷ 7
+  const dayRate = (monthly) => (+monthly || 0) * 12 / 52 / 7;
+  const NOTICE = { spot14: [14, 'd', '14 days’ notice'], contract1m: [1, 'm', '1 month’s notice'], contract3m: [3, 'm', '3 months’ notice'] };
+
+  async function openFile(path) { const w = window.open('', '_blank');
+    try { const ss = await X.session(), cfg = window.SUPABASE_CONFIG, r = await fetch(cfg.url + '/storage/v1/object/authenticated/inspections/' + path, { headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token } });
+      if (!r.ok) throw new Error(); const u = URL.createObjectURL(await r.blob()); if (w) w.location.href = u; } catch (e) { if (w) w.close(); alert('Could not open the file.'); } }
+  async function sign(paths) { const out = {}; if (!paths.length) return out;
+    try { const cfg = window.SUPABASE_CONFIG, ss = await X.session(); const r = await fetch(cfg.url + '/storage/v1/object/sign/inspections', { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600, paths }) });
+      (await r.json()).forEach((x) => { if (x.signedURL) out[x.path] = cfg.url + '/storage/v1' + x.signedURL; }); } catch (e) {} return out; }
+
+  /* ---------------- load everything for one ref ---------------- */
+  async function loadRef(ref) {
+    const r = enc(ref);
+    const [cons, ags] = await Promise.all([api('contracts?select=*&external_ref=eq.' + r + '&order=unit.asc').catch(() => []), api('hire_agreements?select=*&ref=eq.' + r).catch(() => [])]);
+    const ag = ags[0] || null;
+    const unitNames = [...new Set([...cons.map((c) => c.unit), ...((ag && ag.units) || []).map((u) => u.unit)].filter(Boolean))];
+    const assets = unitNames.length ? await api('assets?select=id,unit,reg,status,location,make,model,year,description,photo_url,category_id,chassis_no,guide_token&or=(' + unitNames.map((u) => 'unit.eq.' + enc(u)).join(',') + ')').catch(() => []) : [];
+    const aIds = assets.map((a) => a.id), cIds = cons.map((c) => c.id), inA = aIds.length ? 'in.(' + aIds.join(',') + ')' : 'eq.0', inC = cIds.length ? 'in.(' + cIds.join(',') + ')' : 'eq.0';
+    const agId = ag ? ag.id : 0;
+    const start = [...cons.map((c) => c.start_date), ag && ag.start_date].filter(Boolean).sort()[0] || today();
+    const q = (p) => api(p).catch(() => []);
+    const [lines, bill, docs, checks, cins, jobs, defs, comp, xis, invs, tasks] = await Promise.all([
+      q('hire_invoice_lines?select=*&contract_ref=eq.' + r + '&order=invoice_date.asc'),
+      q('hire_billing?select=*&contract_id=' + inC + '&order=period_from.asc'),
+      q('hire_docs?select=*&or=(contract_id.' + inC + ',agreement_ref.eq.' + r + ',customer.ilike.' + enc(String((cons[0] || ag || {}).customer || '#').trim().split(/\s+/)[0]) + '*)&order=created_at.desc'),
+      q('hire_checks?select=*&or=(agreement_id.eq.' + agId + ',contract_id.' + inC + ')&order=check_date.desc'),
+      q('hire_checkins?select=*&agreement_id=eq.' + agId + '&order=due_date.asc'),
+      q('jobs?select=id,ref,status,insp_type,due_date,submitted_at,reviewed_at,notes,source,asset_id,reg,data&status=neq.cancelled&or=(agreement_id.eq.' + agId + ',and(asset_id.' + inA + ',created_at.gte.' + start + '))&order=created_at.desc'),
+      q('defect_reports?select=*&asset_id=' + inA + '&created_at=gte.' + start + '&order=created_at.desc'),
+      q('asset_compliance?select=*&active=is.true&asset_id=' + inA + '&order=next_due.asc.nullslast'),
+      q('xero_invoices?select=*&reference=ilike.' + r + '*'),
+      q('invoices?select=*&reference=ilike.' + r + '*&order=issue_date.asc'),
+      q('crm_tasks?select=*&quote_ref=eq.' + r + '&order=created_at.desc&limit=20')]);
+    // portal hire invoices for this contract come through hire_billing
+    const billInv = [...new Set(bill.map((b) => b.invoice_id).filter(Boolean))].filter((id) => !invs.some((i) => i.id === id));
+    if (billInv.length) invs.push(...(await q('invoices?select=*&id=in.(' + billInv.join(',') + ')')));
+    // this contract's own documents, plus the customer's master agreement, insurance and account forms
+    const ck = ckey((cons[0] || ag || {}).customer), un = unitNames.map(nm), sameC = (d) => ckey(d.customer) === ck;
+    const mine = docs.filter((d) => cIds.includes(d.contract_id) || d.agreement_ref === ref || (sameC(d) && d.kind === 'agreement' && un.includes(nm(d.unit)) && !d.contract_id));
+    const seen = new Set(), custDocs = docs.filter((d) => sameC(d) && ['master', 'insurance', 'account'].includes(d.kind) && !mine.includes(d)).filter((d) => { const k = d.kind + '|' + (d.title || d.path); if (seen.has(k)) return false; seen.add(k); return true; });
+    return { ref, cons, ag, assets, lines, bill, docs: mine, custDocs, checks, cins, jobs, defs, comp, xis, invs, tasks };
+  }
+
+  /* ---------------- money ---------------- */
+  function money(D) {
+    const t = today(), ag = D.ag;
+    const units = (D.cons.length ? D.cons : ((ag && ag.units) || []).map((u) => ({ unit: u.unit, start_date: ag.start_date, end_date: ag.rolls === false ? ag.initial_term_end : null, rolling: ag.rolls !== false, monthly_rate: (+u.weekly_rate || 0) * 52 / 12, active: false, pending: true, customer: ag.customer })))
+      .map((c) => Object.assign({}, c, { a: D.assets.find((a) => nm(a.unit) === nm(c.unit)) || null }));
+    const live = units.filter((u) => u.active);
+    const monthly = (live.length ? live : units.filter((u) => u.pending)).reduce((s, u) => s + (+u.monthly_rate || 0), 0);
+    // invoiced: MCS lines (by contract ref) and portal hire billing (by contract)
+    const inv = [...D.lines.filter((l) => l.doc_kind !== 'Credit' || true).map((l) => ({ no: l.invoice_no, date: l.invoice_date, unit: l.unit, from: l.period_from, to: l.period_to, net: (l.doc_kind === 'Credit' ? -1 : 1) * (+l.net || 0), kind: l.kind || 'hire', item: l.item, src: 'MCS' })),
+      ...D.bill.map((b) => { const i = D.invs.find((x) => x.id === b.invoice_id); return { no: i ? i.number : '', date: i ? i.issue_date : b.period_to, unit: b.unit, from: b.period_from, to: b.period_to, net: +b.amount || 0, kind: b.kind || 'hire', item: (b.unit || '') + ' ' + (b.kind || 'hire'), src: 'Portal', inv: i }; })];
+    const earned = inv.reduce((s, x) => s + x.net, 0), hireEarned = inv.filter((x) => x.kind === 'hire').reduce((s, x) => s + x.net, 0);
+    // clocked up, not invoiced: each live unit from the day after its last invoiced hire period (or its start) to today
+    let accrued = 0; const acc = [];
+    live.forEach((u) => { const last = inv.filter((x) => x.kind === 'hire' && nm(x.unit) === nm(u.unit) && x.to).map((x) => x.to).sort().pop();
+      const from = last ? addDays(last, 1) : (u.start_date || t), to = u.end_date && u.end_date < t ? u.end_date : t;
+      const n = from <= to ? days(from, to) + 1 - (last ? 0 : (+u.free_days || 0)) : 0; const v = Math.max(0, n) * dayRate(u.monthly_rate);
+      accrued += v; acc.push({ unit: u.unit, from, to, n: Math.max(0, n), v }); });
+    // still committed: to a fixed end date / end of the initial term, plus the notice period from today if it rolls on
+    let committed = 0, endBy = null, nlab = '';
+    const nt = ag && NOTICE[ag.notice_term];
+    units.filter((u) => u.active || u.pending).forEach((u) => {
+      const from = u.pending ? (u.start_date || t) : t > (u.start_date || t) ? t : u.start_date;
+      let end;
+      if (!u.rolling && u.end_date) { end = u.end_date; }
+      else { const termEnd = ag && ag.initial_term_end && ag.initial_term_end > from ? ag.initial_term_end : from;
+        if (nt) { end = nt[1] === 'd' ? addDays(termEnd, nt[0]) : addMonths(termEnd, nt[0]); nlab = nt[2]; }
+        else if (u.notice_days) { end = addDays(termEnd, +u.notice_days); nlab = u.notice_days + ' days’ notice'; }
+        else { const wk = /week/i.test(u.billing || ''); end = wk ? addDays(termEnd, 14) : addMonths(termEnd, 1); nlab = (wk ? '14 days’' : '1 month’s') + ' notice (assumed – not set on the contract)'; } }
+      if (end > from) committed += (days(from, end)) * dayRate(u.monthly_rate);
+      if (!endBy || end > endBy) endBy = end; });
+    const startD = [...units.map((u) => u.start_date), ag && ag.start_date].filter(Boolean).sort()[0] || null;
+    const fixedEnd = ag && ag.initial_term_end ? ag.initial_term_end : (units.every((u) => !u.rolling && u.end_date) ? units.map((u) => u.end_date).sort().pop() : null);
+    return { units, live, monthly, inv, earned, hireEarned, accrued, acc, committed, endBy, nlab, startD, fixedEnd };
+  }
+
+  /* ---------------- the page ---------------- */
+  X.routes['p-contract'] = async function (el) {
+    const prm = new URLSearchParams(location.hash.split('?')[1] || ''), ref = prm.get('ref');
+    if (!ref) { location.hash = '#/p-contracts'; return; }
+    el.innerHTML = X.head('Contract ' + esc(ref), 'Loading…') + '<div class="card"><div class="empty">Loading the contract…</div></div>';
+    let D; try { D = await loadRef(ref); } catch (e) { el.innerHTML = X.head('Contract ' + esc(ref), '') + `<div class="card"><div class="hint">Could not load it: ${esc(e.message)}</div></div>`; return; }
+    if (!D.cons.length && !D.ag) { el.innerHTML = X.head('Contract ' + esc(ref), '') + '<div class="card"><div class="hint">No contract or hire agreement with that reference. <a href="#/p-contracts">All contracts ›</a></div></div>'; return; }
+    const M = money(D), t = today(), ag = D.ag, cust = (D.cons[0] || ag).customer || '';
+    const st = ag ? ag.status : (M.live.length ? 'On hire' : 'Ended'), stCol = st === 'On hire' ? 'g' : st === 'Ended' || st === 'Cancelled' ? '' : 'a';
+    const totalVal = M.earned + M.accrued + M.committed;
+    // % through: elapsed of start → end of the fixed / minimum term; rolling with no term → past
+    let pct = null, pctLab = '';
+    if (M.startD && M.fixedEnd && M.fixedEnd > M.startD) { pct = Math.max(0, Math.min(100, days(M.startD, t < M.startD ? M.startD : t) / days(M.startD, M.fixedEnd) * 100)); pctLab = `${Math.round(pct)}% through the ${ag && ag.rolls !== false ? 'minimum term' : 'term'} · ${t < M.fixedEnd ? days(t, M.fixedEnd) + ' days left' : 'term finished'}${ag && ag.rolls !== false && t >= M.fixedEnd ? ' – now rolling' : ''}`; }
+    else if (M.startD) { pctLab = 'Rolling – no fixed end date. On hire ' + Math.max(0, days(M.startD, t)) + ' days.'; }
+    // deposit
+    const depInv = D.invs.find((i) => i.kind === 'deposit' || /deposit/i.test(i.reference || '')), depX = depInv && D.xis.find((x) => x.number === depInv.number);
+    const depAmt = ag && +ag.deposit ? +ag.deposit : 0, depPaid = depInv && (depInv.status === 'PAID' || (depX && +depX.amount_due === 0 && +depX.paid > 0));
+    const depLine = depAmt ? `${g0(depAmt)} – ${depPaid ? '<span style="color:#15803D;font-weight:700">paid, held</span>' : depInv ? 'invoiced ' + esc(depInv.number || '') + ', <span style="color:#B45309;font-weight:700">not paid yet</span>' : '<span style="color:#B45309;font-weight:700">not invoiced yet</span>'}` : 'None on this contract';
+    const ckRef = ckey(cust);
+
+    el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px"><a href="#/p-crm?c=${enc(ckRef)}" class="mini" style="text-decoration:none">← ${esc(cust)}</a><a href="#/p-contracts" class="mini" style="text-decoration:none">All contracts</a></div>` +
+      X.head(`${esc(ref)} <span class="pill ${stCol}" style="vertical-align:middle">${esc(st)}</span>`, `${esc(cust)} · ${M.units.length} unit${M.units.length === 1 ? '' : 's'} · ${esc(ag ? (ag.hire_type || 'Hire') : 'MCS contract')} · started ${fd(M.startD)}${M.fixedEnd ? ' · ' + (ag && ag.rolls !== false ? 'minimum term to ' : 'ends ') + fd(M.fixedEnd) : ''}`) +
+      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">${ag ? `<button class="mini pri2" id="ct_pdf">${ag.signed_at ? 'Signed agreement (PDF)' : 'Agreement (PDF)'}</button><a class="mini" style="text-decoration:none" href="#/p-agreements?a=${ag.id}">Edit agreement ›</a>` : ''}
+        <a class="mini" style="text-decoration:none" href="#/p-crm?c=${enc(ckRef)}">Customer account ›</a><a class="mini" style="text-decoration:none" href="#/p-hireinvoicing">Hire invoicing ›</a></div>` +
+      X.tiles([{ l: M.live.length ? 'Hire rate' : 'Rate', v: g0(M.monthly) + '/mo', s: g0(M.monthly * 12 / 52) + ' a week', c: 'g' },
+        { l: 'Earned so far', v: g0(M.earned), s: M.inv.length ? 'invoiced on ' + new Set(M.inv.map((x) => x.no)).size + ' invoices' : 'nothing invoiced yet' },
+        { l: 'Clocked up, not invoiced', v: g0(M.accrued), s: M.acc.length ? 'since ' + fd(M.acc.map((a) => a.from).sort()[0]) : 'nothing on hire', c: M.accrued ? 'o' : '' },
+        { l: 'Still committed', v: g0(M.committed), s: M.endBy ? 'to ' + fd(M.endBy) + (M.nlab ? ' · ' + M.nlab.replace(/ \(assumed.*/, '*') : '') : 'nothing left', c: 'o' },
+        { l: 'Total contract value', v: g0(totalVal), s: 'earned + not invoiced + committed' },
+        { l: 'Deposit', v: depAmt ? g0(depAmt) : '–', s: depAmt ? (depPaid ? 'paid – held' : depInv ? 'invoiced, not paid' : 'not invoiced yet') : 'none on this contract', c: depAmt && !depPaid ? 'r' : '' }]) +
+      `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="color:#082956">Through the contract</b><span class="small muted">${esc(pctLab)}</span></div>
+        ${pct != null ? `<div style="height:14px;background:#EEF2F7;border-radius:8px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#082956,#164698)"></div></div><div style="display:flex;justify-content:space-between" class="small muted"><span>${fd(M.startD)}</span><span>${fd(M.fixedEnd)}</span></div>` : ''}
+        ${M.nlab && /assumed/.test(M.nlab) ? '<div class="small muted" style="margin-top:6px">* No notice period is set on this contract, so the committed value assumes ' + esc(M.nlab.replace(/ notice.*/, '')) + ' notice.</div>' : ''}
+        <div id="ct_chart" style="margin-top:12px"></div></div>
+      <div class="row"><div id="ct_units"></div><div id="ct_due"></div></div>
+      <div class="card"><h3>Invoices</h3><div id="ct_inv"></div></div>
+      <div class="row"><div class="card"><h3>Delivery, returns &amp; inspections</h3><div id="ct_chk"></div></div><div class="card"><h3>Documents</h3><div id="ct_docs"></div></div></div>
+      <div class="card"><h3>Deposit &amp; terms</h3><div id="ct_terms"></div></div>`;
+    if ($('ct_pdf')) $('ct_pdf').onclick = () => (X.agreements && X.agreements.pdf ? X.agreements.pdf(ag, !!ag.signed_at) : alert('Open it from the Agreements page.'));
+
+    /* -- month by month: invoiced (navy), clocked up this month (orange), committed (pale) -- */
+    (() => { const m0 = (M.startD || t).slice(0, 7), mNow = t.slice(0, 7), mEnd = (M.endBy || t).slice(0, 7);
+      const ym = (s) => { const [y, m] = s.split('-').map(Number); return y * 12 + m - 1; }, lab = (k) => new Date(Date.UTC(Math.floor(k / 12), k % 12, 1)).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+      let a = Math.max(ym(m0), ym(mNow) - 17), b = Math.max(ym(mEnd), ym(mNow) + 2); if (b - a > 30) b = a + 30;
+      const rows = []; for (let k = a; k <= b; k++) rows.push({ k, inv: 0, acc: 0, com: 0 });
+      M.inv.forEach((x) => { const k = ym((x.from || x.date).slice(0, 7)), r = rows.find((y) => y.k === k); if (r) r.inv += x.net; });
+      const rNow = rows.find((y) => y.k === ym(mNow)); if (rNow) rNow.acc = M.accrued;
+      if (M.endBy) rows.filter((r) => r.k > ym(mNow) || (r.k === ym(mNow) && !M.live.length)).forEach((r) => { const s = iso(new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12, 1))), e = iso(new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12 + 1, 0)));
+        const from = s < t ? t : s, to = e < M.endBy ? e : M.endBy; if (to >= from) r.com = (days(from, to) + 1) * dayRate(M.monthly); });
+      if (rNow && M.live.length && M.endBy) { const e = iso(new Date(Date.UTC(Math.floor(rNow.k / 12), rNow.k % 12 + 1, 0))), to = e < M.endBy ? e : M.endBy; if (to > t) rNow.com = days(t, to) * dayRate(M.monthly); }
+      const max = Math.max(1, ...rows.map((r) => r.inv + r.acc + r.com)), W = 100 / rows.length;
+      $('ct_chart').innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap" class="small"><b style="color:#082956">Month by month</b><span><i style="display:inline-block;width:10px;height:10px;background:#082956;border-radius:2px"></i> Invoiced</span><span><i style="display:inline-block;width:10px;height:10px;background:#F15C16;border-radius:2px"></i> Clocked up, not invoiced</span><span><i style="display:inline-block;width:10px;height:10px;background:#C9D6EA;border-radius:2px"></i> Committed</span></div>
+        <svg viewBox="0 0 100 44" preserveAspectRatio="none" style="width:100%;height:150px;display:block;margin-top:4px">${rows.map((r, i) => { const x = i * W + W * 0.15, w = W * 0.7, h1 = r.inv / max * 40, h2 = r.acc / max * 40, h3 = r.com / max * 40; let y = 42;
+          const seg = (h, c, tip) => { if (h <= 0) return ''; y -= h; return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"><title>${lab(r.k)} – ${tip}</title></rect>`; };
+          return seg(h1, '#082956', 'invoiced ' + g0(r.inv)) + seg(h2, '#F15C16', 'not invoiced ' + g0(r.acc)) + seg(h3, '#C9D6EA', 'committed ' + g0(r.com)) + (r.k === ym(mNow) ? `<rect x="${i * W}" y="0" width="${W}" height="44" fill="none" stroke="#F15C16" stroke-width="0.25" stroke-dasharray="1 1"/>` : ''); }).join('')}
+          <line x1="0" y1="42" x2="100" y2="42" stroke="#CBD5E1" stroke-width="0.3"/></svg>
+        <div style="display:grid;grid-template-columns:repeat(${rows.length},1fr)" class="small muted">${rows.map((r, i) => `<span style="text-align:center;font-size:10px">${rows.length > 14 && i % 2 ? '' : lab(r.k)}</span>`).join('')}</div>`; })();
+
+    /* -- units -- */
+    (async () => { const urls = {};
+      const heroes = M.units.map((u) => u.a && u.a.photo_url).filter(Boolean);
+      $('ct_units').innerHTML = `<div class="card" style="margin:0"><h3>Units on this contract</h3>${M.units.map((u) => { const a = u.a, earnedU = M.inv.filter((x) => nm(x.unit) === nm(u.unit)).reduce((s, x) => s + x.net, 0), acU = (M.acc.find((x) => x.unit === u.unit) || {}).v || 0;
+        const dfs = D.defs.filter((d) => a && d.asset_id === a.id && d.status !== 'Closed'), lastChk = D.checks.find((c) => a && c.asset_id === a.id);
+        return `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #EEF0F4">
+          ${a && a.photo_url ? `<img src="${esc(a.photo_url)}" alt="" style="width:120px;height:80px;object-fit:contain;background:#F7F9FC;border-radius:8px">` : '<div style="width:120px;height:80px;background:#F3F5F8;border-radius:8px"></div>'}
+          <div style="flex:1;min-width:0"><div>${a ? `<a href="#/p-asset?u=${a.id}"><b style="font-size:16px">${esc(u.unit)}</b></a>` : `<b style="font-size:16px">${esc(u.unit)}</b>`} ${u.pending ? '<span class="pill a">not started</span>' : u.active ? '<span class="pill g">on hire</span>' : '<span class="pill">off hire ' + fd(u.end_date) + '</span>'}</div>
+            <div class="small muted">${esc([a && [a.make, a.model].filter(Boolean).join(' '), a && a.year, a && a.reg && a.reg !== a.unit ? a.reg : '', u.asset_type || ''].filter(Boolean).join(' · '))}</div>
+            <div class="small">${g0(u.monthly_rate)}/mo · on hire from ${fd(u.start_date)}${u.end_date ? ' to ' + fd(u.end_date) : ' (rolling)'}</div>
+            <div class="small">Earned <b>${g0(earnedU)}</b>${acU ? ` · <span style="color:#C2410C">${g0(acU)} not invoiced</span>` : ''}${dfs.length ? ` · <a href="#/p-wm" style="color:#b3261e;font-weight:700">${dfs.length} open defect${dfs.length > 1 ? 's' : ''}</a>` : ''}${lastChk ? ` · last check ${fd(lastChk.check_date)}` : ''}</div></div>
+          ${a && a.guide_token ? `<a class="mini" style="text-decoration:none" target="_blank" href="maintenance/#${esc(a.guide_token)}">Maintenance guide ↗</a>` : ''}</div>`; }).join('')}</div>`;
+    })();
+
+    /* -- what's due: inspections, 3-monthly, compliance, term end, notice -- */
+    (() => { const due = [];
+      D.cins.filter((c) => !['Submitted', 'Reviewed', 'Cancelled'].includes(c.status)).forEach((c) => due.push({ d: c.due_date, what: 'Customer 3-monthly inspection – ' + c.unit, sub: c.status === 'Sent' ? 'link sent' : 'link not sent yet', link: ag ? '#/p-agreements?a=' + ag.id : '' }));
+      D.jobs.filter((j) => ['assigned', 'in_progress'].includes(j.status)).forEach((j) => due.push({ d: j.due_date || t, what: ({ prehire: 'Pre-hire', offhire: 'Off-hire', damage: 'Damage', periodic: 'Periodic' }[j.insp_type] || '') + ' inspection – ' + j.reg, sub: j.source ? 'booked automatically: ' + j.source : 'booked', link: '#/p-stock?fj=' + j.id }));
+      D.comp.filter((c) => c.next_due).forEach((c) => { const a = D.assets.find((x) => x.id === c.asset_id); due.push({ d: c.next_due, what: (c.kind || 'Compliance') + ' – ' + (a ? a.unit : ''), sub: 'compliance', link: a ? '#/p-asset?u=' + a.id : '' }); });
+      if (M.fixedEnd && M.fixedEnd >= t) due.push({ d: M.fixedEnd, what: ag && ag.rolls !== false ? 'Minimum term ends – rolls on after' : 'Contract ends', sub: 'talk renewal before this', big: 1 });
+      M.units.filter((u) => u.active && !u.rolling && u.end_date && u.end_date >= t && u.end_date !== M.fixedEnd).forEach((u) => due.push({ d: u.end_date, what: u.unit + ' due back', sub: 'contract end', big: 1 }));
+      due.sort((a, b) => (a.d < b.d ? -1 : 1));
+      // 12-month strip
+      const strip = []; for (let i = 0; i < 12; i++) { const s = addMonths(t.slice(0, 7) + '-01', i); strip.push({ s, n: due.filter((d) => d.d && d.d.slice(0, 7) === s.slice(0, 7)) }); }
+      $('ct_due').innerHTML = `<div class="card" style="margin:0"><h3>What’s due</h3>
+        <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin-bottom:10px">${strip.map((m) => `<div title="${esc(m.n.map((x) => x.what).join('\n'))}" style="text-align:center"><div style="height:30px;border-radius:6px;background:${m.n.some((x) => x.d < t) ? '#FEE2E2' : m.n.some((x) => x.big) ? '#FFEDD5' : m.n.length ? '#DBEAFE' : '#F3F5F8'};display:flex;align-items:center;justify-content:center;font-weight:700;color:#082956;font-size:12px">${m.n.length || ''}</div><div style="font-size:10px" class="muted">${dOf(m.s).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}</div></div>`).join('')}</div>
+        ${due.length ? due.slice(0, 12).map((x) => `<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid #EEF0F4"><span class="small" style="min-width:86px;font-weight:600;color:${x.d < t ? '#b3261e' : x.d <= addDays(t, 30) ? '#B45309' : '#082956'}">${fd(x.d)}</span><span style="flex:1">${x.link ? `<a href="${x.link}">${esc(x.what)}</a>` : esc(x.what)}<div class="small muted">${esc(x.sub || '')}</div></span></div>`).join('') : '<div class="hint">Nothing due.</div>'}</div>`; })();
+
+    /* -- invoices: grouped by invoice number, with Xero payment status -- */
+    (() => { const by = new Map(); M.inv.forEach((x) => { const k = x.no || '(no number)'; if (!by.has(k)) by.set(k, { no: k, date: x.date, net: 0, units: new Set(), from: x.from, to: x.to, src: x.src, inv: x.inv }); const g = by.get(k); g.net += x.net; if (x.unit) g.units.add(x.unit); if (x.from && (!g.from || x.from < g.from)) g.from = x.from; if (x.to && (!g.to || x.to > g.to)) g.to = x.to; });
+      D.invs.filter((i) => i.kind === 'deposit' || /deposit/i.test(i.reference || '')).forEach((i) => { if (!by.has(i.number || 'deposit')) by.set(i.number || 'deposit', { no: i.number || 'draft', date: i.issue_date, net: +i.net || 0, units: new Set(), dep: true, inv: i, src: 'Portal' }); });
+      const G = [...by.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+      const stat = (g) => { const x = D.xis.find((y) => y.number === g.no) || null, i = g.inv;
+        if (x) return +x.amount_due === 0 && +x.paid > 0 ? '<span class="pill g">Paid</span>' : x.due_date && x.due_date < t ? `<span class="pill r">Overdue – ${g0(x.amount_due)}</span>` : `<span class="pill a">Due ${fd(x.due_date)}</span>`;
+        if (i) return `<span class="pill ${i.status === 'PAID' ? 'g' : 'a'}">${esc(i.status || 'Draft')}</span>`; return '<span class="small muted">–</span>'; };
+      $('ct_inv').innerHTML = (G.length ? `<div class="box2"><table><thead><tr><th>Invoice</th><th>Date</th><th>Period</th><th>Units</th><th class="n">Net £</th><th>Status</th></tr></thead><tbody>${G.map((g) => `<tr><td><b>${esc(g.no)}</b>${g.dep ? ' <span class="pill b">deposit</span>' : ''}${g.inv && g.inv.online_url ? ` <a class="small" target="_blank" rel="noopener" href="${esc(g.inv.online_url)}">open ↗</a>` : ''}<div class="small muted">${esc(g.src)}</div></td><td>${fd(g.date)}</td><td class="small">${g.from ? fd(g.from) + ' – ' + fd(g.to) : ''}</td><td class="small">${esc([...g.units].join(', '))}</td><td class="n">${gbp(g.net)}</td><td>${stat(g)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr style="border-top:2px solid #082956"><td colspan="4"><b>Invoiced to date</b></td><td class="n"><b>${gbp(M.earned)}</b></td><td></td></tr>${M.accrued ? `<tr><td colspan="4" style="color:#C2410C">Clocked up since, not invoiced yet <span class="small muted">(${M.acc.filter((a) => a.n).map((a) => a.unit + ': ' + a.n + ' days from ' + fd(a.from)).join(' · ')})</span></td><td class="n" style="color:#C2410C"><b>${gbp(M.accrued)}</b></td><td></td></tr>` : ''}</tfoot></table></div>` : '<div class="hint">No invoices for this contract yet.</div>'); })();
+
+    /* -- delivery / returns / inspections -- */
+    (() => { const L = [
+        ...D.checks.map((h) => ({ d: h.check_date, ic: h.kind === 'Off hire' ? '↩' : '🚚', what: (h.kind === 'Off hire' ? 'Return check' : 'Delivery check') + ' – ' + (h.unit || ''), sub: [h.status, (h.damage || []).length ? (h.damage || []).length + ' damage items' : '', h.customer_name ? 'signed by ' + h.customer_name : ''].filter(Boolean).join(' · '), link: '#/p-hirecheck?id=' + h.id })),
+        ...D.cins.filter((c) => c.submitted_at).map((c) => ({ d: c.submitted_at.slice(0, 10), ic: '📷', what: 'Customer 3-monthly – ' + c.unit, sub: (c.status === 'Reviewed' ? 'reviewed' : 'to review') + (Object.values((c.data || {}).answers || {}).filter((v) => v === 'attention').length ? ' · items need attention' : ''), link: ag ? '#/p-agreements?a=' + ag.id : '' })),
+        ...D.jobs.filter((j) => ['submitted', 'reviewed'].includes(j.status)).map((j) => ({ d: (j.submitted_at || '').slice(0, 10), ic: '🔍', what: ({ prehire: 'Pre-hire', offhire: 'Off-hire', damage: 'Damage', periodic: 'Periodic', new: 'New machine', sales: 'Sales' }[j.insp_type] || '') + ' inspection – ' + j.reg, sub: ((j.data && j.data.defects) || []).length ? ((j.data.defects).length + ' defects') : 'no defects', link: '#/p-stock?fj=' + j.id })),
+        ...D.defs.map((x) => ({ d: x.created_at.slice(0, 10), ic: '⚠', what: 'Defect reported – ' + (x.unit || ''), sub: (x.status || '') + ' · ' + (x.description || '').slice(0, 80), link: '#/p-wm' }))].filter((x) => x.d).sort((a, b) => (a.d < b.d ? 1 : -1));
+      $('ct_chk').innerHTML = (L.length ? L.slice(0, 15).map((x) => `<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid #EEF0F4"><span style="width:22px;text-align:center">${x.ic}</span><span class="small" style="min-width:80px">${fd(x.d)}</span><span style="flex:1">${x.link ? `<a href="${x.link}">${esc(x.what)}</a>` : esc(x.what)}<div class="small muted">${esc(x.sub)}</div></span></div>`).join('') : '<div class="hint">No delivery check, return check or inspection on this contract yet.</div>') +
+        `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${M.units.filter((u) => u.a).map((u) => `<a class="mini" style="text-decoration:none" href="#/p-hirecheck?new=${u.active ? 'off' : 'on'}&u=${u.a.id}">${u.active ? 'Return check' : 'Delivery check'} – ${esc(u.unit)}</a>`).join('')}</div>`; })();
+
+    /* -- documents: the agreement, OneDrive agreements, customer master / insurance / account forms -- */
+    (() => { const rows = [];
+      if (ag) rows.push({ ic: '✍', t: (ag.signed_at ? 'Signed hire agreement ' : 'Hire agreement ') + ag.ref, s: ag.signed_at ? 'signed ' + fd(ag.signed_at) + ' by ' + (ag.signed_name || '') : 'status: ' + ag.status, btn: 'pdf' });
+      D.docs.forEach((d) => rows.push({ ic: '📄', t: d.title || d.kind, s: [d.kind === 'agreement' ? 'hire agreement' : d.kind, d.unit, d.agreement_ref, d.start_date ? 'from ' + fd(d.start_date) : ''].filter(Boolean).join(' · '), path: d.path }));
+      D.checks.forEach((h) => rows.push({ ic: h.kind === 'Off hire' ? '↩' : '🚚', t: (h.kind === 'Off hire' ? 'Return report ' : 'Delivery note ') + (h.ref || ''), s: (h.unit || '') + ' · ' + fd(h.check_date), link: '#/p-hirecheck?id=' + h.id }));
+      D.custDocs.forEach((d) => rows.push({ ic: '🗂', t: d.title || d.kind, s: ({ master: 'Master hire agreement', insurance: 'Insurance', account: 'Account form' }[d.kind] || d.kind) + (d.valid_to ? ' · valid to ' + fd(d.valid_to) : ''), path: d.path, warn: d.valid_to && d.valid_to < t }));
+      $('ct_docs').innerHTML = (rows.length ? rows.map((r, i) => `<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #EEF0F4"><span style="width:22px;text-align:center">${r.ic}</span><span style="flex:1;min-width:0">${esc(r.t)}<div class="small ${r.warn ? '' : 'muted'}" style="${r.warn ? 'color:#b3261e;font-weight:700' : ''}">${esc(r.s)}${r.warn ? ' – expired' : ''}</div></span>${r.btn ? '<button class="mini" data-dpdf="1">Open</button>' : r.path ? `<button class="mini" data-dp="${i}">Open</button>` : r.link ? `<a class="mini" style="text-decoration:none" href="${r.link}">Open</a>` : ''}</div>`).join('') : '<div class="hint">No documents linked to this contract yet.</div>') +
+        (!ag && !D.docs.some((d) => d.kind === 'agreement') ? '<div class="small" style="color:#B45309;margin-top:6px">No hire agreement on file for this contract.</div>' : '');
+      $('ct_docs').querySelectorAll('[data-dp]').forEach((b) => b.onclick = () => openFile(rows[+b.dataset.dp].path));
+      $('ct_docs').querySelectorAll('[data-dpdf]').forEach((b) => b.onclick = () => $('ct_pdf').click()); })();
+
+    /* -- deposit & terms -- */
+    (() => { const nt = ag && NOTICE[ag.notice_term];
+      const kv = [['Deposit', depLine], ['Hire type', esc(ag ? ag.hire_type || '' : (D.cons[0] || {}).billing ? 'Billed ' + String(D.cons[0].billing).toLowerCase() : '')],
+        ['Minimum term', ag && ag.min_term_months ? ag.min_term_months + ' months, to ' + fd(ag.initial_term_end) : M.fixedEnd ? 'to ' + fd(M.fixedEnd) : 'none – rolling'],
+        ['Notice to return', nt ? esc(nt[2]) + (ag.rolls !== false ? ' after the minimum term' : '') : esc(M.nlab || '–')],
+        ['Payment terms', esc((ag && ag.payment_terms) || '30 days end of month')], ['PO', esc((ag && ag.signed_po) || '–')],
+        ['Delivery', esc((ag && ag.delivery_location) || '–')], ['Collection', esc((ag && ag.collection_location) || '–')],
+        ['Our contact', esc((ag && ag.our_contact_name) || '–')], ['Their contact', esc(ag ? [ag.contact_name, ag.contact_phone, ag.contact_email].filter(Boolean).join(' · ') : '–')]];
+      $('ct_terms').innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 18px">${kv.map(([k, v]) => `<div style="padding:5px 0;border-bottom:1px solid #EEF0F4"><div class="small muted">${k}</div><div>${v || '–'}</div></div>`).join('')}</div>
+        ${ag && ag.special_terms ? `<div style="margin-top:10px"><div class="small muted">Special terms</div><div style="white-space:pre-wrap">${esc(ag.special_terms)}</div></div>` : ''}
+        ${D.tasks.length ? `<div style="margin-top:12px"><b class="small">To-dos on this contract</b>${D.tasks.slice(0, 8).map((x) => `<div class="small" style="padding:4px 0;border-bottom:1px solid #EEF0F4">${x.status === 'Done' ? '✓' : '○'} ${esc(x.title)} <span class="muted">· ${fd(x.due_date)}</span></div>`).join('')}</div>` : ''}`; })();
+  };
+
+  /* ---------------- all contracts ---------------- */
+  X.routes['p-contracts'] = async function (el) {
+    el.innerHTML = X.head('Contracts', 'Loading…');
+    const [cons, ags, lines] = await Promise.all([api('contracts?select=id,unit,customer,start_date,end_date,rolling,monthly_rate,external_ref,active').catch(() => []), api('hire_agreements?select=id,ref,customer,status,start_date,initial_term_end,units,rolls').catch(() => []), api('hire_invoice_lines?select=contract_ref,net,doc_kind').catch(() => [])]);
+    const earned = {}; lines.forEach((l) => { earned[l.contract_ref] = (earned[l.contract_ref] || 0) + (l.doc_kind === 'Credit' ? -1 : 1) * (+l.net || 0); });
+    const G = new Map(); cons.forEach((c) => { const k = c.external_ref || 'C' + c.id; if (!G.has(k)) G.set(k, { ref: k, customer: c.customer, units: [], monthly: 0, live: 0, start: c.start_date, end: null, rolling: false });
+      const g = G.get(k); g.units.push(c.unit); if (c.active) { g.live++; g.monthly += +c.monthly_rate || 0; } if (c.start_date && c.start_date < g.start) g.start = c.start_date; if (c.rolling) g.rolling = true; else if (c.end_date && (!g.end || c.end_date > g.end)) g.end = c.end_date; });
+    ags.filter((a) => !['Draft', 'Cancelled'].includes(a.status)).forEach((a) => { const g = G.get(a.ref) || { ref: a.ref, customer: a.customer, units: (a.units || []).map((u) => u.unit), monthly: (a.units || []).reduce((s, u) => s + (+u.weekly_rate || 0) * 52 / 12, 0), live: 0, start: a.start_date, end: a.initial_term_end, rolling: a.rolls !== false };
+      g.ag = a; G.set(a.ref, g); });
+    let F = 'live';
+    const draw = () => { const t = today(); const rows = [...G.values()].filter((g) => F === 'all' || (F === 'live' ? g.live || (g.ag && ['Sent', 'Signed', 'On hire'].includes(g.ag.status)) : !g.live && !(g.ag && ['Sent', 'Signed', 'On hire'].includes(g.ag.status)))).sort((a, b) => String(a.customer).localeCompare(String(b.customer)) || (a.ref < b.ref ? -1 : 1));
+      const liveM = [...G.values()].reduce((s, g) => s + g.monthly, 0);
+      el.innerHTML = X.head('Contracts', 'Every hire contract – open one for everything about it') +
+        X.tiles([{ l: 'Live contracts', v: [...G.values()].filter((g) => g.live).length, s: [...G.values()].reduce((s, g) => s + g.live, 0) + ' units on hire' }, { l: 'On hire a month', v: g0(liveM), s: g0(liveM * 12) + ' a year', c: 'g' },
+          { l: 'Ending in 90 days', v: [...G.values()].filter((g) => g.live && !g.rolling && g.end && g.end >= t && g.end <= addDays(t, 90)).length, c: 'o', s: 'fixed-term contracts' }, { l: 'Awaiting signature / start', v: ags.filter((a) => ['Sent', 'Signed'].includes(a.status)).length }]) +
+        `<div class="card"><div style="display:flex;gap:8px;margin-bottom:8px">${[['live', 'Live & upcoming'], ['ended', 'Ended'], ['all', 'All']].map(([k, l]) => `<button class="mini ${F === k ? 'pri2' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+        <div class="box2"><table><thead><tr><th>Contract</th><th>Customer</th><th>Units</th><th>Started</th><th>Ends</th><th class="n">£/month</th><th class="n">Earned £</th><th>Status</th></tr></thead><tbody>
+        ${rows.map((g) => `<tr style="cursor:pointer" data-ref="${esc(g.ref)}"><td><a href="#/p-contract?ref=${enc(g.ref)}"><b>${esc(g.ref)}</b></a></td><td>${esc(g.customer)}</td><td class="small">${esc(g.units.join(', '))}</td><td>${fd(g.start)}</td><td style="${!g.rolling && g.end && g.end <= addDays(t, 90) && g.end >= t ? 'color:#B8470F;font-weight:600' : ''}">${g.rolling ? 'Rolling' + (g.end ? ' after ' + fd(g.end) : '') : fd(g.end)}</td><td class="n">${g0(g.monthly)}</td><td class="n">${g0(earned[g.ref] || 0)}</td>
+          <td>${g.ag && !g.live ? `<span class="pill a">${esc(g.ag.status)}</span>` : g.live ? '<span class="pill g">On hire</span>' : '<span class="pill">Ended</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
+      el.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { F = b.dataset.f; draw(); });
+      el.querySelectorAll('tr[data-ref]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('a')) return; location.hash = '#/p-contract?ref=' + enc(tr.dataset.ref); }); };
+    draw();
+  };
+  X.contractUrl = (ref) => '#/p-contract?ref=' + enc(ref);
+})();

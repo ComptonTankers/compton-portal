@@ -100,7 +100,7 @@
     $('ha_f').onchange = (e) => { FILTER = e.target.value; list(); };
     $('ha_new').onclick = () => { CUR = { id: null, status: 'Draft', customer: '', units: [{ unit: '', weekly_rate: '' }], hire_type: 'Monthly PCM', start_date: today(), collection_location: YARD, payment_terms: 'End of month + 30 days', countries: 'United Kingdom',
       additional_charges: CHARGES.map(([item, charge]) => ({ item, charge })), options: OPTIONS.map(([item, charge]) => ({ item, charge })), special_terms: [], deposit: 0, delivery_charge: 0, collection_charge: 0 }; editor(); };
-    EL.querySelectorAll('[data-open]').forEach((r) => (r.onclick = () => { CUR = JSON.parse(JSON.stringify(A.find((x) => x.id === +r.dataset.open))); editor(); }));
+    EL.querySelectorAll('[data-open]').forEach((r) => (r.onclick = () => { const a = A.find((x) => x.id === +r.dataset.open); if (['Signed', 'On hire', 'Ended'].includes(a.status)) { location.hash = '#/p-contract?ref=' + encodeURIComponent(a.ref); return; } CUR = JSON.parse(JSON.stringify(a)); editor(); }));
   }
 
   function editor() {
@@ -132,6 +132,7 @@
         <button id="ag_pdf">${a.signed_at ? 'Unsigned copy (PDF)' : 'Agreement PDF'}</button>
         ${a.id && ['Draft', 'Sent'].includes(a.status) ? '<button class="pri2" id="ag_esign">Send for e-signature</button><button id="ag_sign" style="border-color:#7C3AED;color:#6D28D9">Signed on paper</button>' : ''}
         ${a.signed_at && a.signature ? '<button class="pri2" id="ag_signed">Signed copy (PDF)</button>' : ''}
+        ${a.id && a.ref && a.status !== 'Draft' && a.status !== 'Cancelled' ? `<a class="mini pri2" style="text-decoration:none" href="#/p-contract?ref=${encodeURIComponent(a.ref)}">Contract page ›</a>` : ''}
         ${a.id && +a.deposit > 0 && a.status !== 'Cancelled' ? '<button id="ag_depinv">Deposit invoice</button><span id="ag_depst" class="small muted"></span>' : ''}
         ${a.id && ['Signed', 'Sent', 'Draft'].includes(a.status) ? '<button id="ag_start" style="border-color:#16A34A;color:#15803D">Start hire – units out</button>' : ''}
         ${a.status === 'On hire' ? '<button id="ag_endh" style="border-color:#DC2626;color:#B91C1C">End hire – units back</button>' : ''}
@@ -340,5 +341,6 @@
     const doc = signedCopy && a.signed_snapshot ? Object.assign({}, a.signed_snapshot, { signature: a.signature, signed_at: a.signed_at, signed_name: a.signed_name, signed_position: a.signed_position, signed_po: a.signed_po, ref: a.ref, our_contact_name: a.our_contact_name, our_contact_phone: a.our_contact_phone, our_contact_email: a.our_contact_email, co_signed_name: a.co_signed_name, co_signed_position: a.co_signed_position, co_signed_at: a.co_signed_at, co_signature: a.co_signature }) : a;
     w.document.write(X.agreementDoc(doc, { base, style: a.doc_style || 'house', mail: mail || null })); w.document.close();
   }
+  X.agreements.pdf = (a, signed) => pdf(a, signed);
   const signUrl = (a) => location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'sign/#' + a.sign_token;
 })();

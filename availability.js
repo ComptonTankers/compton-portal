@@ -142,9 +142,9 @@
           </div></div>`; }).join('') || '<div class="muted" style="padding:10px">No units match.</div>'}</div>`;
     $('pl_box').querySelectorAll('.avrow').forEach((r) => (r.onclick = (e) => { if (e.target.closest('.avbar')) return; const b = r.getBoundingClientRect(), d = add(start, Math.floor((e.clientX - b.left) / b.width * W * 7)); bookForm({ units: [r.dataset.unit], start_date: d < today() ? today() : d }); }));
     $('pl_box').querySelectorAll('.avbar').forEach((b) => (b.onclick = () => { const u = HU().find((x) => x.unit === b.dataset.u), s = spans(u)[+b.dataset.i];
-      if (s.b && s.b.agreement_id) location.hash = '#/p-agreements?a=' + s.b.agreement_id;   // the hire agreement – everything about this hire
+      if (s.b && s.b.agreement_id) { const ag = AGS.find((a) => a.id === s.b.agreement_id); location.hash = ag && ['Signed', 'On hire', 'Ended'].includes(ag.status) ? '#/p-contract?ref=' + encodeURIComponent(ag.ref) : '#/p-agreements?a=' + s.b.agreement_id; }   // signed → the contract page; not signed yet → the agreement
       else if (s.b) bookForm(s.b);
-      else if (s.c) { const ag = agOf(s.c); if (ag) location.hash = '#/p-agreements?a=' + ag.id; else showContract(u, s.c); }
+      else if (s.c) { const ag = agOf(s.c); if (ag) location.hash = '#/p-contract?ref=' + encodeURIComponent(ag.ref); else if (s.c.external_ref) location.hash = '#/p-contract?ref=' + encodeURIComponent(s.c.external_ref); else showContract(u, s.c); }
       else if (s.w) location.hash = '#/p-workshop?wo=' + s.w.id; }));
   }
 
