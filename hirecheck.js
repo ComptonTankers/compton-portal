@@ -125,7 +125,7 @@
       if (prm.get('id')) H = (await api('hire_checks?select=*&id=eq.' + +prm.get('id')))[0];
       else {
         const kind = prm.get('new') === 'off' ? 'Off hire' : 'On hire', a = prm.get('u') ? assetOf(prm.get('u')) : null;
-        H = { id: null, kind, status: 'Draft', asset_id: a ? a.id : null, unit: a ? a.unit : '', customer: '', contract_id: prm.get('c') ? +prm.get('c') : null, check_date: today(), items: {}, photos: [], damage: [], charges: [], charges_status: 'None', staff_name: '' };
+        H = { id: null, kind, status: 'Draft', agreement_id: prm.get('ag') ? +prm.get('ag') : null, asset_id: a ? a.id : null, unit: a ? a.unit : '', customer: '', contract_id: prm.get('c') ? +prm.get('c') : null, check_date: today(), items: {}, photos: [], damage: [], charges: [], charges_status: 'None', staff_name: '' };
         const s = await X.session().catch(() => null); H.staff_name = (s && s.user && (s.user.user_metadata && s.user.user_metadata.name)) || '';
       }
       if (!H) { el.innerHTML = X.head('Check not found', '') + '<div class="card"><a href="#/p-hirechecks">← Delivery & returns</a></div>'; return; }
@@ -140,15 +140,23 @@
       if (c) { H.contract_id = c.id; if (!H.customer) H.customer = c.customer; } };
     pickContract();
     const con = () => cons.find((c) => c.id === H.contract_id);
+    // a signed hire agreement for this unit that hasn't gone out yet – completing this check marks it collected / delivered
+    let WAIT = null;
+    if (!isOff && a) { const ags = await api('hire_agreements?select=*&status=in.(Signed,Sent,On hire)&order=id.desc').catch(() => []), n = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      WAIT = (H.agreement_id && ags.find((g) => g.id === H.agreement_id)) || ags.find((g) => g.status !== 'On hire' && (g.units || []).some((u) => n(u.unit) === n(a.unit))) || null;
+      if (WAIT) { H.agreement_id = WAIT.id; if (!H.customer) H.customer = WAIT.customer; } }
+    const how = (H.items && H.items._how && H.items._how.v) || 'Collected';
     if (isOff && a) prev = (await api('hire_checks?select=*&kind=eq.On%20hire&asset_id=eq.' + a.id + '&order=check_date.desc,id.desc').catch(() => [])).find((p) => !H.contract_id || p.contract_id === H.contract_id) || null;
     const ph = (slot) => (H.photos || []).find((p) => p.slot === slot), pph = (slot) => prev && (prev.photos || []).find((p) => p.slot === slot);
     const title = (isOff ? 'Off-hire check' : 'Delivery check') + (H.ref ? ' ' + H.ref : '');
     el.innerHTML = `<div style="margin-bottom:4px"><a href="#/p-hirechecks" class="mini" style="text-decoration:none">← Delivery & returns</a>${a ? ` <a href="#/p-asset?u=${a.id}" class="mini" style="text-decoration:none">${esc(a.unit)} unit page</a>` : ''}</div>` +
       X.head(title, done ? '<span class="pill g">Complete</span> ' + (H.signed_at ? 'signed ' + new Date(H.signed_at).toLocaleString('en-GB') : '') : isOff ? 'Check the unit against how it went out, record damage and add any charges.' : 'Go round the unit with the driver or the customer, take the photos, then they sign on the phone.') +
+      (WAIT && !done && WAIT.status !== 'On hire' ? `<div class="card" style="border:2px solid #16A34A;background:#F0FDF4"><b style="color:#15803D">Linked to hire agreement ${esc(WAIT.ref)} – ${esc(WAIT.customer)}</b><div class="small">When you complete this check, ${esc(a.unit)} is marked as gone out (collected or delivered) on that contract and the hire starts. Billing starts ${(() => { const b = WAIT.start_date || today(); return b > today() ? 'on the agreed date, <b>' + fd(b) + '</b>' : '<b>today</b>'; })()}.</div></div>` : '') +
       `<div class="card"><h3>1. Unit and hire</h3><div class="form" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
         <div><label>Unit</label><select id="hk_unit" ${dis}><option value="">Choose…</option>${A.filter((x) => x.active !== false).map((x) => `<option value="${x.id}" ${a && a.id === x.id ? 'selected' : ''}>${esc(x.unit)}${x.reg && x.reg !== x.unit ? ' · ' + esc(x.reg) : ''} – ${esc(x.status || '')}</option>`).join('')}</select></div>
         <div><label>Hire / contract</label><select id="hk_con" ${dis}><option value="">None</option>${cons.map((c) => `<option value="${c.id}" ${c.id === H.contract_id ? 'selected' : ''}>${esc(c.customer)} · ${fd(c.start_date)}${c.external_ref ? ' · ' + esc(c.external_ref) : ''}${c.active ? '' : ' (ended)'}</option>`).join('')}</select></div>
         <div><label>Customer</label><input id="hk_cust" value="${esc(H.customer || '')}" ${dis}></div>
+        ${!isOff ? `<div><label>How it's going out</label><select id="hk_how" ${dis}><option ${how === 'Collected' ? 'selected' : ''}>Collected</option><option ${how === 'Delivered' ? 'selected' : ''}>Delivered</option></select></div>` : ''}
         <div><label>Date</label><input id="hk_date" type="date" value="${esc(H.check_date || today())}" ${dis}></div>
         <div style="grid-column:1/-1"><label>${isOff ? 'Collected from / returned to' : 'Delivered to / collected from'}</label><input id="hk_loc" value="${esc(H.location || '')}" placeholder="Site address, or our yard" ${dis}></div></div>
         ${isOff && prev ? `<div class="small" style="margin-top:6px">Delivery check for this hire: <a href="#/p-hirecheck?id=${prev.id}">${esc(prev.ref)}</a> on ${fd(prev.check_date)} – hubometer ${esc(prev.mileage ?? '–')}, fuel ${esc(prev.fuel || '–')}. Its photos show beside yours below.</div>` : isOff ? '<div class="small muted" style="margin-top:6px">No delivery check on file for this hire (older hires came from MCS), so there’s nothing to compare against.</div>' : ''}
@@ -258,12 +266,13 @@
       if (done) return; const v = (id) => ($(id) ? $(id).value.trim() : '');
       H.customer = v('hk_cust') || null; H.check_date = v('hk_date') || today(); H.location = v('hk_loc') || null; H.mileage = v('hk_mil') === '' ? null : +v('hk_mil'); H.fuel = v('hk_fuel') || null;
       H.staff_name = v('hk_staff') || null; H.driver_name = v('hk_drv') || null; H.customer_name = v('hk_cname') || null; H.notes = v('hk_notes') || null; if ($('hk_after')) H.unit_after = $('hk_after').value;
+      if ($('hk_how')) { H.items = H.items || {}; H.items._how = { v: $('hk_how').value }; }
       if (sigDirty && $('hk_sig')) H.customer_signature = $('hk_sig').toDataURL('image/png');
       if ($('hk_con')) H.contract_id = +$('hk_con').value || null;
     }
     async function save(redraw = true, extra) {
       read(); if (!H.asset_id) { m('Choose the unit first.'); return false; }
-      const body = Object.assign({ kind: H.kind, status: H.status, asset_id: H.asset_id, unit: H.unit || (a && a.unit), customer: H.customer, contract_id: H.contract_id, check_date: H.check_date, location: H.location, mileage: H.mileage, fuel: H.fuel,
+      const body = Object.assign({ kind: H.kind, status: H.status, asset_id: H.asset_id, unit: H.unit || (a && a.unit), customer: H.customer, contract_id: H.contract_id, agreement_id: H.agreement_id || null, check_date: H.check_date, location: H.location, mileage: H.mileage, fuel: H.fuel,
         items: H.items || {}, photos: H.photos || [], damage: H.damage || [], charges: H.charges || [], notes: H.notes, driver_name: H.driver_name, customer_name: H.customer_name, customer_signature: H.customer_signature || null, staff_name: H.staff_name, unit_after: H.unit_after || null, updated_at: new Date().toISOString() }, extra || {});
       try { if (H.id) await patch('hire_checks?id=eq.' + H.id, body); else { body.created_by = await me(); const r = (await post('hire_checks', body))[0]; H.id = r.id; H.ref = r.ref; history.replaceState(null, '', '#/p-hirecheck?id=' + r.id); }
         Object.assign(H, extra || {}); m('Saved ✓'); if (redraw) form(el, H); return true; } catch (e) { m('Could not save: ' + e.message); return false; }
@@ -276,7 +285,19 @@
       const charges = chargesTotal(H) > 0 || (H.charges || []).length;
       if (!(await save(false, { status: 'Complete', signed_at: new Date().toISOString(), charges_status: isOff && charges ? 'To invoice' : 'None' }))) return;
       try {
-        if (!isOff) { if (a && a.status !== 'On hire') await setStatus(a, 'On hire', 'Delivered – ' + H.ref + (H.customer ? ' to ' + H.customer : ''), H.ref); }
+        if (!isOff) {
+          const hw = (H.items && H.items._how && H.items._how.v) || 'Collected', outAt = H.signed_at || new Date().toISOString();
+          if (WAIT && WAIT.status !== 'On hire' && X.agreements && X.agreements.startHire) {
+            // billing starts on the agreed date – or today if it goes out later than that
+            const b = WAIT.start_date && WAIT.start_date > outAt.slice(0, 10) ? WAIT.start_date : outAt.slice(0, 10);
+            const ids = await X.agreements.startHire(WAIT, { billing: b, out: outAt, type: hw, notes: hw + ' – check ' + H.ref + (H.customer_name ? ', signed for by ' + H.customer_name : '') });
+            const mine = (await api('contracts?select=id,unit&id=in.(' + ids.join(',') + ')').catch(() => [])).find((c) => String(c.unit).toUpperCase().replace(/[^A-Z0-9]/g, '') === String(a.unit).toUpperCase().replace(/[^A-Z0-9]/g, ''));
+            if (mine) await patch('hire_checks?id=eq.' + H.id, { contract_id: mine.id }); H.started = { ref: WAIT.ref, b, hw };
+          } else if (H.contract_id) {   // already on hire (or an MCS contract): just record when it went out, if we didn't have it
+            await patch('contracts?id=eq.' + H.contract_id + '&handed_over_at=is.null', { handed_over_at: outAt, handover_type: hw }).catch(() => {});
+          }
+          if (a && a.status !== 'On hire') await setStatus(a, 'On hire', hw + ' – ' + H.ref + (H.customer ? ' – ' + H.customer : ''), H.ref);
+        }
         else if (a) {
           const after = H.unit_after || 'Available', cd = (H.damage || []).filter((d) => d.chargeable);
           if (['Workshop', 'VOR'].includes(after)) { const ref = await api('rpc/next_works_order_ref', { method: 'POST', body: '{}' }), c = con();
@@ -286,7 +307,8 @@
             await patch('hire_checks?id=eq.' + H.id, { works_order_id: r[0].id }); H.works_order_id = r[0].id; }
           await setStatus(a, after, 'Off-hire check ' + H.ref + (H.customer ? ' – back from ' + H.customer : ''), H.ref);
         }
-        m('Complete ✓'); form(el, H);
+        m('Complete ✓'); await form(el, H);
+        if (H.started) { const box = document.createElement('div'); box.className = 'card'; box.style.cssText = 'border:2px solid #16A34A;background:#F0FDF4'; box.innerHTML = `<b style="color:#15803D;font-size:16px">✓ ${esc(a.unit)} marked as ${esc(H.started.hw.toLowerCase())} on ${esc(H.started.ref)}</b><div class="small">The hire has started – billing from ${fd(H.started.b)}.</div><a class="mini pri2" style="text-decoration:none;display:inline-block;margin-top:6px" href="#/p-contract?ref=${encodeURIComponent(H.started.ref)}">Open the contract ›</a>`; el.prepend(box); }
       } catch (e) { m('Saved, but the unit status didn’t update: ' + e.message); }
     };
     if ($('hk_reopen')) $('hk_reopen').onclick = async () => { if (!confirm('Re-open this check to change it? The unit status stays as it is.')) return; await patch('hire_checks?id=eq.' + H.id, { status: 'Draft' }); H.status = 'Draft'; form(el, H); };
@@ -308,7 +330,7 @@
     const head = (n, of) => `<div class="hd"><div><img src="${base}assets/compton-logo.png" style="height:40px"></div><div style="text-align:right"><div class="t">${T}</div><div class="s">${esc(H.ref || '')} · ${fd(H.check_date)} · page ${n} of ${of}</div></div></div>`;
     const foot = `<div class="ft">Tanker Rent UK Ltd, Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS · 01525 371 707 · info@comptontankers.com<br>Compton Tankers – specialists in Tanker Hire, Tanker Sales and HGV Parking</div>`;
     const rows = (L) => L.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([l, v]) => `<tr><td class="l">${l}</td><td>${esc(v)}</td></tr>`).join('');
-    const items = Object.entries(H.items || {}).filter(([, v]) => v && v.v);
+    const items = Object.entries(H.items || {}).filter(([k, v]) => k !== '_how' && v && v.v);
     const pages = []; const per = isOff ? 4 : 6; for (let i = 0; i < pics.length; i += per) pages.push(pics.slice(i, i + per));
     const of = 1 + pages.length;
     const p1 = `<div class="sheet">${head(1, of)}<div class="bd">

@@ -161,7 +161,7 @@
       const firstInv = bill ? monthEnd(bill) : null, firstAmt = bill ? M.units.reduce((s, u) => s + valueOf(u.monthly_rate, isPCM(u, ag), bill, firstInv), 0) : 0;
       const lastInv = M.inv.filter((x) => x.kind === 'hire').map((x) => x.to).sort().pop(), nextInv = lastInv ? monthEnd(addDays(lastInv, 1)) : firstInv;
       const dt = (s) => new Date(s).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-      const chkBtns = M.units.filter((u) => u.a).map((u) => `<a class="mini" style="text-decoration:none" href="#/p-hirecheck?new=on&u=${u.a.id}">${hType === 'Delivered' ? 'Delivery' : 'Collection'} check – ${esc(u.unit)} (photos + their signature)</a>`).join(' ');
+      const chkBtns = M.units.filter((u) => u.a).map((u) => `<a class="mini" style="text-decoration:none" href="#/p-hirecheck?new=on&u=${u.a.id}${ag ? '&ag=' + ag.id : ''}">${hType === 'Delivered' ? 'Delivery' : 'Collection'} check – ${esc(u.unit)} (photos + their signature)</a>`).join(' ');
       if (ag && ['Signed', 'Sent', 'Draft'].includes(ag.status)) {
         const open = /[?&]handover=1/.test(location.hash) || ag.status === 'Signed';
         H.innerHTML = `<div class="card" style="border:2px solid #F15C16;background:#FFF7ED">
@@ -174,7 +174,7 @@
             <div><label>Billing starts <b style="color:#F15C16">*</b></label><input type="date" id="ho_b" value="${esc(ag.start_date || t)}"></div>
             <div><label>Notes</label><input id="ho_n" placeholder="e.g. collected by their driver, J. Smith"></div></div>
             <div class="small" id="ho_sum" style="margin-top:8px"></div>
-            <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><button class="pri2" id="ho_go">Record it – units out</button><span class="small muted">Do the collection / delivery check with photos and their signature on the yard tablet as it goes.</span><span id="ho_m" class="small"></span></div></div></div>`;
+            <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><button class="pri2" id="ho_go">Record it – units out</button><span class="small muted">or do the check – completing it marks it out for you:</span>${M.units.filter((u) => u.a).map((u) => `<a class="mini" style="text-decoration:none" href="#/p-hirecheck?new=on&u=${u.a.id}&ag=${ag.id}">Collection / delivery check – ${esc(u.unit)}</a>`).join(' ')}<span id="ho_m" class="small"></span></div></div></div>`;
         const sum = () => { const b = $('ho_b').value, at = $('ho_at').value; if (!b) { $('ho_sum').textContent = ''; return; }
           const fi = monthEnd(b), fa = M.units.reduce((s, u) => s + valueOf(u.monthly_rate, isPCM(u, ag), b, fi), 0), gap = at && b > at.slice(0, 10) ? days(at.slice(0, 10), b) : 0;
           $('ho_sum').innerHTML = `Billing from <b>${fd(b)}</b>${gap ? ` – <b style="color:#C2410C">${gap} day${gap > 1 ? 's' : ''} out with them before billing starts</b>` : ''}. First invoice in the <b>${fd(fi)}</b> month-end run: ${fd(b)} – ${fd(fi)}, <b>${g0(fa)}</b>${pcm ? ' (part month of ' + g0(M.monthly) + ' PCM)' : ''}. 3-monthly inspection due ${fd(addMonths(b, 3))}.`; };
