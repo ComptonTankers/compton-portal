@@ -12,7 +12,7 @@
     ['Ownership', 'Title remains with Tanker Rent UK Ltd until full payment has been received and cleared.'],
     ['Deposit', 'The first £1,000 of payment is a non-refundable deposit if the order is cancelled, at our discretion.'],
     ['Storage', 'Vehicles and trailers are stored free of charge for up to 14 days after purchase. After that storage is charged at £60 per week for tractor units and £120 per week for trailers and rigid vehicles, at the customer’s risk.']];
-  const TITLE = { deposit: 'Deposit invoice', final: 'Tax invoice', sale: 'Tax invoice', hire: 'Tax invoice', other: 'Tax invoice' };
+  const TITLE = { proforma: 'Pro forma – deposit request', deposit: 'Deposit invoice', final: 'Tax invoice', sale: 'Tax invoice', hire: 'Tax invoice', other: 'Tax invoice' };
   const CSS = `@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');@page{size:A4;margin:9mm 13mm 8mm}
     body{font-family:Poppins,Arial,sans-serif;color:#082956;font-size:8.6pt;margin:0}
     .ph{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #F15C16;padding-bottom:6px;margin-bottom:8px}.ph img{height:44px}.ph span{color:#82868C;font-size:8.5pt;text-align:right;line-height:1.5}
@@ -32,20 +32,20 @@
   function body(v, o) {
     const L = v.lines || [], net = L.reduce((t, l) => t + (+l.qty || 0) * (+l.rate || 0), 0), vatRate = v.vat_rate ?? 20;
     const vat = v.vat != null ? +v.vat : Math.round(net * vatRate) / 100, total = v.total != null ? +v.total : net + vat, paid = +v.amount_paid || 0, due = v.amount_due != null ? +v.amount_due : total - paid;
-    return `${!v.number || v.status === 'DRAFT' ? '<div class="draft">DRAFT</div>' : ''}
+    return `${(!v.number || v.status === 'DRAFT') && v.kind !== 'proforma' ? '<div class="draft">DRAFT</div>' : ''}
       <div class="ph"><span style="display:flex;align-items:center;gap:14px"><img src="${o.base}assets/compton-logo.png" alt="Compton Tankers"></span><span><b style="color:#082956">Compton Tankers</b><br>${CO.phone} · ${CO.email}</span></div>
       <div class="pt"><div><div class="eyb">${TITLE[v.kind] || 'Tax invoice'}</div><h1>${esc(v.number || 'Draft')}</h1></div>
-        <dl class="facts"><dt>Invoice date</dt><dd>${fd(v.issue_date)}</dd><dt>Payment due</dt><dd>${fd(v.due_date)}</dd>${v.reference ? `<dt>Reference</dt><dd>${esc(v.reference)}</dd>` : ''}</dl></div>
+        <dl class="facts"><dt>${v.kind === 'proforma' ? 'Date' : 'Invoice date'}</dt><dd>${fd(v.issue_date)}</dd><dt>Payment due</dt><dd>${fd(v.due_date)}</dd>${v.reference ? `<dt>Reference</dt><dd>${esc(v.reference)}</dd>` : ''}</dl></div>
       <div class="two"><div class="box"><h4>Invoice to</h4><dl class="kv"><dt>Customer</dt><dd><b>${esc(v.customer)}</b></dd>${v.customer_address ? `<dt>Address</dt><dd>${W.CT.addrLines ? W.CT.addrLines(v.customer_address) : nl(v.customer_address)}</dd>` : ''}${v.contact_email ? `<dt>Email</dt><dd>${esc(v.contact_email)}</dd>` : ''}</dl></div>
       <div class="box"><h4>From</h4><dl class="kv"><dt>Company</dt><dd><b>${CO.name}</b> t/a ${CO.trading}</dd><dt>Address</dt><dd>${W.CT.addrLines ? W.CT.addrLines(W.CT.CO_ADDR || CO.addr) : CO.addr}</dd><dt>VAT No.</dt><dd>GB ${CO.vat}</dd></dl></div></div>
-      <div class="box"><h4>${v.kind === 'deposit' ? 'Deposit' : 'Details'}</h4><div class="lw"><table class="li"><tr><th>Description</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">VAT</th><th class="n">Amount</th></tr>
+      ${v.kind === 'proforma' ? '<div class="box" style="background:#FFF6EF;border-color:#F3C9A8"><b>This is a request for payment, not a VAT invoice.</b> Our VAT invoice follows once the payment is received. Please pay before the hire starts and quote <b>' + esc(v.number || '') + '</b> as the reference.</div>' : ''}<div class="box"><h4>${v.kind === 'deposit' || v.kind === 'proforma' ? 'Deposit' : 'Details'}</h4><div class="lw"><table class="li"><tr><th>Description</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">VAT</th><th class="n">Amount</th></tr>
         ${L.map((l) => { const a = (+l.qty || 0) * (+l.rate || 0); return `<tr><td class="d">${esc(l.desc)}</td><td class="n">${+l.qty || 1}</td><td class="n${+l.rate < 0 ? ' neg' : ''}">${money(l.rate)}</td><td class="n">${l.tax === 'NONE' ? '–' : l.tax === 'ZERORATEDOUTPUT' ? '0%' : vatRate + '%'}</td><td class="n${a < 0 ? ' neg' : ''}">${money(a)}</td></tr>`; }).join('')}</table></div>
         <table class="tot"><tr><td>Subtotal</td><td class="n">${money(v.net != null ? v.net : net)}</td></tr><tr><td>VAT ${vatRate}%</td><td class="n">${money(vat)}</td></tr><tr class="g"><td>Total</td><td class="n">${money(total)}</td></tr>${paid ? `<tr><td>Less paid</td><td class="n">${money(-paid)}</td></tr>` : ''}</table>
         <div class="due"><span>Amount due${v.due_date ? ' by ' + fd(v.due_date) : ''}</span><b>${money(due)}</b></div></div>
       <div class="box"><h4>How to pay</h4><div class="pay"><dl class="kv bk">${BANK.slice(0, 4).map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl><dl class="kv bk">${BANK.slice(4).map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}<dt>Reference</dt><dd><b>${esc(v.number || 'the invoice number')}</b></dd></dl>
-        <div>${v.online_url ? `Pay online by card or bank transfer:<br><a class="btn" href="${esc(v.online_url)}">View and pay online</a>` : 'Please quote the invoice number as the payment reference.'}<p class="m">Questions about this invoice: ${CO.phone} · accounts via ${CO.email}</p></div></div></div>
-      ${v.kind === 'hire' ? '' : `<div class="box terms"><h4>Terms of sale</h4><dl>${TERMS.map(([k, x]) => `<div><dt>${k}.</dt> <dd>${x}</dd></div>`).join('')}</dl></div>`}
-      ${W.CT.docFoot ? W.CT.docFoot(v.park_agreement_id ? 'parking' : v.kind === 'hire' ? 'hire' : 'sales', { what: 'invoice' }) : `<div class="ft">${CO.name} · trading as ${CO.trading} · Registered in England No. ${CO.crn} · VAT No. GB ${CO.vat} · ${CO.web}</div>`}`;
+        <div>${v.online_url ? `Pay online by card or bank transfer:<br><a class="btn" href="${esc(v.online_url)}">View and pay online</a>` : (v.kind === 'proforma' ? 'Please quote ' + esc(v.number || '') + ' as the payment reference.' : 'Please quote the invoice number as the payment reference.')}<p class="m">Questions about this invoice: ${CO.phone} · accounts via ${CO.email}</p></div></div></div>
+      ${v.kind === 'hire' || v.kind === 'proforma' ? '' : `<div class="box terms"><h4>Terms of sale</h4><dl>${TERMS.map(([k, x]) => `<div><dt>${k}.</dt> <dd>${x}</dd></div>`).join('')}</dl></div>`}
+      ${W.CT.docFoot ? W.CT.docFoot(v.park_agreement_id ? 'parking' : v.kind === 'hire' || v.kind === 'proforma' ? 'hire' : 'sales', { what: 'invoice' }) : `<div class="ft">${CO.name} · trading as ${CO.trading} · Registered in England No. ${CO.crn} · VAT No. GB ${CO.vat} · ${CO.web}</div>`}`;
   }
   W.CT.invoiceDoc = function (v, o) {
     o = Object.assign({ base: '', print: true }, o || {});
