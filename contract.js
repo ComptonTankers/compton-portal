@@ -18,6 +18,12 @@
   const enc = encodeURIComponent;
   // pro rata: monthly = weekly × 52 ÷ 12, a day = weekly ÷ 7
   const dayRate = (monthly) => (+monthly || 0) * 12 / 52 / 7;
+  // what a unit earns between two dates (both included): monthly (PCM) hire is a flat monthly rate, with part months pro rata
+  // to the days in that month; weekly / spot hire is weekly ÷ 7 a day
+  const isPCM = (u, ag) => (ag ? /pcm|month/i.test(ag.hire_type || '') : /month/i.test(u.billing || 'Monthly'));
+  function valueOf(rate, pcm, a, b) { if (!a || !b || b < a) return 0; if (!pcm) return (days(a, b) + 1) * dayRate(rate);
+    let v = 0, d = a; while (d <= b) { const y = +d.slice(0, 4), m = +d.slice(5, 7), me = iso(new Date(Date.UTC(y, m, 0))), z = me < b ? me : b, dim = +me.slice(8, 10);
+      v += (+rate || 0) * (days(d, z) + 1) / dim; d = addDays(z, 1); } return v; }
   const NOTICE = { spot14: [14, 'd', '14 days’ notice'], contract1m: [1, 'm', '1 month’s notice'], contract3m: [3, 'm', '3 months’ notice'] };
 
   async function openFile(path) { const w = window.open('', '_blank');
@@ -78,7 +84,7 @@
     let accrued = 0; const acc = [];
     live.forEach((u) => { const last = inv.filter((x) => x.kind === 'hire' && nm(x.unit) === nm(u.unit) && x.to).map((x) => x.to).sort().pop();
       const from = last ? addDays(last, 1) : (u.start_date || t), to = u.end_date && u.end_date < t ? u.end_date : t;
-      const n = from <= to ? days(from, to) + 1 - (last ? 0 : (+u.free_days || 0)) : 0; const v = Math.max(0, n) * dayRate(u.monthly_rate);
+      const fr2 = last ? from : addDays(from, +u.free_days || 0), n = fr2 <= to ? days(fr2, to) + 1 : 0; const v = valueOf(u.monthly_rate, isPCM(u, ag), fr2, to);
       accrued += v; acc.push({ unit: u.unit, from, to, n: Math.max(0, n), v }); });
     // still committed: to a fixed end date / end of the initial term, plus the notice period from today if it rolls on
     let committed = 0, endBy = null, nlab = '';
@@ -91,7 +97,9 @@
         if (nt) { end = nt[1] === 'd' ? addDays(termEnd, nt[0]) : addMonths(termEnd, nt[0]); nlab = nt[2]; }
         else if (u.notice_days) { end = addDays(termEnd, +u.notice_days); nlab = u.notice_days + ' days’ notice'; }
         else { const wk = /week/i.test(u.billing || ''); end = wk ? addDays(termEnd, 14) : addMonths(termEnd, 1); nlab = (wk ? '14 days’' : '1 month’s') + ' notice (assumed – not set on the contract)'; } }
-      if (end > from) committed += (days(from, end)) * dayRate(u.monthly_rate);
+      const cf = u.pending ? from : addDays(from, 1);   // today is already in 'clocked up'
+      u.cFrom = cf; u.cTo = end; u.pcm = isPCM(u, ag);
+      committed += valueOf(u.monthly_rate, u.pcm, cf, end);
       if (!endBy || end > endBy) endBy = end; });
     const startD = [...units.map((u) => u.start_date), ag && ag.start_date].filter(Boolean).sort()[0] || null;
     const fixedEnd = ag && ag.initial_term_end ? ag.initial_term_end : (units.every((u) => !u.rolling && u.end_date) ? units.map((u) => u.end_date).sort().pop() : null);
@@ -122,7 +130,7 @@
       X.head(`${esc(ref)} <span class="pill ${stCol}" style="vertical-align:middle">${esc(st)}</span>`, `${esc(cust)} · ${M.units.length} unit${M.units.length === 1 ? '' : 's'} · ${esc(ag ? (ag.hire_type || 'Hire') : 'MCS contract')} · ${M.startD > t ? 'starts' : 'started'} ${fd(M.startD)}${M.fixedEnd ? ' · ' + (ag && ag.rolls !== false ? 'minimum term to ' : 'ends ') + fd(M.fixedEnd) : ''}`) +
       `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">${ag ? `<button class="mini pri2" id="ct_pdf">${ag.signed_at ? 'Signed agreement (PDF)' : 'Agreement (PDF)'}</button><a class="mini" style="text-decoration:none" href="#/p-agreements?a=${ag.id}">Edit agreement ›</a>` : ''}
         <a class="mini" style="text-decoration:none" href="#/p-crm?c=${enc(ckRef)}">Customer account ›</a><a class="mini" style="text-decoration:none" href="#/p-hireinvoicing">Hire invoicing ›</a></div>` +
-      X.tiles([{ l: M.live.length ? 'Hire rate' : 'Rate', v: g0(M.monthly) + '/mo', s: g0(M.monthly * 12 / 52) + ' a week', c: 'g' },
+      X.tiles([{ l: M.live.length ? 'Hire rate' : 'Rate', v: g0(M.monthly) + '/mo', s: (M.units.some((u) => isPCM(u, ag)) ? 'billed monthly (PCM) · ' : 'billed weekly · ') + g0(M.monthly * 12 / 52) + ' a week', c: 'g' },
         { l: 'Earned so far', v: g0(M.earned), s: M.inv.length ? 'invoiced on ' + new Set(M.inv.map((x) => x.no)).size + ' invoices' : 'nothing invoiced yet' },
         { l: 'Clocked up, not invoiced', v: g0(M.accrued), s: M.acc.length ? 'since ' + fd(M.acc.map((a) => a.from).sort()[0]) : 'nothing on hire', c: M.accrued ? 'o' : '' },
         { l: 'Still committed', v: g0(M.committed), s: M.endBy ? 'to ' + fd(M.endBy) + (M.nlab ? ' · ' + M.nlab.replace(/ \(assumed.*/, '*') : '') : 'nothing left', c: 'o' },
@@ -155,9 +163,8 @@
         for (let k = ym(f.slice(0, 7)); k <= ym(e.slice(0, 7)); k++) { const ms = iso(new Date(Date.UTC(Math.floor(k / 12), k % 12, 1))), me = iso(new Date(Date.UTC(Math.floor(k / 12), k % 12 + 1, 0))), s = ms > f ? ms : f, z = me < e ? me : e;
           const r = rows.find((y) => y.k === k); if (r && z >= s) r.inv += x.net * (days(s, z) + 1) / n; } });
       const rNow = rows.find((y) => y.k === ym(mNow)); if (rNow) rNow.acc = M.accrued;
-      if (M.endBy) rows.filter((r) => r.k > ym(mNow) || (r.k === ym(mNow) && !M.live.length)).forEach((r) => { const s = iso(new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12, 1))), e = iso(new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12 + 1, 0)));
-        const from = s < t ? t : s, to = e < M.endBy ? e : M.endBy; if (to >= from) r.com = (days(from, to) + 1) * dayRate(M.monthly); });
-      if (rNow && M.live.length && M.endBy) { const e = iso(new Date(Date.UTC(Math.floor(rNow.k / 12), rNow.k % 12 + 1, 0))), to = e < M.endBy ? e : M.endBy; if (to > t) rNow.com = days(t, to) * dayRate(M.monthly); }
+      rows.forEach((r) => { const s = iso(new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12, 1))), e = iso(new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12 + 1, 0)));
+        M.units.filter((u) => u.cFrom).forEach((u) => { const a = u.cFrom > s ? u.cFrom : s, b = u.cTo < e ? u.cTo : e; r.com += valueOf(u.monthly_rate, u.pcm, a, b); }); });
       const max = Math.max(1, ...rows.map((r) => r.inv + r.acc + r.com)), W = 100 / rows.length;
       $('ct_chart').innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap" class="small"><b style="color:#082956">Month by month</b><span><i style="display:inline-block;width:10px;height:10px;background:#082956;border-radius:2px"></i> Invoiced</span><span><i style="display:inline-block;width:10px;height:10px;background:#F15C16;border-radius:2px"></i> Clocked up, not invoiced</span><span><i style="display:inline-block;width:10px;height:10px;background:#C9D6EA;border-radius:2px"></i> Committed</span></div>
         <div style="display:flex;align-items:flex-end;gap:3px;height:190px;margin-top:6px;border-bottom:1px solid #CBD5E1">${rows.map((r) => { const tot = r.inv + r.acc + r.com, now = r.k === ym(mNow);
