@@ -40,7 +40,7 @@
     // spec lines → label: value
     const lines = (a.spec_sections || []).flatMap((s) => s.items || []).map((t) => { const i = String(t).indexOf(':'); return i > 0 ? [t.slice(0, i).trim(), t.slice(i + 1).trim()] : null; }).filter(Boolean);
     const val = (re) => { const r = lines.find(([l, v]) => re.test(l) && v && !/^(n\/?a|none|no|-)$/i.test(v)); return r ? r[1] : ''; };
-    const cat = (ctx.sub && ctx.sub.name) || '', catName = (X.fleetReg && X.fleetReg.cat && X.fleetReg.cat(a.category_id).name) || cat, fam = family(catName + ' ' + (a.description || ''));
+    const cat = (ctx.sub && ctx.sub.name) || '', catName = ((X.tax && X.tax.group && X.tax.group(a.category_id)) || {}).name || (X.fleetReg && X.fleetReg.cat && (X.fleetReg.cat(a.category_id) || {}).name) || cat, fam = family(catName + ' ' + (a.description || ''));
     const keys = KEYS[fam].map(([k, l, re]) => [k, l, k === 'capacity' ? (val(re) || String(a.capacity || '').split(' (')[0]) : val(re)]).filter(([, , v]) => v);
     if (a.year) keys.splice(Math.min(keys.length, 5), 0, ['year', 'Year', String(a.year)]);
     // everything with a date: compliance, dates on the spec, the 3-monthly customer inspection
@@ -52,7 +52,7 @@
     const st = a.status || '', stCol = live ? '#164698' : /available/i.test(st) ? '#15803D' : /vor|workshop/i.test(st) ? '#B91C1C' : '#B45309';
     const hero = a.photo_url || (thumbs[0] && urls[thumbs[0].path]) || '';
     // 12-month strip
-    const m0 = new Date(today().slice(0, 7) + '-01'), months = [...Array(12)].map((_, i) => { const d = new Date(m0); d.setMonth(d.getMonth() + i); return d.toISOString().slice(0, 7); });
+    const y0 = +today().slice(0, 4), mm0 = +today().slice(5, 7) - 1, months = [...Array(12)].map((_, i) => { const t = mm0 + i; return (y0 + Math.floor(t / 12)) + '-' + String(t % 12 + 1).padStart(2, '0'); });
     const inMonth = (d) => { const k = d < today() ? months[0] : d.slice(0, 7); return months.indexOf(k); };
     const util = (ctx.util || []).slice(0, 12).reverse();
     const utilPct = (u) => { const dd = new Date(+u.month.slice(0, 4), +u.month.slice(5, 7), 0).getDate(); return Math.min(100, Math.round((+u.on_hire_days || 0) / dd * 100)); };
@@ -79,7 +79,7 @@
         <div class="card" style="margin:0">
           <h3 style="margin:0 0 8px">What’s due</h3>
           <div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;margin-bottom:8px">${months.map((m, i) => { const its = due.filter((d) => inMonth(d.date) === i), worst = its.length ? Math.min(...its.map((d) => days(d.date))) : null, c = worst == null ? null : col(worst);
-            return `<div title="${esc(its.map((d) => d.what + ' ' + fd(d.date)).join(', '))}" style="text-align:center"><div style="height:26px;border-radius:6px;background:${c ? c[1] : '#F3F5F8'};border:${c ? '2px solid ' + c[0] : '1px solid #E6E9EE'};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:${c ? c[0] : '#9AA3AF'}">${its.length || ''}</div><div style="font-size:10px;color:#5B6472;margin-top:2px">${new Date(m + '-01').toLocaleDateString('en-GB', { month: 'short' })}</div></div>`; }).join('')}</div>
+            return `<div title="${esc(its.map((d) => d.what + ' ' + fd(d.date)).join(', '))}" style="text-align:center"><div style="height:26px;border-radius:6px;background:${c ? c[1] : '#F3F5F8'};border:${c ? '2px solid ' + c[0] : '1px solid #E6E9EE'};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:${c ? c[0] : '#9AA3AF'}">${its.length || ''}</div><div style="font-size:10px;color:#5B6472;margin-top:2px">${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5, 7) - 1]}</div></div>`; }).join('')}</div>
           ${due.length ? due.slice(0, 6).map((d) => { const n = days(d.date), c = col(n); return `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid #EEF0F3;font-size:13px"><span>${ico('certs', 18)} ${esc(d.what)}</span><span style="background:${c[1]};color:${c[0]};border-radius:20px;padding:1px 10px;font-weight:700;white-space:nowrap">${fd(d.date)} · ${n < 0 ? -n + ' days overdue' : n === 0 ? 'today' : 'in ' + n + ' days'}</span></div>`; }).join('')
             : '<div class="small muted">No dates held yet – add MOT, tank test and ADR dates on the Compliance tab or in its spec.</div>'}
         </div>
