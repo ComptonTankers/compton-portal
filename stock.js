@@ -21,14 +21,18 @@
     ST = await all('stock', 'created_at.desc');
     const jobs = await all('jobs', 'created_at.desc');
     JOBS = {}; jobs.forEach((j) => { if (j.stock_id && !JOBS[j.stock_id]) JOBS[j.stock_id] = j; });   // newest job per vehicle
+    FJ = jobs.filter((j) => !j.stock_id && j.status !== 'cancelled');   // fleet unit inspections: off-hire, pre-hire, damage, periodic
+    FA = await api('assets?select=id,unit,reg,category_id,location&active=is.true&order=unit.asc').catch(() => []);
   }
 
+  let FJ = [], FA = [];
   async function page(el) {
     await loadTpls();
     el.innerHTML = X.head('Sales stock', 'Loading…');
     await load();
     const mo = /[?&]open=(\d+)/.exec(location.hash), md = /[?&]dup=(\d+)/.exec(location.hash);
     draw(el, mo ? +mo[1] : null);
+    const mf = /[?&]fj=([0-9a-f-]{36})/.exec(location.hash); if (mf) fleetView(mf[1]);
     if (md) duplicate(ST.find((x) => x.id === +md[1]), el);
     if (mo) setTimeout(() => { const v = $('s_view'); if (v) v.scrollIntoView({ behavior: 'smooth' }); }, 400);
   }
@@ -52,7 +56,7 @@
           <button class="mini" data-dup="${s.id}" title="Make a copy of this vehicle – same details, inspection answers and photos – for another one the same">Duplicate</button>
           <button class="mini" data-delveh="${s.id}" title="Remove this vehicle from sales stock" style="color:#b3261e">✕</button></td></tr>`;
     }).join('');
-    el.innerHTML = X.head('Sales stock', 'Vehicles held for sale and their inspections') +
+    el.innerHTML = X.head('Inspections', 'Fleet unit inspections, and vehicles held for sale with their inspections') +
       X.tiles([{ l: 'Vehicles in sales stock', v: held.length, s: ST.length - held.length + ' sold or moved to hire' },
         { l: 'Stock value at cost', v: gbp(cost), c: 'o' }, { l: 'Asking price total', v: gbp(ask), s: ask && cost ? 'margin ' + gbp(ask - cost) : '', c: 'g' },
         { l: 'Awaiting inspection', v: await_ }, { l: 'Inspections to review', v: toReview, c: toReview ? 'r' : '', s: ready + ' marked for sale' }]) +
@@ -67,7 +71,7 @@
       <div><label>Notes for the person in the yard</label><input id="s_notes"></div><button id="s_add" type="button">Add &amp; create link</button></div><div class="err" id="s_err"></div><div id="s_out"></div></div>` +
       `<div class="card"><h3>Stock</h3><div class="hint">Change status from the dropdown. Cost and asking price save when you leave the box. “Moved to hire fleet” takes it out of sales stock.</div>
       ${ST.length ? `<div class="box2"><table><thead><tr><th>Vehicle</th><th>Type</th><th>Status</th><th class="n">Cost £</th><th class="n">Asking £</th><th>Inspection</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">No vehicles yet. Add the first one above.</div>'}</div><div id="s_view"></div>`;
-    wire(el);
+    wire(el); fleetCard(el);
     if (open) view(open);
   }
 
@@ -224,6 +228,57 @@
         if (al === 'hire' && s.status !== 'moved_to_hire' && host.querySelector('#su_mv').checked) await api('stock?id=eq.' + s.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'moved_to_hire' }) }).catch(() => {});
         m.innerHTML = `<span style="color:#15803D">✓ ${esc(unit)} is set up${al === 'hire' ? ' in the hire fleet' : ' as sales stock'}, with ${pics.length} quote picture${pics.length === 1 ? '' : 's'}.</span> <a href="#/p-asset?u=${a.id}" class="small">Open ${esc(unit)} ›</a>`;
       } catch (er) { m.textContent = 'Could not set it up: ' + er.message; btn.disabled = false; } };
+  }
+
+
+  /* ---------- fleet unit inspections – booked by hand, or automatically: agreement signed → pre-hire, off hire → off-hire,
+     customer 3-monthly flags something or a customer reports a defect → damage ---------- */
+  const SRC = { 'agreement signed': 'Auto – agreement signed', 'off hire': 'Auto – off hire', 'customer 3-monthly': 'Auto – customer 3-monthly', 'defect report': 'Auto – defect reported' };
+  const fmsg = (j) => `${ITL[j.insp_type] || 'Inspection'} for ${j.reg}. Open this link on your phone and follow the steps: ${link(j.id)}`;
+  function fleetCard(el) {
+    const open = FJ.filter((j) => ['assigned', 'in_progress'].includes(j.status)), toRev = FJ.filter((j) => j.status === 'submitted');
+    const rows = FJ.slice(0, 40).map((j) => { const js = JS[j.status] || [j.status, 'b'], late = j.due_date && j.due_date < new Date().toISOString().slice(0, 10) && ['assigned', 'in_progress'].includes(j.status);
+      return `<tr><td>${j.asset_id ? `<a href="#/p-asset?u=${j.asset_id}"><b>${esc(j.reg)}</b></a>` : `<b>${esc(j.reg)}</b>`}<div class="small muted">${esc(j.ref || '')}</div></td>
+        <td>${itPill(j) || '<span class="muted small">–</span>'}</td><td class="small">${esc(SRC[j.source] || (j.source ? j.source : 'Booked by hand'))}<div class="muted">${esc(j.notes || '')}</div></td>
+        <td class="small" style="${late ? 'color:#b3261e;font-weight:700' : ''}">${j.due_date ? new Date(j.due_date).toLocaleDateString('en-GB') : ''}</td><td><span class="pill ${js[1]}">${js[0]}</span></td>
+        <td style="white-space:nowrap">${['assigned', 'in_progress'].includes(j.status) ? `<button class="mini" data-fcopy="${j.id}">Copy link</button> <a class="mini" style="text-decoration:none;display:inline-block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(fmsg(j))}">WhatsApp</a> <button class="mini" data-fcan="${j.id}">Cancel</button>` : ''}
+          ${['submitted', 'reviewed'].includes(j.status) ? `<button class="mini pri2" data-fview="${j.id}">View inspection</button>` : ''}</td></tr>`; }).join('');
+    const c = document.createElement('div'); c.className = 'card'; c.id = 'fj_card';
+    c.innerHTML = `<h3>Fleet unit inspections <span class="small muted" style="font-weight:400">– ${open.length} to do${toRev.length ? ` · <b style="color:#b3261e">${toRev.length} to review</b>` : ''}</span></h3>
+      <div class="hint">Booked for you automatically: a <b>pre-hire</b> when a hire agreement is signed, an <b>off-hire</b> when it ends, and a <b>damage</b> inspection when a customer’s 3-monthly flags something or they report a defect. Each one also puts a to-do on your list. Book any other one here.</div>
+      <div class="form" style="margin-top:8px"><div><label>Fleet unit</label><select id="fj_u"><option value="">Choose…</option>${FA.map((a) => `<option value="${a.id}">${esc(a.unit)}${a.reg && a.reg !== a.unit ? ' · ' + esc(a.reg) : ''}</option>`).join('')}</select></div>
+        <div><label>Inspection type</label><select id="fj_t">${ITYPES.filter(([k]) => k !== 'sales').map(([k, l]) => `<option value="${k}" ${k === 'periodic' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div><label>Due</label><input id="fj_d" type="date" value="${new Date().toISOString().slice(0, 10)}"></div><div><label>Notes for the inspector</label><input id="fj_n"></div>
+        <button id="fj_add" type="button">Book &amp; create link</button></div><div class="err" id="fj_err"></div><div id="fj_out"></div>
+      ${FJ.length ? `<div class="box2" style="margin-top:10px"><table><thead><tr><th>Unit</th><th>Type</th><th>Why</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">No fleet unit inspections yet.</div>'}
+      <div id="fj_view"></div>`;
+    const anchor = el.querySelector('.card'); (anchor || el).insertAdjacentElement(anchor ? 'beforebegin' : 'beforeend', c);
+    c.querySelector('#fj_add').onclick = async () => { const a = FA.find((x) => x.id == c.querySelector('#fj_u').value), e = c.querySelector('#fj_err'); if (!a) { e.textContent = 'Choose the unit.'; return; }
+      try { e.textContent = ''; const id = crypto.randomUUID(), ty = c.querySelector('#fj_t').value;
+        const [j] = await api('jobs', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ id, ref: 'J' + Date.now().toString(36).toUpperCase(), vehicle_type: (a.category_id && X.tax && X.tax.qset(a.category_id)) || 'general', reg: a.unit, location: a.location || null, notes: c.querySelector('#fj_n').value.trim() || null, due_date: c.querySelector('#fj_d').value || null, status: 'assigned', insp_type: ty, asset_id: a.id, source: null }) });
+        FJ.unshift(j); c.remove(); fleetCard(el); const o = $('fj_out'), m = fmsg(j);
+        o.innerHTML = `<div class="hint" style="margin-top:8px">Link for ${esc(a.unit)}:</div><input readonly value="${esc(link(j.id))}" onclick="this.select()"><div style="margin-top:6px;display:flex;gap:8px"><button class="mini" id="fj_cp">Copy message</button><a class="mini" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(m)}">WhatsApp</a></div>`;
+        $('fj_cp').onclick = async () => { try { await navigator.clipboard.writeText(m); $('fj_cp').textContent = 'Copied ✓'; } catch (er) { prompt('Copy this message', m); } };
+      } catch (er) { e.textContent = 'Could not book it: ' + er.message; } };
+    c.querySelectorAll('[data-fcopy]').forEach((b) => b.onclick = async () => { const j = FJ.find((x) => x.id === b.dataset.fcopy); try { await navigator.clipboard.writeText(fmsg(j)); b.textContent = 'Copied ✓'; } catch (e) { prompt('Copy this message', fmsg(j)); } });
+    c.querySelectorAll('[data-fcan]').forEach((b) => b.onclick = async () => { if (!confirm('Cancel this inspection request?')) return; try { await api('jobs?id=eq.' + b.dataset.fcan, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) }); FJ = FJ.filter((x) => x.id !== b.dataset.fcan); c.remove(); fleetCard(el); } catch (e) { alert(e.message); } });
+    c.querySelectorAll('[data-fview]').forEach((b) => b.onclick = () => fleetView(b.dataset.fview));
+  }
+  async function fleetView(id) {
+    const j = FJ.find((x) => x.id === id) || (await api('jobs?select=*&id=eq.' + id).catch(() => []))[0], box = $('fj_view'); if (!j || !box) return;
+    const d = j.data || {}, ph = (d.photos || []).filter((x) => x.path && x.status !== 'skip' && x.status !== 'skipped'), df = (d.defects || []).filter((x) => x && (x.text || x.note || x.desc || x.label || x.path));
+    const rows = (d.rows || []).filter((r) => r && r[0] !== 'Job'); let sec = '';
+    box.innerHTML = `<div class="card" style="margin-top:12px;border:2px solid #082956"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline">
+        <div><h3 style="margin:0">${esc(ITL[j.insp_type] || 'Inspection')} – ${esc(j.reg)}</h3><div class="hint">${esc(j.ref || '')}${j.submitted_at ? ' · submitted ' + new Date(j.submitted_at).toLocaleDateString('en-GB') : ''}${j.notes ? ' · ' + esc(j.notes) : ''}</div></div>
+        <div style="display:flex;gap:8px">${j.asset_id ? `<a href="#/p-asset?u=${j.asset_id}" class="mini" style="text-decoration:none">Open ${esc(j.reg)} ›</a>` : ''}${j.status !== 'reviewed' ? '<button class="mini pri2" id="fv_ok">Mark as reviewed</button>' : '<span class="pill g">Reviewed</span>'}<button class="mini" id="fv_x">Close</button></div></div>
+      ${df.length ? `<div style="margin-top:8px;background:#FEF2F2;border-radius:8px;padding:8px 10px"><b style="color:#b3261e">${df.length} defect${df.length > 1 ? 's' : ''}</b><ul style="margin:4px 0 0 18px">${df.map((x) => `<li>${esc(x.text || x.note || x.desc || x.label || 'Photo')}</li>`).join('')}</ul></div>` : '<div class="small" style="margin-top:8px;color:#15803D">No defects recorded.</div>'}
+      <div id="fv_ph" class="phg" style="margin-top:10px">${ph.length ? '<div class="small muted">Loading photos…</div>' : '<div class="small muted">No photos.</div>'}</div>
+      ${rows.length ? `<details style="margin-top:10px"><summary class="small" style="cursor:pointer;font-weight:700">Answers (${rows.length})</summary><div class="box2"><table>${rows.map(([g, l, v]) => { const h = g !== sec ? `<tr><th colspan="2">${esc(g)}</th></tr>` : ''; sec = g; return h + `<tr><td class="small">${esc(l)}</td><td class="small">${esc(v)}</td></tr>`; }).join('')}</table></div></details>` : ''}</div>`;
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('fv_x').onclick = () => { box.innerHTML = ''; };
+    const ok = $('fv_ok'); if (ok) ok.onclick = async () => { try { await api('jobs?id=eq.' + j.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'reviewed', reviewed_at: new Date().toISOString() }) }); j.status = 'reviewed'; ok.outerHTML = '<span class="pill g">Reviewed</span>'; } catch (e) { alert(e.message); } };
+    if (ph.length) { const urls = {}; await Promise.all([...ph, ...df.filter((x) => x.path)].map(async (x) => { urls[x.path] = await fileUrl(x.path).catch(() => null); }));
+      $('fv_ph').innerHTML = [...df.filter((x) => x.path).map((x) => ({ path: x.path, label: 'Defect – ' + (x.text || x.note || x.desc || '') })), ...ph].map((x) => `<figure>${urls[x.path] ? `<a href="${esc(urls[x.path])}" target="_blank"><img src="${esc(urls[x.path])}" alt=""></a>` : '<div class="phs">–</div>'}<figcaption class="small">${esc(x.label || x.key || '')}</figcaption></figure>`).join(''); }
   }
 
   async function view(stockId) {
