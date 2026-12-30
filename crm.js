@@ -259,7 +259,7 @@
   // =====================================================================================
   const openCust = (k, name) => { const h = '#/p-crm?c=' + encodeURIComponent(k); if (name) sessionStorage.setItem('ct_cname_' + k, String(name).trim()); if (location.hash === h) X.routes['p-crm']($('main')); else location.hash = h; };
   const ACT = ['Call', 'Email', 'Meeting', 'Site visit', 'Note', 'Rate review'];
-  const DOCK = ['Insurance certificate', 'O-licence', 'Signed hire agreement', 'Credit application', 'Terms of business', 'Purchase order', 'Other'];
+  const DOCK = ['Motor insurance', 'Insurance certificate', 'O-licence', 'Signed hire agreement', 'Credit application', 'Terms of business', 'Purchase order', 'Other'];
   let PX = { k: null };   // the extra data for the open customer page
   const xeroCall = async (action, body) => { const s = await X.session(), cfg = window.SUPABASE_CONFIG;
     const r = await fetch(cfg.url + '/functions/v1/xero', { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action }, body || {})) });
@@ -311,13 +311,14 @@
       `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><a class="mini pri2" style="text-decoration:none" href="#/p-quotes?div=hire&cust=${encodeURIComponent(c.name)}">+ Hire quote</a><a class="mini pri2" style="text-decoration:none" href="#/p-quotes?div=sales&cust=${encodeURIComponent(c.name)}">+ Sales quote</a>
         <button class="mini" id="cx_log">+ Log a call, email or meeting</button><button class="mini" id="cx_mail">✉ Email</button><button class="mini" id="cx_task">+ Follow-up</button><button class="mini" id="cx_doc">+ Document</button></div>` +
       X.tiles(tl) + (expDocs.length ? `<div class="card" style="border-left:4px solid #F15C16"><b>Documents expiring:</b> ${expDocs.map((d) => `${esc(d.kind || d.name)} – ${d.expires < t ? '<b style="color:#b3261e">expired ' + fd(d.expires) + '</b>' : 'expires ' + fd(d.expires)}`).join(' · ')}</div>` : '') +
-      `<div id="cx_box"></div><div id="cx_tabs"></div>`;
+      `<div id="cx_ins"></div><div id="cx_box"></div><div id="cx_tabs"></div>`;
     const tabs = [['overview', 'Overview'], ['activity', 'Activity (' + timeline(c).length + ')'], ['quotes', 'Quotes & deals (' + PX.q.length + ')'], ['hire', 'Contracts & agreements'], ['money', 'Invoices & balance'], ['docs', 'Documents (' + PX.docs.length + ')'], ['details', 'Details & contacts']];
     const R = { overview: tabOverview, activity: tabActivity, quotes: tabQuotes, hire: tabHire, money: tabMoney, docs: tabDocs, details: (p) => { p.innerHTML = '<div id="cr_panel"></div>'; panel(el, c); } };
     const host = $('cx_tabs'), draw2 = () => { host.innerHTML = `<div class="pv-tabs">${tabs.map(([id, l]) => `<button data-t="${id}" class="${id === PTAB ? 'on' : ''}">${l}</button>`).join('')}</div><div class="pv-pane" id="cx_pane"></div>`;
       host.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { PTAB = b.dataset.t; draw2(); })); try { R[PTAB]($('cx_pane'), c, el); } catch (e) { $('cx_pane').innerHTML = '<div class="hint">Could not draw this tab: ' + esc(e.message) + '</div>'; } };
     draw2();
     const re = async () => { await load(); await cpage(el, k); };
+    if (X.insurance) X.insurance.card($('cx_ins'), c.name, re);
     $('cx_log').onclick = () => logBox(c, re); $('cx_mail').onclick = () => mailBox(c, re, null); $('cx_task').onclick = () => taskBox(c, re); $('cx_doc').onclick = () => { PTAB = 'docs'; draw2(); setTimeout(() => { const f = $('dc_file'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50); };
     if (PX.xero === undefined) { PX.xero = null; xeroCall('customer', { name: c.name }).then((x) => { PX.xero = x; if (PAGE === k && x.connected && x.contact) cpage(el, k); }).catch(() => { PX.xero = { connected: false, error: true }; }); }
   }

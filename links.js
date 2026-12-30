@@ -32,8 +32,28 @@
       a.append(pi, tx, ar);
     });
   }
+  /* TABS: every tab strip (.pv-tabs) is shown as big, clear buttons with a symbol for what's behind each one */
+  const TAB = [[/defect/i, 'condition'], [/overview|summary/i, 'map'], [/activit|timeline|log/i, 'phone'], [/quote|deal|pipeline/i, 'answers'], [/contract|agreement|terms/i, 'terms'],
+    [/invoice|balance|money|billing|cost|financ|£|value|p&l|cash/i, 'money'], [/document|cert|insurance|file/i, 'certs'], [/detail|contact|people|customer/i, 'contact'],
+    [/hire history|history|utilis/i, 'year'], [/deliver|return|check|inspect/i, 'tick'], [/workshop|works|maint/i, 'workshop'], [/complian|due|calendar|expir/i, 'calendar'],
+    [/guide|question|help/i, 'answers'], [/spec|photo|picture/i, 'capacity'], [/status/i, 'year'], [/map|yard|site/i, 'map'], [/sales|stock|export/i, 'export'], [/park/i, 'map'], [/email|mail/i, 'mail']];
+  const tabIcon = (t) => { for (const [re, k] of TAB) if (re.test(t)) return k; return 'pin'; };
+  const st2 = document.createElement('style');
+  st2.textContent = '#main .pv-tabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:0!important;margin:4px 0 14px!important;padding:6px;background:#EEF3FB;border-radius:14px}'
+    + '#main .pv-tabs button{display:inline-flex!important;align-items:center;gap:8px;background:#fff!important;border:1.5px solid #D5DEEC!important;border-radius:10px!important;padding:7px 14px 7px 7px!important;margin:0!important;font:700 14px inherit!important;color:#082956!important;cursor:pointer;box-shadow:0 1px 2px rgba(8,41,86,.06)}'
+    + '#main .pv-tabs button:hover{border-color:#164698!important}'
+    + '#main .pv-tabs button.on{background:#082956!important;border-color:#082956!important;color:#fff!important;box-shadow:inset 0 -3px 0 #F15C16,0 2px 6px rgba(8,41,86,.25)}'
+    + '#main .pv-tabs .pti{width:26px;height:26px;border-radius:8px;background:#EEF3FB;display:inline-flex;align-items:center;justify-content:center;flex:none}'
+    + '#main .pv-tabs button.on .pti{background:#fff}#main .pv-tabs .pti svg{width:20px;height:20px;display:block}';
+  document.head.appendChild(st2);
+  function tabs(root) {
+    root.querySelectorAll('.pv-tabs button:not([data-pt])').forEach((b) => {
+      b.dataset.pt = '1'; const I = window.PACK_ICONS || {}, ic = I[tabIcon(b.textContent || '')]; if (!ic) return;
+      const s = document.createElement('span'); s.className = 'pti'; s.setAttribute('aria-hidden', 'true'); s.innerHTML = ic.svg; b.prepend(s);
+    });
+  }
   const main = document.getElementById('main'); if (!main) return;
   let q = false;
-  new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; enhance(main); }); }).observe(main, { childList: true, subtree: true });
-  enhance(main);
+  new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; enhance(main); tabs(main); }); }).observe(main, { childList: true, subtree: true });
+  enhance(main); tabs(main);
 })();

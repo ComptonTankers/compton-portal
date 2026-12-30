@@ -125,14 +125,22 @@
         { l: 'Still committed', v: g0(M.committed), s: M.endBy ? 'to ' + fd(M.endBy) + (M.nlab ? ' · ' + M.nlab.replace(/ \(assumed.*/, '*') : '') : 'nothing left', c: 'o' },
         { l: 'Total contract value', v: g0(totalVal), s: 'earned + not invoiced + committed' },
         { l: 'Deposit', v: depAmt ? g0(depAmt) : '–', s: depAmt ? (depPaid ? 'paid – held' : depInv ? 'invoiced, not paid' : 'not invoiced yet') : 'none on this contract', c: depAmt && !depPaid ? 'r' : '' }]) +
-      `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="color:#082956">Through the contract</b><span class="small muted">${esc(pctLab)}</span></div>
-        ${pct != null ? `<div style="height:14px;background:#EEF2F7;border-radius:8px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#082956,#164698)"></div></div><div style="display:flex;justify-content:space-between" class="small muted"><span>${fd(M.startD)}</span><span>${fd(M.fixedEnd)}</span></div>` : ''}
+      '<div id="ct_ins"></div>' +
+      `<div class="card">${pct != null ? `<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+          <div style="display:flex;align-items:baseline;gap:6px"><span style="font-size:44px;font-weight:800;color:#082956;line-height:1">${Math.round(pct)}%</span><span style="font-weight:700;color:#5B6472">through the ${ag && ag.rolls !== false ? 'minimum term' : 'term'}</span></div>
+          <div style="background:${t < M.fixedEnd && days(t, M.fixedEnd) <= 90 ? '#FFF7ED;border:2px solid #F15C16' : '#EEF3FB;border:2px solid #164698'};border-radius:12px;padding:6px 14px;text-align:center"><div style="font-size:28px;font-weight:800;color:${t < M.fixedEnd && days(t, M.fixedEnd) <= 90 ? '#C2410C' : '#082956'};line-height:1.1">${t < M.fixedEnd ? days(t, M.fixedEnd) : 0}</div><div class="small" style="font-weight:700">days left</div></div>
+          <div class="small muted" style="flex:1;min-width:180px">${t < M.fixedEnd ? (ag && ag.rolls !== false ? 'Minimum term ends ' : 'Ends ') + '<b style="color:#082956">' + fd(M.fixedEnd) + '</b>' + (ag && ag.rolls !== false ? ' – then rolls on with ' + esc(M.nlab || 'notice') : '') : 'Term finished ' + fd(M.fixedEnd) + (ag && ag.rolls !== false ? ' – now rolling' : '')}</div></div>
+          <div style="position:relative;height:22px;background:#EEF2F7;border-radius:11px;overflow:hidden;margin-top:10px"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#082956,#164698)"></div><span style="position:absolute;left:${Math.min(94, Math.max(1, pct - 5))}%;top:3px;font:800 12px inherit;color:#fff">${pct >= 8 ? Math.round(pct) + '%' : ''}</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:600" class="small"><span>Started ${fd(M.startD)}</span><span>${fd(M.fixedEnd)}</span></div>`
+        : `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><span style="font-size:26px;font-weight:800;color:#082956">Rolling</span><span class="small muted">${esc(pctLab)}</span></div>`}
+
         ${M.nlab && /assumed/.test(M.nlab) ? '<div class="small muted" style="margin-top:6px">* No notice period is set on this contract, so the committed value assumes ' + esc(M.nlab.replace(/ notice.*/, '')) + ' notice.</div>' : ''}
         <div id="ct_chart" style="margin-top:12px"></div></div>
       <div class="row"><div id="ct_units"></div><div id="ct_due"></div></div>
       <div class="card"><h3>Invoices</h3><div id="ct_inv"></div></div>
       <div class="row"><div class="card"><h3>Delivery, returns &amp; inspections</h3><div id="ct_chk"></div></div><div class="card"><h3>Documents</h3><div id="ct_docs"></div></div></div>
       <div class="card"><h3>Deposit &amp; terms</h3><div id="ct_terms"></div></div>`;
+    if (X.insurance) X.insurance.card($('ct_ins'), cust, null, { compact: true });
     if ($('ct_pdf')) $('ct_pdf').onclick = () => (X.agreements && X.agreements.pdf ? X.agreements.pdf(ag, !!ag.signed_at) : alert('Open it from the Agreements page.'));
 
     /* -- month by month: invoiced (navy), clocked up this month (orange), committed (pale) -- */
@@ -149,10 +157,12 @@
       if (rNow && M.live.length && M.endBy) { const e = iso(new Date(Date.UTC(Math.floor(rNow.k / 12), rNow.k % 12 + 1, 0))), to = e < M.endBy ? e : M.endBy; if (to > t) rNow.com = days(t, to) * dayRate(M.monthly); }
       const max = Math.max(1, ...rows.map((r) => r.inv + r.acc + r.com)), W = 100 / rows.length;
       $('ct_chart').innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap" class="small"><b style="color:#082956">Month by month</b><span><i style="display:inline-block;width:10px;height:10px;background:#082956;border-radius:2px"></i> Invoiced</span><span><i style="display:inline-block;width:10px;height:10px;background:#F15C16;border-radius:2px"></i> Clocked up, not invoiced</span><span><i style="display:inline-block;width:10px;height:10px;background:#C9D6EA;border-radius:2px"></i> Committed</span></div>
-        <svg viewBox="0 0 100 44" preserveAspectRatio="none" style="width:100%;height:150px;display:block;margin-top:4px">${rows.map((r, i) => { const x = i * W + W * 0.15, w = W * 0.7, h1 = r.inv / max * 40, h2 = r.acc / max * 40, h3 = r.com / max * 40; let y = 42;
-          const seg = (h, c, tip) => { if (h <= 0) return ''; y -= h; return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"><title>${lab(r.k)} – ${tip}</title></rect>`; };
-          return seg(h1, '#082956', 'invoiced ' + g0(r.inv)) + seg(h2, '#F15C16', 'not invoiced ' + g0(r.acc)) + seg(h3, '#C9D6EA', 'committed ' + g0(r.com)) + (r.k === ym(mNow) ? `<rect x="${i * W}" y="0" width="${W}" height="44" fill="none" stroke="#F15C16" stroke-width="0.25" stroke-dasharray="1 1"/>` : ''); }).join('')}
-          <line x1="0" y1="42" x2="100" y2="42" stroke="#CBD5E1" stroke-width="0.3"/></svg>
+        <div style="display:flex;align-items:flex-end;gap:3px;height:190px;margin-top:6px;border-bottom:1px solid #CBD5E1">${rows.map((r) => { const tot = r.inv + r.acc + r.com, now = r.k === ym(mNow);
+          const kf = (v) => (v >= 1000 ? '£' + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : '£' + Math.round(v));
+          const seg = (v, c, fg, tip) => { if (v <= 0) return ''; const h = v / max * 160; return `<div title="${lab(r.k)} – ${tip} ${g0(v)}" style="height:${h}px;background:${c};color:${fg};font:700 10px inherit;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap">${h >= 14 ? kf(v) : ''}</div>`; };
+          return `<div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;height:100%;${now ? 'outline:1.5px dashed #F15C16;outline-offset:1px;border-radius:3px' : ''}">
+            <div style="font:700 10px inherit;color:#082956;text-align:center;white-space:nowrap;overflow:hidden;margin-bottom:2px">${tot && tot / max * 160 < 14 ? kf(tot) : ''}</div>
+            <div style="display:flex;flex-direction:column-reverse;border-radius:4px 4px 0 0;overflow:hidden">${seg(r.inv, '#082956', '#fff', 'invoiced')}${seg(r.acc, '#F15C16', '#fff', 'clocked up, not invoiced')}${seg(r.com, '#C9D6EA', '#082956', 'committed')}</div></div>`; }).join('')}</div>
         <div style="display:grid;grid-template-columns:repeat(${rows.length},1fr)" class="small muted">${rows.map((r, i) => `<span style="text-align:center;font-size:10px">${rows.length > 14 && i % 2 ? '' : lab(r.k)}</span>`).join('')}</div>`; })();
 
     /* -- units -- */
