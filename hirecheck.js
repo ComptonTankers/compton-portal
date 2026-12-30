@@ -133,6 +133,32 @@
     await form(el, H);
   };
 
+  /* SEND AS A LINK – the driver or yard does the delivery / return check on their phone with no login (handover/ page).
+     Completing it there does everything completing it here does: starts or ends the hire, books the off-hire inspection,
+     moves the unit to where it was returned, and puts a to-do on the list. */
+  X.hireCheckLink = async function (o) {
+    const tok = () => crypto.randomUUID();
+    let h = o.id ? (await api('hire_checks?select=id,ref,token,status,kind,unit&id=eq.' + o.id))[0] : (await api('hire_checks?select=id,ref,token,status,kind,unit&status=eq.Draft&kind=eq.' + encodeURIComponent(o.kind) + '&asset_id=eq.' + o.asset_id + '&order=id.desc&limit=1').catch(() => []))[0];
+    if (h && h.status !== 'Draft') throw new Error('That check is already complete.');
+    if (!h) { const s = await X.session().catch(() => null);
+      h = (await post('hire_checks', { kind: o.kind, status: 'Draft', asset_id: o.asset_id, unit: o.unit || null, customer: o.customer || null, contract_id: o.contract_id || null, agreement_id: o.agreement_id || null, check_date: today(), items: {}, photos: [], damage: [], charges: [], charges_status: 'None', token: tok(), created_by: (s && s.user && s.user.email) || null }))[0]; }
+    else if (!h.token) { h.token = tok(); await patch('hire_checks?id=eq.' + h.id, { token: h.token, agreement_id: o.agreement_id || undefined }); }
+    else if (o.agreement_id) await patch('hire_checks?id=eq.' + h.id, { agreement_id: o.agreement_id }).catch(() => {});
+    await patch('hire_checks?id=eq.' + h.id, { link_sent_at: new Date().toISOString() }).catch(() => {});
+    return Object.assign(h, { url: new URL('handover/#' + h.token, location.href.split('#')[0]).href });
+  };
+  X.hireCheckLinkBox = async function (o) {
+    let h; try { h = await X.hireCheckLink(o); } catch (e) { alert('Could not make the link: ' + e.message); return; }
+    const off = o.kind === 'Off hire', msg = `${off ? 'Return check' : 'Delivery / collection check'} for ${o.unit}${o.customer ? ' (' + o.customer + ')' : ''}. Open this on your phone, take the photos${off ? ', say where it has been returned to' : ' and get the customer to sign'}: ${h.url}`;
+    const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(8,41,86,.5);z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = `<div style="background:#fff;border-radius:14px;max-width:520px;width:100%;padding:18px"><h3 style="margin:0 0 6px">${off ? 'Return check' : 'Delivery / collection check'} link – ${esc(o.unit)}</h3>
+      <div class="small muted">Send it to the driver or the yard. No login needed – it works on any phone. Completing it ${off ? 'ends the hire, books the off-hire inspection and moves the unit to where it was returned' : 'marks the unit out and starts the hire'}.</div>
+      <input readonly value="${esc(h.url)}" onclick="this.select()" style="width:100%;margin-top:10px"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="pri2" id="hl_cp">Copy message</button><a class="mini" style="text-decoration:none;padding:8px 12px" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">WhatsApp</a><a class="mini" style="text-decoration:none;padding:8px 12px" href="sms:?&body=${encodeURIComponent(msg)}">Text</a><a class="mini" style="text-decoration:none;padding:8px 12px" target="_blank" href="${esc(h.url)}">Open it here</a><button id="hl_x" style="margin-left:auto">Close</button></div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#hl_x').onclick = () => ov.remove(); ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
+    ov.querySelector('#hl_cp').onclick = async (e) => { try { await navigator.clipboard.writeText(msg); e.target.textContent = 'Copied ✓'; } catch (er) { prompt('Copy this message', msg); } };
+  };
   async function form(el, H) {
     if (X.tax && X.tax.load && !(X.tax.locs() || []).length) await X.tax.load().catch(() => {});
     const isOff = H.kind === 'Off hire', done = H.status === 'Complete', dis = done ? 'disabled' : '';
@@ -180,7 +206,7 @@
         return `<div class="card" style="border:2px solid #F15C16;background:#FFF7ED"><h3 style="margin-top:0">Off hire – ${esc(c.customer)}${c.external_ref ? ' · ' + esc(c.external_ref) : ''}</h3><div class="form" style="grid-template-columns:220px 1fr;gap:10px;align-items:end"><div><label style="color:#C2410C;font-weight:800">Final billing date *</label><input type="date" id="hk_fb" value="${esc(H.final_bill || sug)}"></div><div style="grid-column:1/2"><label style="font-weight:800">Returned to *</label><select id="hk_rl"><option value="">Choose…</option>${(X.returnLocs ? X.returnLocs() : []).map((l) => `<option value="${l.id}" ${l.id === (H.ret_loc || c.return_location_id) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
           <div class="small">${c.final_bill_date ? 'Agreed when the off-hire was logged: <b>' + fd(c.final_bill_date) + '</b>.' : c.offhire_notice_end ? 'Their notice ends <b>' + fd(c.offhire_notice_end) + '</b>.' : 'No off-hire notice was logged – check the notice terms before you complete this.'} Completing the check ends this contract on that date, books the off-hire inspection and puts the final invoice on the contract page.</div></div></div>`; })() : ''}
       ${isOff && !done ? `<div class="card"><h3>After the check the unit is</h3><select id="hk_after" style="width:auto">${['Available', 'Inspection', 'Workshop', 'VOR'].map((s) => `<option ${s === (H.unit_after || 'Available') ? 'selected' : ''}>${s}</option>`).join('')}</select> <span class="small muted">Workshop / VOR opens a works order${''} – marked rechargeable when there’s chargeable damage.</span></div>` : ''}
-      <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;z-index:3">${done ? '' : '<button class="pri2" id="hk_save">Save</button><button class="pri2" id="hk_done" style="background:#16A34A;border-color:#16A34A">Complete' + (isOff ? '' : ' – unit on hire') + '</button>'}
+      <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;z-index:3">${done ? '' : '<button class="pri2" id="hk_save">Save</button><button id="hk_link" title="Let the driver or yard do it on their phone">📲 Send as a link</button><button class="pri2" id="hk_done" style="background:#16A34A;border-color:#16A34A">Complete' + (isOff ? '' : ' – unit on hire') + '</button>'}
         <button id="hk_pdf">${isOff ? 'Off-hire report (PDF)' : 'Delivery note (PDF)'}</button>
         ${done && isOff && H.charges_status === 'To invoice' ? '<button class="mini" id="hk_inv">Mark charges invoiced</button><button class="mini" id="hk_waive">Waive charges</button>' : ''}
         ${done ? '<button class="mini" id="hk_reopen" style="margin-left:auto">Re-open</button>' : ''}<span id="hk_m" class="small muted"></span></div>`;
@@ -282,6 +308,7 @@
         Object.assign(H, extra || {}); m('Saved ✓'); if (redraw) form(el, H); return true; } catch (e) { m('Could not save: ' + e.message); return false; }
     }
     if ($('hk_save')) $('hk_save').onclick = () => save();
+    if ($('hk_link')) $('hk_link').onclick = async () => { if (!(await save(false))) return; X.hireCheckLinkBox({ id: H.id, kind: H.kind, asset_id: H.asset_id, unit: H.unit || (a && a.unit), customer: H.customer, contract_id: H.contract_id, agreement_id: H.agreement_id }); };
     if ($('hk_done')) $('hk_done').onclick = async () => {
       read(); const miss = [];
       if (!H.asset_id) miss.push('the unit'); if (!SLOTS.slice(0, 4).every(([k]) => ph(k))) miss.push('the four photos all round'); if (!H.customer_signature && !isOff) miss.push('the customer’s signature');

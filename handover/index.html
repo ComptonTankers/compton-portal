@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Compton Tankers – delivery / return check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#082956;--orange:#F15C16;--grey:#6B7280;--line:#E6E9EE}
+  *{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:var(--navy);background:#F3F5F8}
+  header{background:#fff;border-bottom:3px solid var(--orange);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;z-index:5}
+  header img{height:34px}header span{color:var(--grey);font-size:13px;text-align:right}
+  main{max-width:640px;margin:0 auto;padding:14px}
+  .card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(8,41,86,.08);padding:16px;margin-bottom:12px}
+  h1{font-size:21px;margin:0 0 4px}h2{font-size:18px;margin:0 0 6px}.muted{color:var(--grey);font-size:14px}
+  .unit{display:flex;gap:12px;align-items:center}.unit img{width:120px;max-height:80px;object-fit:contain;border-radius:8px;background:#fff}
+  input[type=text],input[type=number],select,textarea{width:100%;padding:11px 12px;border:1px solid #CBD2DC;border-radius:8px;font:16px Poppins,Arial,sans-serif;color:var(--navy);background:#fff}
+  label.l{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  button{font:600 15px Poppins,Arial,sans-serif;border-radius:9px;border:2px solid var(--navy);background:#fff;color:var(--navy);padding:10px 16px;cursor:pointer}
+  button.go{background:var(--orange);border-color:var(--orange);color:#fff;font-size:17px;padding:13px 22px;width:100%}button:disabled{opacity:.5}
+  .seg{display:flex;gap:8px}.seg button{flex:1;border-width:1px;border-color:#CBD2DC}.seg button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+  .q{border-top:1px solid var(--line);padding:10px 0}.q .t{font-size:15px;margin-bottom:6px}
+  .yn{display:flex;gap:8px}.yn button{flex:1;padding:10px 6px;border-width:1px;border-color:#CBD2DC;font-weight:600;font-size:14px}
+  .yn button.y.on{background:#16A34A;border-color:#16A34A;color:#fff}.yn button.n.on{background:#DC2626;border-color:#DC2626;color:#fff}.yn button.na.on{background:#64748B;border-color:#64748B;color:#fff}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ph{border:2px dashed #9AA7BA;border-radius:12px;padding:10px;text-align:center;background:#FAFBFC;font-size:13px;font-weight:600}
+  .ph.done{border-style:solid;border-color:#16A34A}.ph img{width:100%;height:110px;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
+  .ph label{display:block;cursor:pointer;padding:8px 4px}.ph input{display:none}.ph .s{font-size:11px;color:var(--grey);font-weight:400}
+  .dm{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:80px 1fr;gap:8px}.dm label.p{aspect-ratio:1;background:#F1F4F8;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;font-size:24px}
+  .dm label.p img{width:100%;height:100%;object-fit:cover}.dm input[type=file]{display:none}
+  canvas{width:100%;height:170px;border:1px dashed #94A3B8;border-radius:8px;background:#fff;touch-action:none;display:block}
+  .err{color:#B91C1C;font-size:14px;margin-top:8px}.ok{font-size:44px}.c{text-align:center}
+  footer{color:var(--grey);font-size:11px;text-align:center;padding:14px}
+</style></head>
+<body>
+<header><img src="../assets/compton-logo.png" alt="Compton Tankers"><span id="hd">Unit check</span></header>
+<main id="app"><div class="card c muted">Loading…</div></main>
+<footer>Compton Tankers · a trading name of Tanker Rent UK Ltd · 01525 371 707</footer>
+<script>
+(function(){
+  const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
+  const T=(location.hash||'').replace(/^#\/?/,'').trim(), app=document.getElementById('app'), $=(i)=>document.getElementById(i);
+  const esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const rpc=(fn,body)=>fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async(r)=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.hint))||('error '+r.status));return j;});
+  const fail=(m)=>{app.innerHTML=`<div class="card c"><h2>${esc(m)}</h2><p class="muted">Please call Compton Tankers on 01525 371 707 and we will send you a new link.</p></div>`;};
+  const SLOTS=[['front','Front',1],['rear','Rear',1],['nearside','Nearside (left)',1],['offside','Offside (right)',1],['plate','Hubometer / odometer'],['fuel','Fuel gauge'],['tank','Tank top, valves & hoses'],['tyres','Tyres']];
+  const ITEMS=['Tyres and wheel nuts','Lights, reflectors and markings','Brakes, air and electrical lines','Bodywork, mudguards and bumpers','Tank, valves, hoses and couplings','Pump / PTO (if fitted)','Tank clean and empty','Fire extinguisher','Spill kit','Documents on board (MOT, ADR, tank test)','Number plate'];
+  const FUEL=['Full','3/4','1/2','1/4','Empty','Not applicable'];
+  let C=null, D=null, timer=null, sig=null, sigDirty=false; const thumbs={};
+  if(!/^[0-9a-f-]{36}$/i.test(T)) return fail('This check link is not complete');
+  rpc('hcheck_get',{t:T}).then((c)=>{ if(!c) return fail('This check link is not valid any more'); C=c; const off=c.kind==='Off hire';
+    $('hd').textContent=off?'Return check':'Delivery / collection check'; document.title='Compton Tankers – '+(off?'return check':'delivery check')+' '+(c.unit||'');
+    if(c.status!=='Draft') return done(null);
+    D={items:c.items||{},photos:c.photos||[],damage:c.damage||[],mileage:c.mileage??'',fuel:c.fuel||'',location:c.location||'',notes:c.notes||'',driver_name:c.driver_name||'',customer_name:c.customer_name||'',how:c.how||'Collected',ret_loc:c.ret_loc||''};
+    form(); }).catch((e)=>fail('Could not open the check: '+e.message));
+  const payload=()=>{ const items=Object.assign({},D.items); if(C.kind!=='Off hire') items._how={v:D.how}; return {items,photos:D.photos,damage:D.damage,mileage:D.mileage,fuel:D.fuel,location:D.location,notes:D.notes,driver_name:D.driver_name,customer_name:D.customer_name,customer_signature:sigDirty&&sig?sig.toDataURL('image/png'):'',ret_loc:D.ret_loc}; };
+  const persist=()=>{ clearTimeout(timer); timer=setTimeout(()=>{ const p=payload(); delete p.customer_signature; rpc('hcheck_save',{t:T,p}).catch(()=>{}); },800); };
+  function shrink(f){ return new Promise((res,rej)=>{ const img=new Image(), u=URL.createObjectURL(f); img.onload=()=>{ const m=1280,s=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas'); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s); c.getContext('2d').drawImage(img,0,0,c.width,c.height); c.toBlob((b)=>b?res(b):rej(new Error('photo')),'image/jpeg',.72); }; img.onerror=()=>rej(new Error('Could not read that photo')); img.src=u; }); }
+  async function up(f,name){ const blob=await shrink(f), path=`hirechecks/${T}/${name}-${Date.now().toString(36)}.jpg`;
+    const r=await fetch(CFG.url+'/storage/v1/object/inspections/'+path,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'image/jpeg'},body:blob});
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.message||('upload failed '+r.status));} thumbs[path]=URL.createObjectURL(blob); return path; }
+  const keep=()=>{ ['f_mil','f_loc','f_notes','f_drv','f_cust'].forEach((i)=>{ const e=$(i); if(e) D[{f_mil:'mileage',f_loc:'location',f_notes:'notes',f_drv:'driver_name',f_cust:'customer_name'}[i]]=e.value; }); if($('f_fuel')) D.fuel=$('f_fuel').value; if($('f_ret')) D.ret_loc=$('f_ret').value; };
+  function form(){
+    const off=C.kind==='Off hire', ph=(s)=>D.photos.find((p)=>p.slot===s);
+    app.innerHTML=`<div class="card"><div class="unit">${C.photo_url?`<img src="${esc(C.photo_url)}" alt="">`:''}<div><h1>${esc(C.unit)}${C.reg&&C.reg!==C.unit?' · '+esc(C.reg):''}</h1><div class="muted">${esc(C.description||'')}</div><div class="muted">${esc(C.customer||'')}${C.agreement?' · '+esc(C.agreement):''}</div></div></div>
+      <p class="muted" style="margin:10px 0 0">${off?'The unit is back. Go all round it, take the photos, note any damage and where it has been returned to.':'Go all round the unit with the driver or the customer, take the photos, note anything already damaged, then they sign on this phone.'} Progress is saved as you go.</p></div>
+      <div class="card"><h2>1. ${off?'Where it is':'How it’s going out'}</h2>
+        ${off?`<label class="l">Returned to *</label><select id="f_ret"><option value="">Choose…</option>${(C.locations||[]).map((l)=>`<option value="${l.id}" ${String(l.id)===String(D.ret_loc)?'selected':''}>${esc(l.name)}</option>`).join('')}</select>`
+          :`<div class="seg">${['Collected','Delivered'].map((x)=>`<button type="button" data-how="${x}" class="${D.how===x?'on':''}">${x==='Collected'?'Collected by them':'Delivered by us'}</button>`).join('')}</div><label class="l">${D.how==='Delivered'?'Delivered to':'Collected from'}</label><input type="text" id="f_loc" value="${esc(D.location)}" placeholder="Site address, or our yard">`}</div>
+      <div class="card"><h2>2. Photos</h2><div class="grid">${SLOTS.map(([k,l,req])=>{ const p=ph(k); return `<div class="ph ${p?'done':''}">${p&&thumbs[p.path]?`<img src="${thumbs[p.path]}" alt="">`:''}<label>${p?'✓ ':''}${esc(l)}${req?'':'<div class="s">if you can</div>'}<input type="file" accept="image/*" capture="environment" data-ph="${k}"></label><div class="s" id="ps_${k}"></div></div>`; }).join('')}</div></div>
+      <div class="card"><h2>3. Checks</h2>${ITEMS.map((t)=>{ const v=(D.items[t]||{}).v; return `<div class="q"><div class="t"><b>${esc(t)}</b></div><div class="yn" data-q="${esc(t)}">${[['OK','OK','y'],['Fault','Fault','n'],['N/A','N/A','na']].map(([val,l,c])=>`<button type="button" class="${c} ${v===val?'on':''}" data-v="${val}">${l}</button>`).join('')}</div>${v==='Fault'?`<input type="text" data-note="${esc(t)}" value="${esc((D.items[t]||{}).note||'')}" placeholder="What’s wrong?" style="margin-top:6px">`:''}</div>`; }).join('')}</div>
+      <div class="card"><h2>4. Readings</h2><label class="l">Hubometer / odometer</label><input type="number" inputmode="numeric" id="f_mil" value="${esc(D.mileage)}">
+        <label class="l">Fuel level</label><select id="f_fuel"><option value="">–</option>${FUEL.map((f)=>`<option ${f===D.fuel?'selected':''}>${f}</option>`).join('')}</select></div>
+      <div class="card"><h2>5. Damage</h2><div class="muted">${off?'Anything new since it went out – take a photo of each.':'Anything already damaged before it goes – take a photo of each so nobody is charged for it later.'}</div>
+        <div id="dmg">${D.damage.map((d,i)=>`<div class="dm"><label class="p">${d.photo&&thumbs[d.photo]?`<img src="${thumbs[d.photo]}" alt="">`:d.photo?'✓':'📷'}<input type="file" accept="image/*" capture="environment" data-dp="${i}"></label><div><input type="text" data-d="${i}" data-k="where" value="${esc(d.where||'')}" placeholder="Where (e.g. nearside rear)"><input type="text" data-d="${i}" data-k="desc" value="${esc(d.desc||'')}" placeholder="What (dent, scrape, broken light…)" style="margin-top:6px"><a href="#" data-rd="${i}" class="muted" style="font-size:13px">Remove</a></div></div>`).join('')||'<div class="muted" style="margin-top:6px">None so far.</div>'}</div>
+        <button type="button" id="adddmg" style="margin-top:8px">+ Add damage</button></div>
+      <div class="card"><h2>6. ${off?'Finish':'Sign'}</h2><label class="l">${off?'Your name':'Driver / staff name'}</label><input type="text" id="f_drv" value="${esc(D.driver_name)}">
+        ${off?'':`<label class="l">Customer’s name</label><input type="text" id="f_cust" value="${esc(D.customer_name)}"><label class="l">Customer’s signature</label><canvas id="sig" width="600" height="200"></canvas><button type="button" id="sigclr" style="margin-top:6px;font-size:13px;padding:6px 10px">Clear</button>`}
+        <label class="l">Notes</label><textarea id="f_notes" rows="2">${esc(D.notes)}</textarea>
+        <div style="margin-top:14px"><button class="go" id="go">${off?'Complete return check':'Complete – unit '+(D.how==='Delivered'?'delivered':'collected')}</button></div><div class="err" id="er"></div></div>`;
+    app.querySelectorAll('[data-how]').forEach((b)=>b.onclick=()=>{ keep(); D.how=b.dataset.how; persist(); form(); });
+    app.querySelectorAll('input[data-ph]').forEach((inp)=>inp.onchange=async()=>{ const k=inp.dataset.ph, f=inp.files[0]; if(!f) return; $('ps_'+k).textContent='Saving photo…';
+      try{ keep(); const path=await up(f,k); D.photos=D.photos.filter((p)=>p.slot!==k).concat([{slot:k,path,label:(SLOTS.find((s)=>s[0]===k)||[])[1]}]); persist(); form(); }
+      catch(e){ $('ps_'+k).innerHTML='<span style="color:#B91C1C">Could not save – check your signal and try again.</span>'; } });
+    app.querySelectorAll('.yn').forEach((g)=>g.querySelectorAll('button').forEach((b)=>b.onclick=()=>{ keep(); D.items[g.dataset.q]=Object.assign({},D.items[g.dataset.q]||{},{v:b.dataset.v}); persist(); form(); }));
+    app.querySelectorAll('[data-note]').forEach((t)=>t.oninput=()=>{ D.items[t.dataset.note].note=t.value; persist(); });
+    app.querySelectorAll('[data-d]').forEach((x)=>x.oninput=()=>{ D.damage[+x.dataset.d][x.dataset.k]=x.value; persist(); });
+    app.querySelectorAll('[data-rd]').forEach((a)=>a.onclick=(e)=>{ e.preventDefault(); keep(); D.damage.splice(+a.dataset.rd,1); persist(); form(); });
+    app.querySelectorAll('[data-dp]').forEach((inp)=>inp.onchange=async()=>{ const f=inp.files[0]; if(!f) return; try{ keep(); D.damage[+inp.dataset.dp].photo=await up(f,'damage'); persist(); form(); }catch(e){ alert('Could not save the photo – check your signal.'); } });
+    $('adddmg').onclick=()=>{ keep(); D.damage.push({where:'',desc:'',chargeable:off}); persist(); form(); };
+    ['f_mil','f_loc','f_notes','f_drv','f_cust','f_fuel','f_ret'].forEach((i)=>{ const e=$(i); if(e) e.oninput=e.onchange=()=>{ keep(); persist(); }; });
+    if($('sig')){ sig=$('sig'); const g=sig.getContext('2d'); g.lineWidth=2.4; g.lineCap='round'; g.strokeStyle='#082956'; let drawing=false;
+      const pos=(e)=>{ const r=sig.getBoundingClientRect(), t=e.touches?e.touches[0]:e; return [(t.clientX-r.left)*sig.width/r.width,(t.clientY-r.top)*sig.height/r.height]; };
+      const start=(e)=>{ e.preventDefault(); drawing=true; const [x,y]=pos(e); g.beginPath(); g.moveTo(x,y); }, move=(e)=>{ if(!drawing) return; e.preventDefault(); const [x,y]=pos(e); g.lineTo(x,y); g.stroke(); sigDirty=true; }, end=()=>{ drawing=false; };
+      sig.addEventListener('mousedown',start); sig.addEventListener('mousemove',move); window.addEventListener('mouseup',end); sig.addEventListener('touchstart',start,{passive:false}); sig.addEventListener('touchmove',move,{passive:false}); sig.addEventListener('touchend',end);
+      $('sigclr').onclick=()=>{ g.clearRect(0,0,sig.width,sig.height); sigDirty=false; }; sigDirty=false; }
+    $('go').onclick=async()=>{ keep(); const er=$('er'); er.textContent='';
+      if(off&&!D.ret_loc){ er.textContent='Choose where it has been returned to.'; return; }
+      const miss=SLOTS.filter(([k,,r])=>r&&!ph(k)); if(miss.length){ er.textContent='Take the photos all round first ('+miss.map((x)=>x[1]).join(', ')+').'; return; }
+      if(!D.driver_name.trim()){ er.textContent='Put your name in.'; return; }
+      if(!off&&(!sigDirty||!D.customer_name.trim())){ er.textContent='The customer needs to put their name and sign.'; return; }
+      const b=$('go'); b.disabled=true; b.textContent='Saving…';
+      try{ const r=await rpc('hcheck_submit',{t:T,p:payload()}); done(r); }catch(e){ er.textContent='Could not complete it: '+e.message; b.disabled=false; b.textContent='Try again'; } };
+  }
+  function done(r){ const off=C.kind==='Off hire';
+    app.innerHTML=`<div class="card c"><div class="ok">✅</div><h2>${r?(off?'Return check complete':'Check complete – '+esc(C.unit)+' is out'):'This check has already been completed'}</h2>
+      <p class="muted">${r?(off?'Thank you. The office has been told it’s back'+(r.ended?' and the hire has ended':'')+'.':'Thank you. The office has been told'+(r.started?' and the hire has started':'')+'.'):'Nothing more to do. If something is wrong, call 01525 371 707.'}</p></div>`; }
+})();
+</script>
+</body></html>
