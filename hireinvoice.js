@@ -38,7 +38,7 @@
   async function prepare(P0, P1, invDate) {
     const [cons, billed, checks, ags, crm, assets, set] = await Promise.all([
       api('contracts?select=*&start_date=lte.' + P1 + '&order=customer.asc,unit.asc'), api('hire_billing?select=*'), api('hire_checks?select=*&charges_status=eq.To%20invoice&status=eq.Complete'),
-      api('hire_agreements?select=id,ref,delivery_charge,collection_charge,customer'), api('crm_customers?select=*').catch(() => []), api('assets?select=unit,reg,description'), api('xero_settings?select=*&id=eq.1').then((r) => r[0] || {}).catch(() => ({}))]);
+      api('hire_agreements?select=id,ref,delivery_charge,collection_charge,customer'), X.apiAll('crm_customers?select=*').catch(() => []), api('assets?select=unit,reg,description'), api('xero_settings?select=*&id=eq.1').then((r) => r[0] || {}).catch(() => ({}))]);
     const acct = set.hire_account || set.sales_account || null, chAcct = set.charges_account || acct;
     const crmOf = (name) => crm.find((c) => ckey(c.name) === ckey(name)) || {};
     const descOf = (u) => { const a = assets.find((x) => norm(x.unit) === norm(u) || (x.reg && norm(x.reg) === norm(u))); return a && a.description ? a.description.split(/[.\n]/)[0].slice(0, 60) : ''; };

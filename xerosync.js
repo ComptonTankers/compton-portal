@@ -17,16 +17,19 @@
     ['trading_address', 'Trading / site address', (x) => (x.street && norm(x.street) !== norm(x.billing) ? x.street : '')], ['vat_no', 'VAT number', (x) => x.vat], ['company_no', 'Company number', (x) => x.company_no],
     ['website', 'Website', (x) => x.website], ['payment_terms', 'Payment terms', (x) => TERMS(x.terms)]];
 
+  // the database hands back at most 1,000 rows a call – page through to get them all
+  const all = (path) => X.apiAll(path);
   X.routes['p-xerosync'] = async function (el) {
     el.innerHTML = X.head('Bring in from Xero', 'Customer invoicing details and contacts from Xero into the portal') + '<div class="card"><div class="empty">Reading every contact in Xero – this takes a few seconds…</div></div>';
     let XC, CRM, PPL;
-    try { [XC, CRM, PPL] = await Promise.all([X.invoices.call('contacts_all').then((r) => r.contacts || []), api('crm_customers?select=*&limit=10000'), api('crm_contacts?select=id,customer,name,email&limit=20000')]); }
+    try { [XC, CRM, PPL] = await Promise.all([X.invoices.call('contacts_all').then((r) => r.contacts || []), all('crm_customers?select=*&order=name'), all('crm_contacts?select=id,customer,name,email&order=id')]); }
     catch (e) { el.innerHTML = X.head('Bring in from Xero', '') + `<div class="card"><div class="hint">Could not read Xero: ${esc(e.message)}. Check Xero is connected on the Invoices page.</div></div>`; return; }
     XC = XC.filter((x) => x.customer || +x.outstanding);   // customers (or anyone who owes us) – not suppliers only
     const byId = new Map(CRM.filter((c) => c.xero_contact_id).map((c) => [c.xero_contact_id, c])), byKey = new Map(); CRM.forEach((c) => { const k = K(c.name); if (k && (!byKey.has(k) || c.lifecycle === 'Customer')) byKey.set(k, c); });
-    const used = new Set();
-    const pairs = [], loose = [];
-    XC.forEach((x) => { const c = byId.get(x.id) || byKey.get(K(x.name)); if (c && !used.has(c.name)) { used.add(c.name); pairs.push({ x, c }); } else loose.push(x); });
+    // Xero often has the same customer twice (an old "Ltd" contact and the one in use) – match the one with the balance or the latest change, list the others as duplicates
+    const pairs = [], loose = [], dups = [], grp = new Map();
+    XC.forEach((x) => { const c = byId.get(x.id) || byKey.get(K(x.name)); if (!c) { loose.push(x); return; } if (!grp.has(c.name)) grp.set(c.name, { c, xs: [] }); grp.get(c.name).xs.push(x); });
+    grp.forEach(({ c, xs }) => { xs.sort((a, b) => (c.xero_contact_id === b.id) - (c.xero_contact_id === a.id) || (+b.outstanding || 0) - (+a.outstanding || 0) || String(b.updated || '').localeCompare(String(a.updated || ''))); pairs.push({ x: xs[0], c, others: xs.slice(1) }); xs.slice(1).forEach((d) => dups.push({ d, c, main: xs[0] })); });
     // what changes for each matched customer
     pairs.forEach((p) => { p.fill = []; p.diff = [];
       FIELDS.forEach(([f, lab, get]) => { const v = String(get(p.x) || '').trim(); if (!v) return; const cur = String(p.c[f] || '').trim();
@@ -45,14 +48,14 @@
     const draw = () => {
       const L2 = SHOWALL ? loose : loose.filter(recent);
       el.innerHTML = X.head('Bring in from Xero', 'Invoicing details and contacts for each customer, read from Xero. Nothing is changed in Xero.') +
-        X.tiles([{ l: 'Xero customers', v: XC.length, s: pairs.length + ' matched to the portal' }, { l: 'Details to fill in', v: pairs.reduce((s, p) => s + p.fill.length, 0), s: 'blank in the portal – filled in for you', c: 'g' },
+        X.tiles([{ l: 'Xero customers', v: XC.length, s: pairs.length + ' matched' + (dups.length ? ' · ' + dups.length + ' duplicates in Xero' : '') }, { l: 'Details to fill in', v: pairs.reduce((s, p) => s + p.fill.length, 0), s: 'blank in the portal – filled in for you', c: 'g' },
           { l: 'Different in Xero', v: pairs.reduce((s, p) => s + p.diff.length, 0), s: 'you choose which to keep', c: 'o' }, { l: 'New contacts', v: pairs.reduce((s, p) => s + p.people.length, 0), s: 'people on the Xero contact' },
           { l: 'Owed to us in Xero', v: gbp(owed), s: gbp(over) + ' overdue', c: over ? 'r' : '' }]) +
         `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Matched customers (${pairs.length})</h3><div><button class="pri2" id="xs_go">Bring it in</button> <span id="xs_m" class="small"></span></div></div>
           <div class="hint">Blank fields are ticked to fill in. Where the portal has something different, it keeps the portal’s unless you tick <b>Use Xero</b>. Every matched customer also gets its Xero account number and balance.</div>
           <div class="box2" style="margin-top:8px"><table><thead><tr><th>Portal customer</th><th>Xero contact</th><th>Fill in</th><th>Different in Xero</th><th>New contacts</th><th class="n">Owes</th></tr></thead><tbody>
           ${pairs.map((p, i) => `<tr><td><a href="#/p-crm?c=${encodeURIComponent(K(p.c.name))}"><b>${esc(p.c.name)}</b></a>${live.has(K(p.c.name)) ? ' <span class="pill g">on hire</span>' : ''}<div class="small muted">${esc(p.c.lifecycle || '')}</div></td>
-            <td class="small">${esc(p.x.name)}${p.x.account_no ? '<div class="muted">a/c ' + esc(p.x.account_no) + '</div>' : ''}</td>
+            <td class="small">${esc(p.x.name)}${p.x.account_no ? '<div class="muted">a/c ' + esc(p.x.account_no) + '</div>' : ''}${(p.others || []).length ? `<div style="color:#B45309">also in Xero as: ${p.others.map((o) => esc(o.name) + (+o.outstanding ? ' (' + gbp(o.outstanding) + ')' : '')).join(', ')} – a duplicate contact</div>` : ''}</td>
             <td class="small">${p.fill.map((f, j) => `<label style="display:flex;gap:5px;align-items:flex-start"><input type="checkbox" checked data-fill="${i}:${j}" style="width:auto;margin-top:3px"><span><b>${esc(f.lab)}:</b> ${esc(f.v).replace(/\n/g, ', ')}</span></label>`).join('') || '<span class="muted">–</span>'}</td>
             <td class="small">${p.diff.map((f, j) => `<div style="padding:3px 0;border-bottom:1px dashed #E3E7EE"><b>${esc(f.lab)}</b><div>Portal: ${esc(f.cur).replace(/\n/g, ', ')}</div><label style="display:flex;gap:5px;align-items:flex-start;color:#C2410C"><input type="checkbox" data-diff="${i}:${j}" style="width:auto;margin-top:3px"><span>Use Xero: ${esc(f.v).replace(/\n/g, ', ')}</span></label></div>`).join('') || '<span class="muted">–</span>'}</td>
             <td class="small">${p.people.map((q, j) => `<label style="display:flex;gap:5px;align-items:flex-start"><input type="checkbox" checked data-ppl="${i}:${j}" style="width:auto;margin-top:3px"><span>${esc(q.name)}<div class="muted">${esc(q.email)}${q.role ? ' · ' + esc(q.role) : ''}</div></span></label>`).join('') || '<span class="muted">–</span>'}</td>

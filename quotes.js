@@ -401,7 +401,7 @@
   const ckey = (s) => String(s || '').trim().toUpperCase().replace(/\s+(LIMITED|LTD\.?|PLC)$/, '').replace(/[^A-Z0-9]/g, '');
   // everything we know about a customer, from the CRM first, then their latest quote, hire agreement or invoice
   async function custInfo(name) { const k = ckey(name); if (!k) return null;
-    const [cs, cp, ha, inv] = await Promise.all([api('crm_customers?select=*'), api('crm_contacts?select=*&order=id.asc'), api('hire_agreements?select=customer,customer_address,contact_name,contact_email,contact_phone,updated_at&order=updated_at.desc&limit=500'), api('invoices?select=customer,customer_address,contact_email,updated_at&order=updated_at.desc&limit=500')].map((p) => p.catch(() => [])));
+    const [cs, cp, ha, inv] = await Promise.all([X.apiAll('crm_customers?select=*&order=name'), X.apiAll('crm_contacts?select=*&order=id.asc'), api('hire_agreements?select=customer,customer_address,contact_name,contact_email,contact_phone,updated_at&order=updated_at.desc&limit=500'), api('invoices?select=customer,customer_address,contact_email,updated_at&order=updated_at.desc&limit=500')].map((p) => p.catch(() => [])));
     const rank = (c) => ({ 'Sales / orders': 0, 'Operations / site': 1, Director: 2, 'Accounts & invoices': 4 }[c.kind] ?? 3);
     const crm = cs.find((c) => ckey(c.name) === k), con = cp.filter((c) => ckey(c.customer) === k).sort((a, b) => rank(a) - rank(b)), q = Q.filter((x) => x.id !== (CUR && CUR.id) && ckey(x.customer) === k).sort((a, b) => b.id - a.id)[0], h = ha.find((x) => ckey(x.customer) === k), iv = inv.find((x) => ckey(x.customer) === k);
     if (!crm && !con.length && !q && !h && !iv) return null;
@@ -410,10 +410,10 @@
     return { name: (crm && crm.name) || (con[0] && con[0].customer) || null, address, contact, contacts: con, site: q && q.site, from: crm || con.length ? 'Customers' : q ? 'their last quote ' + q.ref : h ? 'their hire agreement' : 'their last invoice' }; }
   // save what this quote taught us about the customer – new customers, a changed address and new contacts go into Customers
   async function rememberCust(q) { const k = ckey(q.customer); if (!k) return; const now = new Date().toISOString();
-    const cs = await api('crm_customers?select=name,address'); let c = cs.find((x) => ckey(x.name) === k);
+    const cs = await X.apiAll('crm_customers?select=name,address&order=name'); let c = cs.find((x) => ckey(x.name) === k);
     if (!c) { c = { name: q.customer.trim() }; await api('crm_customers', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ name: c.name, address: q.customer_address || null, updated_at: now }) }); }
     else if (q.customer_address && q.customer_address !== c.address) await api('crm_customers?name=eq.' + encodeURIComponent(c.name), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ address: q.customer_address, updated_at: now }) });
-    if (!q.contact_name) return; const cp = (await api('crm_contacts?select=id,customer,name,email,phone')).filter((x) => ckey(x.customer) === k), m = cp.find((x) => String(x.name).trim().toLowerCase() === q.contact_name.trim().toLowerCase());
+    if (!q.contact_name) return; const cp = (await X.apiAll('crm_contacts?select=id,customer,name,email,phone&order=id')).filter((x) => ckey(x.customer) === k), m = cp.find((x) => String(x.name).trim().toLowerCase() === q.contact_name.trim().toLowerCase());
     if (!m) await api('crm_contacts', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ customer: c.name, name: q.contact_name.trim(), email: q.contact_email || null, phone: q.contact_phone || null }) });
     else if ((!m.email && q.contact_email) || (!m.phone && q.contact_phone)) await api('crm_contacts?id=eq.' + m.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ email: m.email || q.contact_email || null, phone: m.phone || q.contact_phone || null }) }); }
   async function save() {

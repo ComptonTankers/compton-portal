@@ -17,9 +17,9 @@
   let P = [], EV = [], TK = [], CT = [], LISTS = [], MEM = [], ME = '', F = { seg: '', pri: '', st: '', grp: '', q: '', view: 'list', sort: 'pri' };
 
   async function load() {
-    [P, EV, TK] = await Promise.all([api('crm_customers?select=*&or=(lifecycle.eq.Target,source.eq.Research,prospect_status.not.is.null)&order=name.asc'),
+    [P, EV, TK] = await Promise.all([X.apiAll('crm_customers?select=*&or=(lifecycle.eq.Target,source.eq.Research,prospect_status.not.is.null)&order=name.asc'),
       api('crm_events?select=id,customer,event_date,kind,subject,outcome,logged_by&order=event_date.desc,id.desc').catch(() => []), api('crm_tasks?select=id,customer,title,due_date,status&status=eq.Open').catch(() => [])]);
-    [CT, LISTS, MEM] = await Promise.all([api('crm_contacts?select=*&order=name.asc').catch(() => []), api('crm_lists?select=*&order=name.asc').catch(() => []), api('crm_list_members?select=*').catch(() => [])]);
+    [CT, LISTS, MEM] = await Promise.all([X.apiAll('crm_contacts?select=*&order=name.asc').catch(() => []), api('crm_lists?select=*&order=name.asc').catch(() => []), api('crm_list_members?select=*').catch(() => [])]);
     try { const s = await X.session(), st = s && s.user ? await api('staff?select=name&user_id=eq.' + s.user.id) : []; ME = (st[0] && st[0].name) || (s && s.user && s.user.email) || ''; } catch (e) { ME = ''; }
   }
   const lastEv = (p) => EV.find((e) => key(e.customer) === key(p.name));
