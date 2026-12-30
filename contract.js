@@ -140,7 +140,9 @@
       const ym = (s) => { const [y, m] = s.split('-').map(Number); return y * 12 + m - 1; }, lab = (k) => new Date(Date.UTC(Math.floor(k / 12), k % 12, 1)).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
       let a = Math.max(ym(m0), ym(mNow) - 17), b = Math.max(ym(mEnd), ym(mNow) + 2); if (b - a > 30) b = a + 30;
       const rows = []; for (let k = a; k <= b; k++) rows.push({ k, inv: 0, acc: 0, com: 0 });
-      M.inv.forEach((x) => { const k = ym((x.from || x.date).slice(0, 7)), r = rows.find((y) => y.k === k); if (r) r.inv += x.net; });
+      M.inv.forEach((x) => { const f = x.from || x.date, e = x.to && x.to >= f ? x.to : f, n = days(f, e) + 1;   // spread each invoice over its hire period
+        for (let k = ym(f.slice(0, 7)); k <= ym(e.slice(0, 7)); k++) { const ms = iso(new Date(Date.UTC(Math.floor(k / 12), k % 12, 1))), me = iso(new Date(Date.UTC(Math.floor(k / 12), k % 12 + 1, 0))), s = ms > f ? ms : f, z = me < e ? me : e;
+          const r = rows.find((y) => y.k === k); if (r && z >= s) r.inv += x.net * (days(s, z) + 1) / n; } });
       const rNow = rows.find((y) => y.k === ym(mNow)); if (rNow) rNow.acc = M.accrued;
       if (M.endBy) rows.filter((r) => r.k > ym(mNow) || (r.k === ym(mNow) && !M.live.length)).forEach((r) => { const s = iso(new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12, 1))), e = iso(new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12 + 1, 0)));
         const from = s < t ? t : s, to = e < M.endBy ? e : M.endBy; if (to >= from) r.com = (days(from, to) + 1) * dayRate(M.monthly); });
