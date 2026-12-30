@@ -26,10 +26,10 @@
      workshop – offer to close them as completed */
   X.closeOpenWorks = async function (asset, status) {
     if (!asset || !['Available', 'On hire', 'For sale', 'Reserved'].includes(status)) return;
-    const wos = await api('works_orders?select=id,ref,title,vor&status=not.in.(Completed,Closed,Cancelled)&or=(asset_id.eq.' + asset.id + ',unit.eq.' + encodeURIComponent(asset.unit) + ')').catch(() => []);
+    const wos = await api('works_orders?select=id,ref,title,vor&status=not.in.(Complete,Completed,Closed,Cancelled)&or=(asset_id.eq.' + asset.id + ',unit.eq.' + encodeURIComponent(asset.unit) + ')').catch(() => []);
     if (!wos.length) return;
     if (!confirm(asset.unit + ' still has ' + (wos.length === 1 ? 'a works order' : wos.length + ' works orders') + ' open:\n\n' + wos.map((w) => '• ' + w.ref + ' – ' + (w.title || '') + (w.vor ? ' (VOR)' : '')).join('\n') + '\n\nClose ' + (wos.length === 1 ? 'it' : 'them') + ' as completed today? (Cancel keeps ' + (wos.length === 1 ? 'it' : 'them') + ' open – the unit will still show as in the workshop.)')) return;
-    await api('works_orders?id=in.(' + wos.map((w) => w.id).join(',') + ')', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Completed', vor: false, completed_at: new Date().toISOString().slice(0, 10), updated_at: new Date().toISOString() }) });
+    await api('works_orders?id=in.(' + wos.map((w) => w.id).join(',') + ')', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Complete', vor: false, completed_at: new Date().toISOString().slice(0, 10), updated_at: new Date().toISOString() }) });
   };
   async function setStatus(asset, status, reason, ref) {
     if (!asset || !status || asset.status === status) return;
@@ -236,7 +236,7 @@
   // ---- works orders: form ----
   function woForm(box, o, re) {
     const w = o.id ? WO.find((x) => x.id === o.id) : null, v = (k, d) => esc((w ? w[k] : o[k]) ?? d ?? '');
-    box.innerHTML = `<div class="card" style="border:2px solid #164698"><div style="display:flex;justify-content:space-between"><h3 style="margin:0">${w ? 'Workshop job ' + esc(w.ref) : 'New workshop job'}</h3><button class="mini" id="wf_x">Close</button></div>
+    box.innerHTML = `<div class="card" style="border:2px solid #164698"><div style="display:flex;justify-content:space-between"><h3 style="margin:0">${w ? 'Workshop job ' + esc(w.ref) : 'New workshop job'}${w ? ' <span class="pill ' + (['Complete', 'Closed'].includes(w.status) ? 'g' : w.vor ? 'r' : 'a') + '">' + esc(w.status) + (w.vor && !['Complete', 'Closed'].includes(w.status) ? ' · VOR' : '') + '</span>' : ''}</h3><button class="mini" id="wf_x" title="Hide this panel – nothing changes">✕ Hide</button></div>
       <div class="form" style="grid-template-columns:repeat(4,1fr);margin-top:8px">
         <div><label>Unit</label><select id="wf_a">${assetOpts(w ? w.asset_id : o.asset_id)}</select></div><div><label>Type</label><select id="wf_t">${WO_TYPES.map((x) => `<option ${x === (w ? w.wo_type : o.wo_type) ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
         <div><label>Status</label><select id="wf_s">${WO_STATUS.map((x) => `<option ${x === (w ? w.status : 'Created') ? 'selected' : ''}>${x}</option>`).join('')}</select></div><div><label>Priority</label><select id="wf_p">${['Normal', 'Urgent', 'Low'].map((x) => `<option ${x === (w ? w.priority : 'Normal') ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
@@ -245,8 +245,9 @@
         <div><label>Updates compliance item</label><select id="wf_k"><option value="">–</option>${KINDS.map(([k]) => `<option ${k === (w ? w.compliance_kind : o.compliance_kind) ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
         <div><label>Off the road?</label><select id="wf_v"><option value="">No – can still go out</option><option value="1" ${(w ? w.vor : o.vor) ? 'selected' : ''}>Yes – VOR while open</option></select></div>
         <div><label>Recharge to customer</label><input id="wf_c" value="${v('customer')}" placeholder="customer, if they pay"></div><div><label>Contract / hire ref</label><input id="wf_cr" value="${v('contract_ref')}"></div>
-      </div><div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="pri2" id="wf_go">${w ? 'Save' : 'Open the job'}</button>${w ? '<button class="mini" id="wf_cost">+ Add a cost to this job</button>' : ''}<span id="wf_m" class="small"></span></div></div>`;
-    $('wf_x').onclick = () => { box.innerHTML = ''; }; box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      </div><div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="pri2" id="wf_go">${w ? 'Save' : 'Open the job'}</button>${w && !['Complete', 'Closed'].includes(w.status) ? '<button id="wf_done" style="background:#16A34A;color:#fff;border-color:#16A34A">✓ Job done – close it</button>' : ''}${w ? '<button class="mini" id="wf_cost">+ Add a cost to this job</button>' : ''}<span id="wf_m" class="small"></span></div></div>`;
+    box.querySelector('#wf_x').onclick = () => { box.innerHTML = ''; }; box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (box.querySelector('#wf_done')) box.querySelector('#wf_done').onclick = () => { box.querySelector('#wf_s').value = 'Complete'; box.querySelector('#wf_v').value = ''; box.querySelector('#wf_go').click(); };
     if ($('wf_cost')) $('wf_cost').onclick = () => costForm(box, { asset_id: w.asset_id, works_order_id: w.id, category: w.done_by && !/own/i.test(w.done_by) ? 'Supplier repair' : 'Labour (own workshop)' }, re);
     $('wf_go').onclick = async () => { const aid = +$('wf_a').value, m = $('wf_m'); if (!aid) { m.textContent = 'Choose the unit.'; return; }
       const a = assetOf(aid), st = $('wf_s').value, done = ['Complete', 'Closed'].includes(st), vor = !!$('wf_v').value;

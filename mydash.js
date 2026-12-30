@@ -47,7 +47,7 @@
       has('hire') ? safe(api('contracts?select=id,unit,customer,end_date,rolling,active,monthly_rate&active=eq.true&rolling=eq.false&end_date=gte.' + t + '&end_date=lte.' + plus(30) + '&order=end_date.asc')) : [],
       has('hire') ? safe(api('hire_bookings?select=*&status=eq.Booked&order=start_date.asc')) : [],
       has('hire') ? safe(api('hire_checks?select=id,ref,kind,unit,customer,status,charges_status,created_at&or=(status.eq.Draft,charges_status.eq.To%20invoice)')) : [],
-      trade ? safe(api('works_orders?select=id,ref,unit,title,status,priority,due_date,vor&status=not.in.(Completed,Closed,Cancelled)&order=due_date.asc.nullslast')) : [],
+      trade ? safe(api('works_orders?select=id,ref,unit,title,status,priority,due_date,vor&status=not.in.(Complete,Completed,Closed,Cancelled)&order=due_date.asc.nullslast')) : [],
       trade ? safe(api('asset_compliance?select=id,asset_id,kind,next_due&active=eq.true&next_due=lte.' + plus(30) + '&order=next_due.asc')) : [],
       has('sales') ? safe(api('jobs?select=id,ref,reg,stock_ref,status,submitted_at&status=eq.submitted&order=submitted_at.asc')) : [],
       has('parking') ? safe(api('yard_checks?select=id,kind,status,due_date,submitted_at&status=eq.submitted')) : [],
