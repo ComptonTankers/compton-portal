@@ -97,7 +97,7 @@
       </div>
       <div class="box"><h4>4. Additional charges (ex VAT)</h4><table class="nt li">${rows(a.additional_charges)}</table>
       </div>
-      <div class="box"><h4>5. Options and add-ons</h4><table class="nt li">${rows(a.options)}</table>
+      <div class="box"><h4>5. Maintenance and add-ons</h4><table class="nt li">${rows(a.options)}</table>
       </div>
       <div class="box"><h4>6. Special terms</h4><table class="nt li"><tr><td>The equipment may only be used in</td><td class="c">${esc(a.countries || 'United Kingdom')}</td></tr>${(a.special_terms || []).filter((r) => r.item).map((r) => `<tr><td>${esc(r.item)}</td><td class="c">${esc(r.charge || '')}</td></tr>`).join('')}</table>
       </div>
@@ -120,7 +120,7 @@
       <h2>2. Hire period</h2><table class="kv">${row('Hire type', esc(a.hire_type))}${row('Start date', fd(a.start_date))}${row('Minimum term', a.min_term_months ? a.min_term_months + ' months' : 'None')}${row('Initial term ends', a.initial_term_end ? fd(a.initial_term_end) : 'N/A')}${row('After the initial term', a.rolls === false ? 'The hire ends and the equipment is returned' : 'Continues until notice is given')}${row('Minimum return notice', noticeText(a))}${row('Delivery to', esc(a.delivery_location || 'N/A'))}${row('Collection / return location', esc(a.collection_location || YARD))}</table>
       <h2>3. Rentals (ex VAT)</h2><table class="kv">${row('Contract weekly rate', '<b>' + gbp(w) + '</b>')}${row('Contract monthly rate', spot(a) ? 'N/A' : '<b>' + gbp(w * 52 / 12) + '</b> <span class="sm">(weekly × 52 ÷ 12)</span>')}${row('Deposit / security', depText(a))}${row('Delivery charge', gbp(a.delivery_charge || 0))}${row('Collection charge', gbp(a.collection_charge || 0))}${row('Payment terms', esc(a.payment_terms || ''))}</table>
       <h2>4. Additional charges (ex VAT)</h2><table class="kv li">${rows(a.additional_charges)}</table>
-      <h2>5. Options and add-ons</h2><table class="kv li">${rows(a.options)}</table>
+      <h2>5. Maintenance and add-ons</h2><table class="kv li">${rows(a.options)}</table>
       <h2>6. Special terms</h2><table class="kv li"><tr><td>The equipment may only be used in</td><td class="c">${esc(a.countries || 'United Kingdom')}</td></tr>${(a.special_terms || []).filter((r) => r.item).map((r) => `<tr><td>${esc(r.item)}</td><td class="c">${esc(r.charge || '')}</td></tr>`).join('')}</table>
       <h2>7. Signatures</h2>${signBlock(a, 'sgs')}
       ${W.CT.docFoot ? W.CT.docFoot('hire', { what: 'agreement', ref: esc(a.ref || '') }) : `<div class="ft">Compton Tankers is a trading name of Tanker Rent UK Limited. Registered in England and Wales, company number 04432719 · ${esc(a.ref || '')}</div>`}`;
