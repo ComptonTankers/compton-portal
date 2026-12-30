@@ -36,7 +36,7 @@
   // what to do next, per thing signed
   function steps(s) {
     if (s.a) { const a = s.a, L = [];
-      L.push(+a.deposit > 0 ? (s.dep ? (s.dep.status === 'PAID' || +s.dep.amount_due === 0 ? ['✓', 'Deposit ' + gbp(a.deposit) + ' paid', ''] : ['•', 'Deposit invoice ' + (s.dep.number || '') + ' sent – waiting for ' + gbp(a.deposit), '']) : ['!', 'Raise the deposit invoice – ' + gbp(a.deposit), '#/p-agreements?a=' + a.id]) : ['✓', 'No deposit on this one', '']);
+      L.push(+a.deposit > 0 ? (s.dep ? (s.dep.status === 'PAID' || +s.dep.amount_due === 0 ? ['✓', 'Deposit ' + gbp(a.deposit) + ' paid', ''] : (/draft/i.test(s.dep.status || '') ? ['!', 'Deposit invoice ' + (s.dep.number || '') + ' is still a draft in Xero – approve and send it (' + gbp(a.deposit) + ')', '#/p-contract?ref=' + enc(a.ref)] : ['•', 'Deposit invoice ' + (s.dep.number || '') + ' sent – waiting for ' + gbp(a.deposit), ''])) : ['!', 'Raise the deposit invoice – ' + gbp(a.deposit), '#/p-agreements?a=' + a.id]) : ['✓', 'No deposit on this one', '']);
       const pre = s.jobs.filter((j) => j.insp_type === 'prehire');
       L.push(pre.length ? ['•', 'Pre-hire inspection booked for ' + pre.map((j) => j.reg).join(', ') + ' – send the link to the yard', '#/p-stock?fj=' + pre[0].id] : ['!', 'Book the pre-hire inspection', '#/p-stock']);
       L.push(['•', 'Book delivery or collection' + (a.start_date ? ' for ' + new Date(a.start_date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''), '#/p-deliveries']);
