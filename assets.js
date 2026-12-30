@@ -14,7 +14,7 @@
     const rateOf = (g) => { const r = g.interest_rate != null ? +g.interest_rate / (+g.interest_rate > 1 ? 100 : 1) : 0.08; return Math.pow(1 + r, 1 / 12) - 1; };
     const live = d.agr.filter((a) => a.active && !a.settled_date && mon(a.end_month) >= NOW), liveIds = new Set(live.map((a) => a.id));
     const asUnits = new Map(); d.ass.forEach((x) => { if (!asUnits.has(x.agreement_id)) asUnits.set(x.agreement_id, []); asUnits.get(x.agreement_id).push(x); });
-    const U = new Map(); const get = (k) => { if (!U.has(k)) U.set(k, { owed: 0, settle: 0, pm: 0, lenders: new Set(), end: 0, intLife: 0, intFY: 0 }); return U.get(k); };
+    const U = new Map(); const get = (k) => { if (!U.has(k)) U.set(k, { owed: 0, settle: 0, pm: 0, lenders: new Set(), end: 0, intLife: 0, intFY: 0, payM: {}, intM: {} }); return U.get(k); };
     /* remaining payments, settlement estimate and finance cost (interest) per unit */
     d.agr.filter((g) => g.active).forEach((g) => {
       const pays = d.sch.filter((r) => r.agreement_id === g.id).sort((a, b) => a.m - b.m); if (!pays.length) return;
@@ -22,7 +22,7 @@
       let bal = pays.reduce((t, r, idx) => t + r.amount / Math.pow(1 + i, idx + 1), 0); const ints = [];
       pays.forEach((r) => { const it = bal * i; bal = bal + it - r.amount; ints.push([r.m, it]); });
       as.forEach((x) => { const k = norm(x.unit), f = (+x.share || 1) / tot, u = get(k);
-        ints.forEach(([m, it]) => { if (m <= NOW) u.intLife += it * f; if (m <= NOW && m >= FYM) u.intFY += it * f; });
+        ints.forEach(([m, it]) => { if (m <= NOW) u.intLife += it * f; if (m <= NOW && m >= FYM) u.intFY += it * f; }); ints.forEach(([m, it]) => { u.intM[m] = (u.intM[m] || 0) + it * f; }); pays.forEach((r) => { u.payM[r.m] = (u.payM[r.m] || 0) + r.amount * f; });   // month by month, for the unit page charts
         if (liveIds.has(g.id)) { pays.filter((r) => r.m >= NOW).forEach((r) => { u.owed += r.amount * f; u.settle += r.amount * f / Math.pow(1 + i, Math.max(0, r.m - NOW)); if (r.m === NOW) u.pm += r.amount * f; u.end = Math.max(u.end, r.m); }); u.lenders.add((g.finance_company || '').replace(/ (PLC|LTD|LIMITED)$/i, '')); } });
     });
     const hpFor = (k) => U.get(k) || (k.length >= 4 && [...U.entries()].find(([h]) => h.startsWith(k) || k.startsWith(h))?.[1]) || null;

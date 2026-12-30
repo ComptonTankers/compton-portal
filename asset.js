@@ -112,7 +112,7 @@
       overview: (p) => {
         const det = [['Fleet number', a.unit], ['Registration', a.reg], ['Description', a.description], ['Make / model', [a.make, a.model].filter(Boolean).join(' ')], ['Year', a.year], ['Capacity', a.capacity], ['VIN / chassis', a.chassis_no], ['Tank serial', a.tank_serial], ['Serial no.', a.serial_no], ['Category', sub.name || ''], ['Division', a.division], ['Location', loc.name || a.location], ['Standard rate', a.weekly_rate ? g2(a.weekly_rate) + ' a week' : ''], ['Condition', a.condition], ['Fixed asset ref', a.fa_ref]].filter((r) => r[1]);
         p.innerHTML = `<div id="as_vis"></div><div style="margin-top:12px"><div class="card" style="margin:0"><h3>Details</h3><table>${det.map(([l, v]) => `<tr><td class="muted" style="width:40%">${l}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>`;
-        if (X.unitVisual) X.unitVisual(p.querySelector('#as_vis'), a, { live, comp, cons, util, wos: openWo, sub, loc });
+        if (X.unitVisual) X.unitVisual(p.querySelector('#as_vis'), a, { live, comp, cons, util, wos: openWo, sub, loc, costs });
       },
       hire: (p) => {
         p.innerHTML = `<div class="card" style="margin:0"><h3>Hires</h3><div class="box2"><table><thead><tr><th>Customer</th><th>From</th><th>To</th><th class="n">£ a month</th><th>Status</th></tr></thead><tbody>

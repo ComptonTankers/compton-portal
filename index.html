@@ -611,7 +611,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="prospects.js?v=5"></script>
 <script src="parking.js?v=5"></script>
 <script src="parkmap.js?v=21"></script>
-<script src="fleetreg.js?v=22"></script><script src="asset.js?v=7"></script>
+<script src="fleetreg.js?v=22"></script><script src="asset.js?v=8"></script>
 <script src="hirecheck.js?v=3"></script>
 <script src="hireinvoice.js?v=1"></script>
 <script src="fleetreports.js?v=3"></script>
@@ -626,7 +626,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="layout.js?v=2"></script>
 <script src="pack/icons.js?v=1"></script>
 <script src="links.js?v=1"></script>
-<script src="unitvis.js?v=3"></script>
+<script src="unitvis.js?v=4"></script>
 <script src="quotes.js?v=50"></script>
 <script src="invoice-doc.js?v=8"></script>
 <script src="pack/quote-doc.js?v=73"></script>
@@ -637,7 +637,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="forecast.js?v=1"></script>
 <script src="monthend.js?v=1"></script>
 <script src="boardpack.js?v=3"></script>
-<script src="ma.js?v=15"></script><script src="assets.js?v=7"></script><script src="hpextra.js?v=3"></script><script src="preview.js?v=8"></script><script src="preview2.js?v=18"></script><script src="preview3.js?v=6"></script><script src="pages.js?v=11"></script><script src="users.js?v=14"></script><script>(function(){ // collapsible menu: remember open groups, open the current page's group, quick find
+<script src="ma.js?v=15"></script><script src="assets.js?v=8"></script><script src="hpextra.js?v=3"></script><script src="preview.js?v=8"></script><script src="preview2.js?v=18"></script><script src="preview3.js?v=6"></script><script src="pages.js?v=11"></script><script src="users.js?v=14"></script><script>(function(){ // collapsible menu: remember open groups, open the current page's group, quick find
 var KEY='ct.nav.open',side=document.getElementById('side'),open;try{open=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){open=null}if(!Array.isArray(open))open=['hire','sales','fleet'];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(open))}catch(e){}}
 function paint(){side.querySelectorAll('.ng').forEach(function(g){g.classList.toggle('open',open.indexOf(g.dataset.g)>=0)})}
