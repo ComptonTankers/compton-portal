@@ -118,34 +118,51 @@
   };
 
   // ---------- money: profit & loss and cash, month by month (last 12 months + the next 6 on today's contract) ----------
+  let RANGE = '12', AHEAD = 6;
   async function money(box, a, ctx) {
     if (!box) return;
     let d = null; try { d = await X.assetData(); } catch (e) { d = null; }
     const N = (() => { const n = new Date(); return n.getFullYear() * 12 + n.getMonth(); })(), k = d ? d.norm(a.unit) : '';
-    const h = d && d.hpFor ? d.hpFor(k) : null, fa = d && d.faFor ? d.faFor(k) : null;
+    const h = d && d.hpFor ? d.hpFor(k) : null, fa = d && d.faFor ? d.faFor(k) : null, q = fa && X.fa && X.fa.sched ? X.fa.sched(fa) : null;
     const rev = {}; (ctx.util || []).forEach((u) => { const m = +u.month.slice(0, 4) * 12 + +u.month.slice(5, 7) - 1; rev[m] = (rev[m] || 0) + (+u.revenue || 0); });
     const cst = {}; (ctx.costs || []).forEach((c) => { if (!c.cost_date) return; const m = +c.cost_date.slice(0, 4) * 12 + +c.cost_date.slice(5, 7) - 1; cst[m] = (cst[m] || 0) + (+c.net || 0); });
     const live = ctx.live, liveEnd = live && !live.rolling && live.end_date ? +live.end_date.slice(0, 4) * 12 + +live.end_date.slice(5, 7) - 1 : Infinity;
-    const M = []; for (let m = N - 11; m <= N + 6; m++) M.push(m);
-    const rows = M.map((m) => { const fut = m > N, r = fut ? (live && m <= liveEnd ? +live.monthly_rate || 0 : 0) : rev[m] || 0;
-      const dep = fa && X.fa ? X.fa.chargeAt(fa, m) || 0 : 0, int = h && h.intM ? h.intM[m] || 0 : 0, pay = h && h.payM ? h.payM[m] || 0 : 0, c = fut ? 0 : cst[m] || 0;
-      return { m, fut, r, dep, int, pay, c, pl: r - dep - int - c, cash: r - pay - c }; });
-    if (!rows.some((x) => x.r || x.dep || x.pay || x.c)) { box.innerHTML = ''; return; }
-    const lab = (m) => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m % 12] + (m % 12 === 0 ? ' ' + String(Math.floor(m / 12)).slice(2) : '');
-    const chart = (key, title, sub) => { const vals = rows.map((x) => x[key]), mx = Math.max(1, ...vals.map(Math.abs)), W = 560, H = 150, mid = H / 2, bw = W / rows.length;
-      let cum = 0; const pts = rows.map((x, i) => { cum += x[key]; return [i * bw + bw / 2, cum]; }), cmx = Math.max(1, ...pts.map((p) => Math.abs(p[1])));
-      const past = rows.filter((x) => !x.fut).reduce((t, x) => t + x[key], 0);
-      return `<div class="card" style="margin:0"><h3 style="margin:0;display:flex;justify-content:space-between;align-items:baseline">${title}<span style="font-size:15px;color:${past >= 0 ? '#15803D' : '#B91C1C'}">${gbp(Math.round(past))} <span class="small muted" style="font-weight:400">last 12 months</span></span></h3><div class="small muted" style="margin-bottom:6px">${sub}</div>
-        <svg viewBox="0 0 ${W} ${H + 18}" style="width:100%;height:auto" role="img" aria-label="${esc(title)} by month">
-          <line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="#CBD2DC"/>
-          ${rows.map((x, i) => { const v = x[key], hgt = Math.abs(v) / mx * (mid - 6); return `<rect x="${i * bw + 3}" y="${v >= 0 ? mid - hgt : mid}" width="${bw - 6}" height="${Math.max(1, hgt)}" rx="2" fill="${v >= 0 ? '#16A34A' : '#DC2626'}" opacity="${x.fut ? 0.35 : 0.9}"><title>${lab(x.m)}: ${gbp(Math.round(v))}${x.fut ? ' (forecast)' : ''}</title></rect>`; }).join('')}
-          <polyline fill="none" stroke="#164698" stroke-width="2" points="${pts.map(([x, y]) => x + ',' + (mid - y / cmx * (mid - 6))).join(' ')}"/>
-          <line x1="${12 * bw}" x2="${12 * bw}" y1="0" y2="${H}" stroke="#E3641D" stroke-dasharray="4 3"/><text x="${12 * bw + 4}" y="10" font-size="10" fill="#E3641D">forecast</text>
-          ${rows.map((x, i) => (i % 2 ? '' : `<text x="${i * bw + bw / 2}" y="${H + 14}" font-size="10" text-anchor="middle" fill="#5B6472">${lab(x.m)}</text>`)).join('')}
-        </svg><div class="small muted">Bars: each month · blue line: running total · faded: next 6 months on today’s contract</div></div>`; };
-    const tot = (f) => rows.filter((x) => !x.fut).reduce((t, x) => t + x[f], 0);
-    box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:14px">
-      ${chart('pl', 'Profit &amp; loss', `Hire income ${gbp(Math.round(tot('r')))} − depreciation ${gbp(Math.round(tot('dep')))} − HP interest ${gbp(Math.round(tot('int')))} − costs ${gbp(Math.round(tot('c')))}`)}
-      ${chart('cash', 'Cash flow', `Hire income ${gbp(Math.round(tot('r')))} − HP payments ${gbp(Math.round(tot('pay')))} − costs ${gbp(Math.round(tot('c')))}`)}</div>`;
+    // the first month we know anything about: bought (fixed asset register), first hire income, first cost or first HP payment
+    const firsts = [q && q.s, ...Object.keys(rev).map(Number), ...Object.keys(cst).map(Number), ...(h && h.payM ? Object.keys(h.payM).map(Number) : [])].filter((x) => Number.isFinite(x) && x <= N);
+    const lifeStart = firsts.length ? Math.min(...firsts) : N - 11;
+    const fyStart = (() => { const y = Math.floor(N / 12), m = N % 12; return (m >= 4 ? y : y - 1) * 12 + 4; })();   // financial year starts 1 May
+    const R = [['12', 'Last 12 months', N - 11], ['fy', 'This financial year', fyStart], ['24', '2 years', N - 23], ['36', '3 years', N - 35], ['life', 'Lifetime', lifeStart]];
+    const draw = () => {
+      const from = Math.min(N, (R.find((r) => r[0] === RANGE) || R[0])[2]), M = []; for (let m = from; m <= N + AHEAD; m++) M.push(m);
+      const rows = M.map((m) => { const fut = m > N, r = fut ? (live && m <= liveEnd ? +live.monthly_rate || 0 : 0) : rev[m] || 0;
+        const dep = fa && X.fa ? X.fa.chargeAt(fa, m) || 0 : 0, int = h && h.intM ? h.intM[m] || 0 : 0, pay = h && h.payM ? h.payM[m] || 0 : 0, c = fut ? 0 : cst[m] || 0;
+        return { m, fut, r, dep, int, pay, c, pl: r - dep - int - c, cash: r - pay - c }; });
+      if (!rows.some((x) => x.r || x.dep || x.pay || x.c)) { box.innerHTML = ''; return; }
+      const past = rows.filter((x) => !x.fut), nPast = past.length, step = Math.ceil(rows.length / 13);
+      const lab = (m) => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m % 12] + (m % 12 === 0 || rows.length > 26 ? ' ' + String(Math.floor(m / 12)).slice(2) : '');
+      const tot = (f) => past.reduce((t, x) => t + x[f], 0);
+      const span = RANGE === 'life' ? 'lifetime' + (nPast > 1 ? ' (' + (nPast >= 24 ? Math.round(nPast / 12) + ' years' : nPast + ' months') + ')' : '') : (R.find((r) => r[0] === RANGE) || R[0])[1].toLowerCase();
+      const chart = (key, title, sub) => { const vals = rows.map((x) => x[key]), mx = Math.max(1, ...vals.map(Math.abs)), W = 560, H = 150, mid = H / 2, bw = W / rows.length;
+        let cum = 0; const pts = rows.map((x, i) => { cum += x[key]; return [i * bw + bw / 2, cum]; }), cmx = Math.max(1, ...pts.map((p) => Math.abs(p[1])));
+        const sum = tot(key);
+        return `<div class="card" style="margin:0"><h3 style="margin:0;display:flex;justify-content:space-between;align-items:baseline">${title}<span style="font-size:15px;color:${sum >= 0 ? '#15803D' : '#B91C1C'}">${gbp(Math.round(sum))} <span class="small muted" style="font-weight:400">${esc(span)}</span></span></h3><div class="small muted" style="margin-bottom:6px">${sub}</div>
+          <svg viewBox="0 0 ${W} ${H + 18}" style="width:100%;height:auto" role="img" aria-label="${esc(title)} by month">
+            <line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="#CBD2DC"/>
+            ${rows.map((x, i) => { const v = x[key], hgt = Math.abs(v) / mx * (mid - 6); return `<rect x="${i * bw + Math.min(3, bw * 0.15)}" y="${v >= 0 ? mid - hgt : mid}" width="${Math.max(1, bw - 2 * Math.min(3, bw * 0.15))}" height="${Math.max(1, hgt)}" rx="${bw > 8 ? 2 : 0}" fill="${v >= 0 ? '#16A34A' : '#DC2626'}" opacity="${x.fut ? 0.35 : 0.9}"><title>${lab(x.m)}: ${gbp(Math.round(v))}${x.fut ? ' (forecast)' : ''}</title></rect>`; }).join('')}
+            <polyline fill="none" stroke="#164698" stroke-width="2" points="${pts.map(([x, y]) => x + ',' + (mid - y / cmx * (mid - 6))).join(' ')}"/>
+            ${AHEAD ? `<line x1="${nPast * bw}" x2="${nPast * bw}" y1="0" y2="${H}" stroke="#E3641D" stroke-dasharray="4 3"/><text x="${nPast * bw + 4}" y="10" font-size="10" fill="#E3641D">forecast</text>` : ''}
+            ${rows.map((x, i) => (i % step ? '' : `<text x="${i * bw + bw / 2}" y="${H + 14}" font-size="10" text-anchor="middle" fill="#5B6472">${lab(x.m)}</text>`)).join('')}
+          </svg><div class="small muted">Bars: each month · blue line: running total${AHEAD ? ' · faded: next ' + AHEAD + ' months on today’s contract' : ''}</div></div>`; };
+      const chip = (on, attr, t) => `<button type="button" ${attr} style="font:600 12px inherit;border-radius:20px;padding:5px 11px;border:1.5px solid ${on ? '#082956' : '#CBD2DC'};background:${on ? '#082956' : '#fff'};color:${on ? '#fff' : '#082956'};cursor:pointer">${t}</button>`;
+      box.innerHTML = `<div class="card" style="margin:14px 0 0;padding:10px 14px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="font-size:13px;margin-right:4px">Earnings &amp; costs</b>${R.map(([k, t]) => chip(k === RANGE, `data-rg="${k}"`, t)).join('')}
+          <span style="margin-left:auto;display:flex;gap:6px;align-items:center"><span class="small muted">Forecast</span>${[0, 6, 12].map((n) => chip(n === AHEAD, `data-ah="${n}"`, n ? n + ' months' : 'None')).join('')}</span></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:14px">
+        ${chart('pl', 'Profit &amp; loss', `Hire income ${gbp(Math.round(tot('r')))} − depreciation ${gbp(Math.round(tot('dep')))} − HP interest ${gbp(Math.round(tot('int')))} − costs ${gbp(Math.round(tot('c')))}`)}
+        ${chart('cash', 'Cash flow', `Hire income ${gbp(Math.round(tot('r')))} − HP payments ${gbp(Math.round(tot('pay')))} − costs ${gbp(Math.round(tot('c')))}`)}</div>
+        ${RANGE === 'life' ? `<div class="small muted" style="margin-top:6px">Lifetime runs from ${lab(lifeStart)}${q && q.s === lifeStart ? ' (bought)' : ''}. Monthly hire income is only held from when MCS records start${d && d.rows ? (() => { const fr = d.rows.find((x) => d.norm(x.unit) === k); return fr && fr.prior ? ` – ${gbp(Math.round(fr.prior))} earned before then is counted in the Total earnings tile, not the bars` : ''; })() : ''}.</div>` : ''}`;
+      box.querySelectorAll('[data-rg]').forEach((b) => (b.onclick = () => { RANGE = b.dataset.rg; draw(); }));
+      box.querySelectorAll('[data-ah]').forEach((b) => (b.onclick = () => { AHEAD = +b.dataset.ah; draw(); }));
+    };
+    draw();
   }
 })();
