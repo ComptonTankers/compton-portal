@@ -100,8 +100,11 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
     if (A === 'accounts') {
-      const t = await xero('/Accounts?where=' + encodeURIComponent('Class=="REVENUE"&&Status=="ACTIVE"'));
-      return json({ accounts: (t.Accounts || []).map((a: any) => ({ code: a.Code, name: a.Name, tax: a.TaxType })) });
+      // income accounts, plus balance-sheet liability accounts (e.g. customer deposits held) – not system accounts such as VAT or debtors
+      const t = await xero('/Accounts?where=' + encodeURIComponent('Status=="ACTIVE"&&(Class=="REVENUE"||Class=="LIABILITY")'));
+      const L = (t.Accounts || []).filter((a: any) => a.Code && !a.SystemAccount && a.Type !== 'BANK');
+      L.sort((x: any, y: any) => (x.Class === y.Class ? 0 : x.Class === 'REVENUE' ? -1 : 1) || String(x.Code).localeCompare(String(y.Code)));
+      return json({ accounts: L.map((a: any) => ({ code: a.Code, name: a.Class === 'LIABILITY' ? a.Name + ' (balance sheet)' : a.Name, tax: a.TaxType, cls: a.Class, type: a.Type })) });
     }
     if (A === 'contacts') {
       const q = String(body.q || '').trim(); if (q.length < 2) return json({ contacts: [] });
