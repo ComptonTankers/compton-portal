@@ -30,7 +30,7 @@ aside .ng{margin:2px 0}aside .nh{width:100%;display:flex;align-items:center;gap:
 aside .nh:hover{color:#fff;background:rgba(255,255,255,.06)}aside .nh::before{content:'▸';font-size:10px;transition:transform .15s;display:inline-block;width:10px}aside .ng.open>.nh::before{transform:rotate(90deg)}
 aside .nh .nc{margin-left:auto;font-size:10.5px;background:rgba(255,255,255,.12);border-radius:10px;padding:1px 7px;color:#dfe8fa;letter-spacing:0}
 aside .nb{display:none;padding-left:8px;border-left:1px solid rgba(255,255,255,.12);margin-left:16px}aside .ng.open>.nb{display:block}aside .nb a{font-size:14px;padding:7px 10px}
-aside .ng.old .nh{color:#7d8aa8}aside .ng.hit>.nb{display:block}
+aside .navset{display:none}aside .navset.on{display:block}aside .navsw{display:block;width:calc(100% - 16px);margin:12px 8px 4px;background:rgba(255,255,255,.08);border:1px dashed rgba(255,255,255,.3);color:#dfe8fa;border-radius:8px;padding:7px 10px;font:inherit;font-size:12.5px;cursor:pointer;text-align:left}aside .navsw:hover{background:rgba(255,255,255,.16)}aside .ng.old .nh{color:#7d8aa8}aside .ng.hit>.nb{display:block}
 aside .out{margin-top:auto;background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:8px;padding:8px;cursor:pointer;font:inherit}
 main{margin-left:220px;padding:24px 28px 60px;max-width:1320px}
 .top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
@@ -117,6 +117,81 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <a href="#/p-mydash" data-r="p-mydash" style="font-weight:700">My dashboard</a>
 <a href="#/home" data-r="home">Overview</a>
 <input id="navq" class="navq" placeholder="Find a page…" autocomplete="off">
+<div class="navset" id="nav_new">
+<div class="ng" data-g="fleet"><button type="button" class="nh">Fleet<span class="nc">7</span></button><div class="nb">
+<a href="#/p-fleetov" data-r="p-fleetov">Overview</a>
+<a href="#/p-register" data-r="p-register">Fleet register</a>
+<a href="#/p-orders" data-r="p-orders">Kit on order</a>
+<a href="#/p-stock" data-r="p-stock">Inspections</a>
+<a href="#/p-wm" data-r="p-wm">Workshop &amp; maintenance</a>
+<a href="#/p-specs" data-r="p-specs">Specs &amp; groups</a>
+<a href="#/p-fleetreports" data-r="p-fleetreports">Fleet reports</a>
+</div></div>
+<div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">8</span></button><div class="nb">
+<a href="#/p-hireov" data-r="p-hireov">Overview</a>
+<a href="#/p-availability" data-r="p-availability">Hire fleet</a>
+<a href="#/p-pipeline?div=hire" data-r="p-pipeline">Pipeline</a>
+<a href="#/p-quotes?div=hire" data-r="p-quotes">Quotes</a>
+<a href="#/p-agreements" data-r="p-agreements">Agreements</a>
+<a href="#/p-hirechecks" data-r="p-hirechecks">Deliveries &amp; returns</a>
+<a href="#/p-hireinvoicing" data-r="p-hireinvoicing">Hire invoicing</a>
+<a href="#/analyser" data-r="analyser">Deal analyser</a>
+</div></div>
+<div class="ng" data-g="sales"><button type="button" class="nh">Sales<span class="nc">6</span></button><div class="nb">
+<a href="#/p-salesov" data-r="p-salesov">Overview</a>
+<a href="#/p-sales" data-r="p-sales">Stock for sale</a>
+<a href="#/p-pipeline?div=sales" data-r="p-pipeline">Pipeline</a>
+<a href="#/p-quotes?div=sales" data-r="p-quotes">Quotes</a>
+<a href="#/p-invoices" data-r="p-invoices">Invoices</a>
+<a href="#/p-shipments" data-r="p-shipments">Shipments</a>
+</div></div>
+<div class="ng" data-g="parking"><button type="button" class="nh">Parking<span class="nc">8</span></button><div class="nb">
+<a href="#/p-parkov" data-r="p-parkov">Overview</a>
+<a href="#/p-parkpipe" data-r="p-parkpipe">Pipeline</a>
+<a href="#/p-parkquotes" data-r="p-parkquotes">Quotes</a>
+<a href="#/p-parking" data-r="p-parking">Customers &amp; sites</a>
+<a href="#/p-parkmap" data-r="p-parkmap">Yard map</a>
+<a href="#/p-yard" data-r="p-yard">Yard maintenance &amp; compliance</a>
+<a href="#/p-parktest" data-r="p-parktest">Layout planner</a>
+<a href="#/p-parkset" data-r="p-parkset">Agreement &amp; induction setup</a>
+</div></div>
+<div class="ng" data-g="deals"><button type="button" class="nh">Customers<span class="nc">2</span></button><div class="nb">
+<a href="#/p-crm" data-r="p-crm">Customers</a>
+<a href="#/p-prospects" data-r="p-prospects">Prospects</a>
+</div></div>
+<div class="ng" data-g="finance"><button type="button" class="nh">Finance<span class="nc">10</span></button><div class="nb">
+<a href="#/p-cash" data-r="p-cash">Cash</a>
+<a href="#/p-hp" data-r="p-hp">HP</a>
+<a href="#/hpvc" data-r="hpvc">HP vs contracts</a>
+<a href="#/p-accounts" data-r="p-accounts">Management accounts</a>
+<a href="#/budget" data-r="budget">Budget</a>
+<a href="#/p-forecast" data-r="p-forecast">Revenue forecast</a>
+<a href="#/p-fa" data-r="p-fa">Fixed assets</a>
+<a href="#/p-spend" data-r="p-spend">Spend</a>
+<a href="#/p-monthend" data-r="p-monthend">Month end</a>
+<a href="#/p-boardpack" data-r="p-boardpack">Board report</a>
+</div></div>
+<div class="ng" data-g="admin"><button type="button" class="nh">Admin<span class="nc">3</span></button><div class="nb">
+<a href="#/p-users" data-r="p-users">Users</a>
+<a href="#/p-setup" data-r="p-setup">Lists &amp; prices</a>
+<a href="#/inspections" data-r="inspections">Inspection photo guides</a>
+</div></div>
+<div class="ng old" data-g="old"><button type="button" class="nh">Old pages<span class="nc">11</span></button><div class="nb">
+<a href="#/classic-home" data-r="classic-home">Old overview</a>
+<a href="#/fin" data-r="fin">Finance overview</a>
+<a href="#/hp" data-r="hp">HP overview</a>
+<a href="#/cashflow" data-r="cashflow">Cash flow</a>
+<a href="#/ma" data-r="ma">Management accounts (old)</a>
+<a href="#/fa" data-r="fa">Fixed assets &amp; depreciation</a>
+<a href="#/assets" data-r="assets">Asset summary (old)</a>
+<a href="#/spend" data-r="spend">Spend tracker (old)</a>
+<a href="#/stock" data-r="stock">Stock &amp; inspections (old)</a>
+<a href="#/orders" data-r="orders">New assets on order</a>
+<a href="#/fleet" data-r="fleet">Fleet dashboard</a>
+</div></div>
+<button type="button" class="navsw" data-lay="classic">↩ Back to the old menu</button>
+</div>
+<div class="navset" id="nav_classic">
 <div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">10</span></button><div class="nb">
 <a href="#/p-availability" data-r="p-availability">Fleet</a>
 <a href="#/p-hirechecks" data-r="p-hirechecks">Delivery &amp; returns</a>
@@ -188,6 +263,9 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <a href="#/orders" data-r="orders">New assets on order</a>
 <a href="#/fleet" data-r="fleet">Fleet dashboard</a>
 </div></div>
+<button type="button" class="navsw" data-lay="new">★ Try the new menu</button>
+</div>
+<script>(function(){var m;try{m=localStorage.getItem('ct.nav.layout')}catch(e){}if(m!=='classic')m='new';document.getElementById('nav_'+m).classList.add('on');document.querySelectorAll('.navsw').forEach(function(b){b.onclick=function(){try{localStorage.setItem('ct.nav.layout',b.dataset.lay)}catch(e){}location.reload()}})})();</script>
 <button class="out" id="out" type="button">Sign out</button></aside>
 <main id="main"></main></div>
 <div class="tip" id="tip"></div>
@@ -475,10 +553,10 @@ window.CT.routes=routes;
 /* ---------- areas: some people only use Hire, Sales or Parking (Admin › Users) ---------- */
 const AREA_HOME={hire:'p-availability',sales:'p-salesov',parking:'p-parkov'};
 function areasFor(r,q){if(r==='p-mydash')return['hire','sales','parking'];if(/^p-park|^p-yard$/.test(r))return['parking'];if(['p-salesov','p-sales','p-stock','inspections','p-shipments'].includes(r))return['sales'];if(r==='p-invoices')return['sales','parking'];
- if(r==='p-specs')return['hire','sales'];if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets','analyser','p-asset','p-workshop','p-compliance','p-hirechecks','p-hirecheck','p-hireinvoicing','p-fleetreports','p-mguides'].includes(r))return['hire'];return null}
+ if(r==='p-specs')return['hire','sales'];if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets','analyser','p-asset','p-workshop','p-compliance','p-hirechecks','p-hirecheck','p-hireinvoicing','p-fleetreports','p-mguides','p-hireov'].includes(r))return['hire'];if(['p-fleetov','p-wm'].includes(r))return['hire','sales'];return null}
 function allowed(r,q){const me=window.CT.me;if(!me||!me.areas||!me.areas.length||me.role==='admin')return true;const a=areasFor(r,q);return !!a&&a.some(x=>me.areas.includes(x))}
 function applyAreas(){const me=window.CT.me,lim=me&&me.areas&&me.areas.length&&me.role!=='admin';
- document.querySelectorAll('aside .ng').forEach(g=>{g.style.display=!lim||me.areas.includes(g.dataset.g)?'':'none'});
+ document.querySelectorAll('aside .ng').forEach(g=>{g.style.display=!lim||me.areas.includes(g.dataset.g)||(g.dataset.g==='fleet'&&(me.areas.includes('hire')||me.areas.includes('sales')))?'':'none'});
  document.querySelectorAll('aside a[data-r]').forEach(a=>{const h=a.getAttribute('href')||'',p=h.replace(/^#\/?/,'').split('?');a.style.display=!lim||allowed(p[0],p[1]||'')?'':'none'})}
 async function route(){
  const r=(location.hash.replace(/^#\/?/,'')||'home').split('?')[0];
@@ -545,6 +623,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="agreement-doc.js?v=16"></script>
 <script src="agreements.js?v=29"></script>
 <script src="mguides.js?v=1"></script>
+<script src="layout.js?v=1"></script>
 <script src="quotes.js?v=50"></script>
 <script src="invoice-doc.js?v=8"></script>
 <script src="pack/quote-doc.js?v=73"></script>
@@ -556,13 +635,13 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="monthend.js?v=1"></script>
 <script src="boardpack.js?v=3"></script>
 <script src="ma.js?v=15"></script><script src="assets.js?v=7"></script><script src="hpextra.js?v=3"></script><script src="preview.js?v=8"></script><script src="preview2.js?v=18"></script><script src="preview3.js?v=6"></script><script src="pages.js?v=11"></script><script src="users.js?v=14"></script><script>(function(){ // collapsible menu: remember open groups, open the current page's group, quick find
-var KEY='ct.nav.open',side=document.getElementById('side'),open;try{open=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){open=null}if(!Array.isArray(open))open=['hire','sales'];
+var KEY='ct.nav.open',side=document.getElementById('side'),open;try{open=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){open=null}if(!Array.isArray(open))open=['fleet','hire','sales'];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(open))}catch(e){}}
 function paint(){side.querySelectorAll('.ng').forEach(function(g){g.classList.toggle('open',open.indexOf(g.dataset.g)>=0)})}
 side.querySelectorAll('.nh').forEach(function(h){h.onclick=function(){var g=h.parentNode.dataset.g,i=open.indexOf(g);if(i>=0)open.splice(i,1);else open.push(g);save();paint()}});
-function cur(){var h=location.hash.replace(/^#\/?/,'').split('?')[0]||'home',a=side.querySelector('.nb a[data-r="'+h+'"]');if(a){var g=a.closest('.ng').dataset.g;if(open.indexOf(g)<0){open.push(g);save()}}paint()}
-var q=document.getElementById('navq');q.oninput=function(){var v=q.value.trim().toLowerCase();side.querySelectorAll('.ng').forEach(function(g){var n=0;g.querySelectorAll('.nb a').forEach(function(a){var m=!v||a.textContent.toLowerCase().indexOf(v)>=0||g.querySelector('.nh').textContent.toLowerCase().indexOf(v)>=0;a.style.display=m?'':'none';if(m)n++});g.style.display=v&&!n?'none':'';g.classList.toggle('hit',!!v&&n>0)})};
-q.onkeydown=function(e){if(e.key==='Enter'){var a=[].slice.call(side.querySelectorAll('.nb a')).filter(function(a){return a.style.display!=='none'})[0];if(a){location.hash=a.getAttribute('href');q.value='';q.oninput()}}if(e.key==='Escape'){q.value='';q.oninput()}};
+function cur(){var h=location.hash.replace(/^#\/?/,'').split('?')[0]||'home',a=side.querySelector('.navset.on .nb a[data-r="'+h+'"]');if(a){var g=a.closest('.ng').dataset.g;if(open.indexOf(g)<0){open.push(g);save()}}paint()}
+var q=document.getElementById('navq');q.oninput=function(){var v=q.value.trim().toLowerCase();side.querySelectorAll('.navset.on .ng').forEach(function(g){var n=0;g.querySelectorAll('.nb a').forEach(function(a){var m=!v||a.textContent.toLowerCase().indexOf(v)>=0||g.querySelector('.nh').textContent.toLowerCase().indexOf(v)>=0;a.style.display=m?'':'none';if(m)n++});g.style.display=v&&!n?'none':'';g.classList.toggle('hit',!!v&&n>0)})};
+q.onkeydown=function(e){if(e.key==='Enter'){var a=[].slice.call(side.querySelectorAll('.navset.on .nb a')).filter(function(a){return a.style.display!=='none'})[0];if(a){location.hash=a.getAttribute('href');q.value='';q.oninput()}}if(e.key==='Escape'){q.value='';q.oninput()}};
 cur();addEventListener('hashchange',cur)})();</script><script>(function(){var R=window.CT.routes;R["classic-home"]=R.home;R.home=R["p-overview"];})();</script><script>(function(){ /* tells everyone when a newer version of the portal has been published */
 var mine=function(d){return [].slice.call(d.querySelectorAll('script[src]')).map(function(s){return s.getAttribute('src')}).filter(function(x){return /\.js\?v=/.test(x)}).sort().join('|')};
 var here=mine(document),shown=false;
