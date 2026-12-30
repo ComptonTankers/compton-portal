@@ -144,7 +144,7 @@
     let WAIT = null;
     if (!isOff && a) { const ags = await api('hire_agreements?select=*&status=in.(Signed,Sent,On hire)&order=id.desc').catch(() => []), n = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       WAIT = (H.agreement_id && ags.find((g) => g.id === H.agreement_id)) || ags.find((g) => g.status !== 'On hire' && (g.units || []).some((u) => n(u.unit) === n(a.unit))) || null;
-      if (WAIT) { H.agreement_id = WAIT.id; if (!H.customer) H.customer = WAIT.customer; } }
+      if (WAIT) { H.agreement_id = WAIT.id; const c0 = con(); if (!H.id && (!c0 || c0.external_ref !== WAIT.ref)) { H.contract_id = null; H.customer = WAIT.customer; } else if (!H.customer) H.customer = WAIT.customer; } }   // an old hire on the same unit must not be picked
     const how = (H.items && H.items._how && H.items._how.v) || 'Collected';
     if (isOff && a) prev = (await api('hire_checks?select=*&kind=eq.On%20hire&asset_id=eq.' + a.id + '&order=check_date.desc,id.desc').catch(() => [])).find((p) => !H.contract_id || p.contract_id === H.contract_id) || null;
     const ph = (slot) => (H.photos || []).find((p) => p.slot === slot), pph = (slot) => prev && (prev.photos || []).find((p) => p.slot === slot);
@@ -154,7 +154,7 @@
       (WAIT && !done && WAIT.status !== 'On hire' ? `<div class="card" style="border:2px solid #16A34A;background:#F0FDF4"><b style="color:#15803D">Linked to hire agreement ${esc(WAIT.ref)} – ${esc(WAIT.customer)}</b><div class="small">When you complete this check, ${esc(a.unit)} is marked as gone out (collected or delivered) on that contract and the hire starts. Billing starts ${(() => { const b = WAIT.start_date || today(); return b > today() ? 'on the agreed date, <b>' + fd(b) + '</b>' : '<b>today</b>'; })()}.</div></div>` : '') +
       `<div class="card"><h3>1. Unit and hire</h3><div class="form" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
         <div><label>Unit</label><select id="hk_unit" ${dis}><option value="">Choose…</option>${A.filter((x) => x.active !== false).map((x) => `<option value="${x.id}" ${a && a.id === x.id ? 'selected' : ''}>${esc(x.unit)}${x.reg && x.reg !== x.unit ? ' · ' + esc(x.reg) : ''} – ${esc(x.status || '')}</option>`).join('')}</select></div>
-        <div><label>Hire / contract</label><select id="hk_con" ${dis}><option value="">None</option>${cons.map((c) => `<option value="${c.id}" ${c.id === H.contract_id ? 'selected' : ''}>${esc(c.customer)} · ${fd(c.start_date)}${c.external_ref ? ' · ' + esc(c.external_ref) : ''}${c.active ? '' : ' (ended)'}</option>`).join('')}</select></div>
+        <div><label>Hire / contract</label><select id="hk_con" ${dis}><option value="">${WAIT && WAIT.status !== 'On hire' ? esc(WAIT.ref + ' – ' + WAIT.customer + ' (starts when this is complete)') : 'None'}</option>${cons.map((c) => `<option value="${c.id}" ${c.id === H.contract_id ? 'selected' : ''}>${esc(c.customer)} · ${fd(c.start_date)}${c.external_ref ? ' · ' + esc(c.external_ref) : ''}${c.active ? '' : ' (ended)'}</option>`).join('')}</select></div>
         <div><label>Customer</label><input id="hk_cust" value="${esc(H.customer || '')}" ${dis}></div>
         ${!isOff ? `<div><label>How it's going out</label><select id="hk_how" ${dis}><option ${how === 'Collected' ? 'selected' : ''}>Collected</option><option ${how === 'Delivered' ? 'selected' : ''}>Delivered</option></select></div>` : ''}
         <div><label>Date</label><input id="hk_date" type="date" value="${esc(H.check_date || today())}" ${dis}></div>
