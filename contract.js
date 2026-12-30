@@ -50,7 +50,7 @@
       q('hire_docs?select=*&or=(contract_id.' + inC + ',agreement_ref.eq.' + r + ',customer.ilike.' + enc(String((cons[0] || ag || {}).customer || '#').trim().split(/\s+/)[0]) + '*)&order=created_at.desc'),
       q('hire_checks?select=*&or=(agreement_id.eq.' + agId + ',contract_id.' + inC + ')&order=check_date.desc'),
       q('hire_checkins?select=*&agreement_id=eq.' + agId + '&order=due_date.asc'),
-      q('jobs?select=id,ref,status,insp_type,due_date,submitted_at,reviewed_at,notes,source,asset_id,reg,data&status=neq.cancelled&or=(agreement_id.eq.' + agId + ',and(asset_id.' + inA + ',created_at.gte.' + start + '))&order=created_at.desc'),
+      q('jobs?select=id,ref,status,insp_type,due_date,submitted_at,reviewed_at,notes,source,asset_id,contract_id,hire_check_id,reg,data&status=neq.cancelled&or=(agreement_id.eq.' + agId + ',and(asset_id.' + inA + ',created_at.gte.' + start + '))&order=created_at.desc'),
       q('defect_reports?select=*&asset_id=' + inA + '&created_at=gte.' + start + '&order=created_at.desc'),
       q('asset_compliance?select=*&active=is.true&asset_id=' + inA + '&order=next_due.asc.nullslast'),
       q('xero_invoices?select=*&reference=ilike.' + r + '*'),
@@ -148,6 +148,7 @@
 
         ${M.nlab && /assumed/.test(M.nlab) ? '<div class="small muted" style="margin-top:6px">* No notice period is set on this contract, so the committed value assumes ' + esc(M.nlab.replace(/ notice.*/, '')) + ' notice.</div>' : ''}
         <div id="ct_chart" style="margin-top:12px"></div></div>
+      <div id="ct_off"></div>
       <div class="row"><div id="ct_units"></div><div id="ct_due"></div></div>
       <div class="card"><h3>Invoices</h3><div id="ct_inv"></div></div>
       <div class="row"><div class="card"><h3>Delivery, returns &amp; inspections</h3><div id="ct_chk"></div></div><div class="card"><h3>Documents</h3><div id="ct_docs"></div></div></div>
@@ -194,6 +195,77 @@
           <div style="display:flex;gap:6px;flex-wrap:wrap">${D.checks.some((h) => h.kind !== 'Off hire') ? '<span class="pill g">✓ ' + (hType === 'Delivered' ? 'Delivery' : 'Collection') + ' check done</span>' : chkBtns}</div></div></div>`;
       } })();
     if ($('ct_pdf')) $('ct_pdf').onclick = () => (X.agreements && X.agreements.pdf ? X.agreements.pdf(ag, !!ag.signed_at) : alert('Open it from the Agreements page.'));
+
+    /* -- OFF-HIRE: 1) log their notice and agree the final billing date  2) return check in the yard ends the contract and books
+       the off-hire inspection  3) final invoice – hire to the final billing date plus damage, cleaning, tyres, fuel… -- */
+    (() => { const host = $('ct_off'); if (!host) return;
+      const list = M.units.filter((u) => u.id && (u.active || u.offhire_status) && !u.pending);
+      if (!list.length) { host.innerHTML = ''; return; }
+      const noticeOf = (u) => { const nt = ag && NOTICE[ag.notice_term]; if (nt) return nt; if (u.notice_days) return [+u.notice_days, 'd', u.notice_days + ' days’ notice'];
+        return /week/i.test(u.billing || '') ? [14, 'd', '14 days’ notice (assumed)'] : [1, 'm', '1 month’s notice (assumed)']; };
+      const noticeEnd = (u, rec) => { const n = noticeOf(u); let e = n[1] === 'd' ? addDays(rec, n[0]) : addMonths(rec, n[0]); const term = (ag && ag.initial_term_end) || (!u.rolling && u.end_date) || null; if (term && term > e) e = term; return e; };
+      const later = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
+      const lastBilled = (u) => M.inv.filter((x) => x.kind === 'hire' && nm(x.unit) === nm(u.unit) && x.to).map((x) => x.to).sort().pop();
+      const STEP = (n, on, done, lab) => `<div style="display:flex;align-items:center;gap:6px;opacity:${on || done ? 1 : .45}"><span style="width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;background:${done ? '#16A34A' : on ? '#F15C16' : '#E3E7EE'};color:${done || on ? '#fff' : '#5B6472'}">${done ? '✓' : n}</span><span class="small" style="font-weight:700">${lab}</span></div>`;
+      const job = (u) => D.jobs.find((j) => j.insp_type === 'offhire' && (j.contract_id === u.id || (u.a && j.asset_id === u.a.id))) || null;
+      const chk = (u) => D.checks.find((h) => h.id === u.return_check_id) || D.checks.find((h) => h.kind === 'Off hire' && (h.contract_id === u.id));
+      host.innerHTML = `<div class="card"><h3>Off-hire</h3>${list.map((u) => { const s = u.offhire_status, j = job(u), h = chk(u);
+        const steps = `<div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 8px">${STEP(1, !s, !!s, 'Notice logged')}${STEP(2, s === 'Notice', ['Returned', 'Inspected', 'Invoiced'].includes(s), 'Back – return check')}${STEP(3, s === 'Returned' || s === 'Inspected', s === 'Invoiced' || (j && ['submitted', 'reviewed'].includes(j.status)), 'Off-hire inspection')}${STEP(4, s === 'Returned' || s === 'Inspected', s === 'Invoiced', 'Final invoice')}</div>`;
+        let body = '';
+        if (!s) body = `<button class="mini pri2" data-ohn="${u.id}">Customer has given notice – log it</button> <span class="small muted">${esc(noticeOf(u)[2])}</span>`;
+        else if (s === 'Notice') body = `<div class="small">Notice <b>${fd(u.offhire_notice_at)}</b>${u.offhire_notice_how ? ' by ' + esc(u.offhire_notice_how.toLowerCase()) : ''} · notice ends <b>${fd(u.offhire_notice_end)}</b> · ${esc(u.offhire_return_type || 'Back')} <b>${fd(u.offhire_return_date)}</b> · <span style="background:#FFF7ED;border:1px solid #F15C16;border-radius:6px;padding:1px 6px">final billing date <b>${fd(u.final_bill_date)}</b></span>${u.offhire_notes ? '<div class="muted">' + esc(u.offhire_notes) + '</div>' : ''}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${u.a ? `<a class="mini pri2" style="text-decoration:none" href="#/p-hirecheck?new=off&u=${u.a.id}&c=${u.id}">Return check – ${esc(u.unit)} (when it's back)</a>` : ''}<button class="mini" data-ohn="${u.id}">Change dates</button><button class="mini" data-ohx="${u.id}">Cancel the off-hire</button></div>`;
+        else body = `<div class="small">Back <b>${fd(u.offhire_return_date)}</b>${h ? ` · <a href="#/p-hirecheck?id=${h.id}">return check ${esc(h.ref || '')}</a> – ${(h.damage || []).length} damage item${(h.damage || []).length === 1 ? '' : 's'}` : ''} · billed to <b>${fd(u.final_bill_date || u.end_date)}</b>${j ? ` · <a href="#/p-stock?fj=${j.id}">off-hire inspection ${esc(j.ref || '')}</a> – <b>${esc({ assigned: 'to do', in_progress: 'in progress', submitted: 'done – to review', reviewed: 'reviewed' }[j.status] || j.status)}</b>` : ''}</div>
+            ${s === 'Invoiced' ? `<div class="small" style="margin-top:4px;color:#15803D;font-weight:700">✓ Final invoice raised${(D.invs.find((i) => i.id === u.final_invoice_id) || {}).number ? ' – ' + esc(D.invs.find((i) => i.id === u.final_invoice_id).number) : ''}</div>` : `<button class="mini pri2" data-ohi="${u.id}" style="margin-top:6px">Final invoice – ${esc(u.unit)}</button>${j && !['submitted', 'reviewed'].includes(j.status) ? ' <span class="small muted">you can wait for the off-hire inspection so its damage can go on the invoice</span>' : ''}`}`;
+        return `<div style="padding:10px 0;border-top:1px solid #EEF0F4"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="font-size:16px;color:#082956">${esc(u.unit)}</b>${!s ? '<span class="pill g">on hire</span>' : s === 'Notice' ? '<span class="pill a">off-hire booked</span>' : s === 'Invoiced' ? '<span class="pill">finished</span>' : '<span class="pill b">back – to invoice</span>'}</div>${steps}${body}<div data-ohf="${u.id}"></div></div>`; }).join('')}</div>`;
+      const reload = () => { location.hash = '#/p-contract?ref=' + enc(ref) + '&t=' + Date.now(); };
+      // 1) notice
+      host.querySelectorAll('[data-ohn]').forEach((b) => (b.onclick = () => { const u = list.find((x) => x.id === +b.dataset.ohn), f = host.querySelector(`[data-ohf="${u.id}"]`);
+        const rec0 = u.offhire_notice_at || t, ret0 = u.offhire_return_date || noticeEnd(u, rec0);
+        f.innerHTML = `<div style="background:#F7F9FC;border-radius:10px;padding:10px 12px;margin-top:8px"><div class="form" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end">
+          <div><label>Notice received</label><input type="date" id="oh_r" value="${rec0}"></div><div><label>How</label><select id="oh_h">${['Phone', 'Email', 'Letter', 'In person'].map((x) => `<option ${x === u.offhire_notice_how ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+          <div><label>Coming back</label><select id="oh_t">${['We collect', 'They return it'].map((x) => `<option ${x === u.offhire_return_type ? 'selected' : ''}>${x}</option>`).join('')}</select></div><div><label>Back on</label><input type="date" id="oh_d" value="${ret0}"></div></div>
+          <div id="oh_why" class="small" style="margin:8px 0"></div>
+          <div class="form" style="grid-template-columns:1fr 2fr auto;gap:10px;align-items:end"><div><label style="color:#C2410C;font-weight:800">Final billing date *</label><input type="date" id="oh_b" value="${u.final_bill_date || later(ret0, noticeEnd(u, rec0))}"></div><div><label>Notes</label><input id="oh_n" value="${esc(u.offhire_notes || '')}" placeholder="e.g. agreed to waive notice – spoke to Dave"></div><div><button class="pri2" id="oh_go">Save off-hire</button></div></div><span id="oh_m" class="small"></span></div>`;
+        const why = () => { const ne = noticeEnd(u, $('oh_r').value || t), rd = $('oh_d').value, sug = later(rd, ne);
+          $('oh_why').innerHTML = `Notice ends <b>${fd(ne)}</b> (${esc(noticeOf(u)[2])}${(ag && ag.initial_term_end && ag.initial_term_end >= ne) ? ', minimum term to ' + fd(ag.initial_term_end) : ''}) · back <b>${fd(rd)}</b>. <button class="mini" id="oh_un">Bill to notice end – ${fd(ne)}</button> <button class="mini" id="oh_ur">Bill to the day it's back – ${fd(rd)}</button> <span class="muted">or type your own date (overrides the notice).</span>`;
+          $('oh_un').onclick = () => { $('oh_b').value = ne; }; $('oh_ur').onclick = () => { $('oh_b').value = rd; }; if (!u.final_bill_date && !$('oh_b').dataset.t) $('oh_b').value = sug; };
+        ['oh_r', 'oh_d'].forEach((id) => ($(id).onchange = why)); $('oh_b').oninput = () => { $('oh_b').dataset.t = 1; }; why();
+        $('oh_go').onclick = async () => { const fb = $('oh_b').value, rd = $('oh_d').value, rc = $('oh_r').value; if (!fb || !rd || !rc) { $('oh_m').innerHTML = '<span style="color:#b3261e">Fill in the dates.</span>'; return; }
+          try { await api('contracts?id=eq.' + u.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ offhire_status: 'Notice', offhire_notice_at: rc, offhire_notice_how: $('oh_h').value, offhire_notice_end: noticeEnd(u, rc), offhire_return_date: rd, offhire_return_type: $('oh_t').value, final_bill_date: fb, offhire_notes: $('oh_n').value.trim() || null, end_date: fb, rolling: false }) });
+            await api('crm_tasks', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ customer: cust, title: u.unit + ' off hire – ' + ($('oh_t').value === 'We collect' ? 'collect it' : 'they bring it back') + ' ' + fd(rd), notes: 'Do the return check when it is back. Final billing date ' + fd(fb) + '.', due_date: rd, assigned_to: (ag && ag.our_contact_name) || null, kind: 'To-do', priority: 'Normal', quote_ref: ref, created_by: 'off-hire' }) }).catch(() => {});
+            reload(); } catch (e) { $('oh_m').textContent = 'Could not save: ' + e.message; } }; }));
+      host.querySelectorAll('[data-ohx]').forEach((b) => (b.onclick = async () => { const u = list.find((x) => x.id === +b.dataset.ohx); if (!confirm('Cancel the off-hire for ' + u.unit + '? It goes back to being on hire with no end date.')) return;
+        await api('contracts?id=eq.' + u.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ offhire_status: null, offhire_notice_at: null, offhire_notice_end: null, offhire_return_date: null, offhire_return_type: null, final_bill_date: null, end_date: ag && ag.rolls === false ? ag.initial_term_end : null, rolling: !(ag && ag.rolls === false) }) }).catch((e) => alert(e.message)); reload(); }));
+      // 4) final invoice: hire to the final billing date + charges from the return check + anything from the off-hire inspection
+      host.querySelectorAll('[data-ohi]').forEach((b) => (b.onclick = async () => { const u = list.find((x) => x.id === +b.dataset.ohi), h = chk(u), j = job(u), fb = u.final_bill_date || u.end_date || t;
+        const lb = lastBilled(u), from = lb ? addDays(lb, 1) : u.start_date, pcm = isPCM(u, ag), hireAmt = from <= fb ? valueOf(u.monthly_rate, pcm, from, fb) : 0;
+        const lines = [];
+        if (hireAmt > 0) lines.push({ desc: `${u.unit} – final hire ${fd(from)} to ${fd(fb)}${pcm ? ' (' + g0(u.monthly_rate) + ' a month, part months pro rata)' : ''}`, qty: 1, rate: Math.round(hireAmt * 100) / 100, _k: 'hire', _from: from, _to: fb });
+        ((h && h.charges) || []).forEach((c) => lines.push({ desc: `${u.unit} – ${c.desc || c.item || 'charge'}${h.ref ? ' (return check ' + h.ref + ')' : ''}`, qty: +c.qty || 1, rate: +c.rate || 0, _k: 'charge' }));
+        const defs = ((j && j.data && j.data.defects) || []).filter((d) => d && (d.text || d.note || d.desc || d.label));
+        const f = host.querySelector(`[data-ohf="${u.id}"]`);
+        f.innerHTML = `<div style="background:#F7F9FC;border-radius:10px;padding:10px 12px;margin-top:8px"><b class="small">Add charges</b> <span class="small muted">– pick what to bill, then build the invoice</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${['Damage', 'Cleaning', 'Tyre wear', 'Fuel', 'Other'].map((k) => `<button class="mini" data-ohc="${k}">+ ${k}</button>`).join('')}</div>
+          ${defs.length ? `<div class="small" style="margin:6px 0"><b>Found on the off-hire inspection ${esc(j.ref || '')}:</b>${defs.map((d, i) => `<div><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-ohd="${i}" style="width:auto"> ${esc(d.text || d.note || d.desc || d.label)}</label></div>`).join('')}</div>` : j ? `<div class="small muted">Off-hire inspection ${esc(j.ref || '')}: ${j.status === 'submitted' || j.status === 'reviewed' ? 'no defects recorded' : 'not done yet'}.</div>` : ''}
+          <div id="oh_l" class="small"></div><div style="margin-top:8px"><button class="pri2" id="oh_inv">Build the final invoice ›</button> <span class="small muted">opens the Xero invoice – check it, then create and email it</span></div></div>`;
+        const extra = [];
+        const drawL = () => { $('oh_l').innerHTML = [...lines, ...extra].map((l) => `<div style="display:flex;gap:8px;padding:3px 0;border-bottom:1px solid #EEF0F4"><span style="flex:1">${esc(l.desc)}</span><b>${l.rate === '' ? 'price?' : g0((+l.qty || 1) * (+l.rate || 0))}</b></div>`).join('') || '<span class="muted">Nothing to bill yet.</span>'; };
+        f.querySelectorAll('[data-ohc]').forEach((x) => (x.onclick = () => { extra.push({ desc: `${u.unit} – ${x.dataset.ohc.toLowerCase()}${x.dataset.ohc === 'Fuel' ? ' (litres × price)' : ''}`, qty: 1, rate: '', _k: 'charge' }); drawL(); }));
+        f.querySelectorAll('[data-ohd]').forEach((x) => (x.onchange = () => { const d = defs[+x.dataset.ohd], k = 'def' + x.dataset.ohd, i = extra.findIndex((e) => e._d === k);
+          if (x.checked && i < 0) extra.push({ desc: `${u.unit} – damage: ${d.text || d.note || d.desc || d.label}`, qty: 1, rate: '', _k: 'charge', _d: k }); if (!x.checked && i >= 0) extra.splice(i, 1); drawL(); }));
+        drawL();
+        $('oh_inv').onclick = async () => { if (!X.invoices || !X.invoices.builder) { alert('Xero is not set up.'); return; }
+          const all = [...lines, ...extra], refTxt = ref + ' final – ' + u.unit;
+          await X.invoices.builder({ title: 'Final invoice – ' + u.unit + ' – ' + ref, kind: 'hire', customer: cust, email: (ag && (ag.invoice_email || ag.contact_email)) || '', address: (ag && ag.customer_address) || '', reference: refTxt, due_days: 30,
+            note: 'Hire to the final billing date ' + fd(fb) + ' and the charges you picked. Put the price on any charge lines, then create it.', lines: all.map((l) => ({ desc: l.desc, qty: l.qty, rate: l.rate })),
+            after: async () => { try { const [iv] = await api('invoices?select=id,number,net&reference=eq.' + enc(refTxt) + '&order=id.desc&limit=1');
+              if (iv) { if (hireAmt > 0) await api('hire_billing', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ invoice_id: iv.id, kind: 'hire', contract_id: u.id, unit: u.unit, customer: cust, period_from: from, period_to: fb, days: days(from, fb) + 1, amount: Math.round(hireAmt * 100) / 100 }) });
+                if (h) { await api('hire_billing', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ invoice_id: iv.id, kind: 'charges', contract_id: u.id, hire_check_id: h.id, unit: u.unit, customer: cust, amount: null }) }); await api('hire_checks?id=eq.' + h.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ charges_status: 'Invoiced' }) }); }
+                await api('contracts?id=eq.' + u.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ offhire_status: 'Invoiced', final_invoice_id: iv.id }) });
+                if (j) await api('jobs?id=eq.' + j.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: Object.assign({}, j.data || {}, { final_invoice: iv.number || iv.id }) }) }).catch(() => {}); }
+              } catch (e) { alert('Invoice made, but linking it to the contract failed: ' + e.message); } reload(); } }); }; }));
+    })();
 
     /* -- month by month: invoiced (navy), clocked up this month (orange), committed (pale) -- */
     (() => { const m0 = (M.startD || t).slice(0, 7), mNow = t.slice(0, 7), mEnd = (M.endBy || t).slice(0, 7);

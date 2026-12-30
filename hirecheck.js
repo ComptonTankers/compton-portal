@@ -175,6 +175,9 @@
         <div style="grid-column:1/-1"><label>Notes</label><textarea id="hk_notes" rows="2" ${dis}>${esc(H.notes || '')}</textarea></div></div>
         <div class="small" style="margin:10px 0 4px">${esc(DECL[H.kind])}</div>
         <div><label class="small"><b>Customer signature</b></label>${H.customer_signature ? `<div><img src="${H.customer_signature}" style="height:90px;border:1px solid #dfe4ea;border-radius:8px;background:#fff"></div>${done ? '' : '<button class="mini" id="hk_resign">Sign again</button>'}` : done ? '<div class="hint">Not signed.</div>' : '<canvas id="hk_sig" width="600" height="200" style="width:100%;max-width:420px;height:140px;border:1px dashed #9aa6b5;border-radius:8px;background:#fff;touch-action:none"></canvas><div><button class="mini" id="hk_clr">Clear</button> <span class="small muted">Sign with a finger</span></div>'}</div></div>
+      ${isOff && !done && con() ? (() => { const c = con(), sug = c.final_bill_date || (c.offhire_notice_end && c.offhire_notice_end > (H.check_date || today()) ? c.offhire_notice_end : (H.check_date || today()));
+        return `<div class="card" style="border:2px solid #F15C16;background:#FFF7ED"><h3 style="margin-top:0">Off hire – ${esc(c.customer)}${c.external_ref ? ' · ' + esc(c.external_ref) : ''}</h3><div class="form" style="grid-template-columns:220px 1fr;gap:10px;align-items:end"><div><label style="color:#C2410C;font-weight:800">Final billing date *</label><input type="date" id="hk_fb" value="${esc(H.final_bill || sug)}"></div>
+          <div class="small">${c.final_bill_date ? 'Agreed when the off-hire was logged: <b>' + fd(c.final_bill_date) + '</b>.' : c.offhire_notice_end ? 'Their notice ends <b>' + fd(c.offhire_notice_end) + '</b>.' : 'No off-hire notice was logged – check the notice terms before you complete this.'} Completing the check ends this contract on that date, books the off-hire inspection and puts the final invoice on the contract page.</div></div></div>`; })() : ''}
       ${isOff && !done ? `<div class="card"><h3>After the check the unit is</h3><select id="hk_after" style="width:auto">${['Available', 'Inspection', 'Workshop', 'VOR'].map((s) => `<option ${s === (H.unit_after || 'Available') ? 'selected' : ''}>${s}</option>`).join('')}</select> <span class="small muted">Workshop / VOR opens a works order${''} – marked rechargeable when there’s chargeable damage.</span></div>` : ''}
       <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;z-index:3">${done ? '' : '<button class="pri2" id="hk_save">Save</button><button class="pri2" id="hk_done" style="background:#16A34A;border-color:#16A34A">Complete' + (isOff ? '' : ' – unit on hire') + '</button>'}
         <button id="hk_pdf">${isOff ? 'Off-hire report (PDF)' : 'Delivery note (PDF)'}</button>
@@ -265,7 +268,7 @@
     function read() {
       if (done) return; const v = (id) => ($(id) ? $(id).value.trim() : '');
       H.customer = v('hk_cust') || null; H.check_date = v('hk_date') || today(); H.location = v('hk_loc') || null; H.mileage = v('hk_mil') === '' ? null : +v('hk_mil'); H.fuel = v('hk_fuel') || null;
-      H.staff_name = v('hk_staff') || null; H.driver_name = v('hk_drv') || null; H.customer_name = v('hk_cname') || null; H.notes = v('hk_notes') || null; if ($('hk_after')) H.unit_after = $('hk_after').value;
+      H.staff_name = v('hk_staff') || null; H.driver_name = v('hk_drv') || null; H.customer_name = v('hk_cname') || null; H.notes = v('hk_notes') || null; if ($('hk_after')) H.unit_after = $('hk_after').value; if ($('hk_fb')) H.final_bill = $('hk_fb').value;
       if ($('hk_how')) { H.items = H.items || {}; H.items._how = { v: $('hk_how').value }; }
       if (sigDirty && $('hk_sig')) H.customer_signature = $('hk_sig').toDataURL('image/png');
       if ($('hk_con')) H.contract_id = +$('hk_con').value || null;
@@ -306,8 +309,22 @@
               opened_at: today(), customer: H.customer, contract_ref: c && c.external_ref, rechargeable: cd.length > 0, vor: after === 'VOR', notes: 'From off-hire check ' + H.ref, created_by: await me() });
             await patch('hire_checks?id=eq.' + H.id, { works_order_id: r[0].id }); H.works_order_id = r[0].id; }
           await setStatus(a, after, 'Off-hire check ' + H.ref + (H.customer ? ' – back from ' + H.customer : ''), H.ref);
+          const c = con();
+          if (c && c.active) { const fb = H.final_bill || c.final_bill_date || H.check_date || today();
+            await patch('contracts?id=eq.' + c.id, { active: false, end_date: fb, final_bill_date: fb, offhire_return_date: H.check_date || today(), offhire_status: 'Returned', return_check_id: H.id, rolling: false });
+            const ag = c.external_ref ? (await api('hire_agreements?select=id,ref,status,our_contact_name&ref=eq.' + encodeURIComponent(c.external_ref)).catch(() => []))[0] : null;
+            const open = await api('jobs?select=id&insp_type=eq.offhire&asset_id=eq.' + a.id + '&status=in.(assigned,in_progress)').catch(() => []);
+            let jid = open[0] && open[0].id;
+            if (!jid) { jid = crypto.randomUUID(); const qs = (X.tax && a.category_id && X.tax.qset && X.tax.qset(a.category_id)) || 'general';
+              await post('jobs', { id: jid, ref: 'J' + Date.now().toString(36).toUpperCase(), vehicle_type: qs, reg: a.unit, location: a.location || null, notes: 'Off-hire inspection – back from ' + (H.customer || c.customer) + (c.external_ref ? ' (' + c.external_ref + ')' : '') + '. Compare with return check ' + H.ref + '.', due_date: today(), status: 'assigned', insp_type: 'offhire', asset_id: a.id, agreement_id: ag ? ag.id : null, contract_id: c.id, hire_check_id: H.id, source: 'off hire' }); }
+            else await patch('jobs?id=eq.' + jid, { contract_id: c.id, hire_check_id: H.id }).catch(() => {});
+            await post('crm_tasks', { customer: c.customer, title: a.unit + ' back – off-hire inspection, then the final invoice', notes: 'Billing to ' + fd(fb) + '. Return check ' + H.ref + (chargesTotal(H) ? ' has charges of £' + chargesTotal(H).toFixed(2) : '') + '. Raise the final invoice from the contract page.', due_date: today(), assigned_to: ag ? ag.our_contact_name : null, kind: 'To-do', priority: 'High', quote_ref: c.external_ref || null, created_by: 'off-hire' }).catch(() => {});
+            if (ag && ag.status === 'On hire') { const still = await api('contracts?select=id&active=is.true&external_ref=eq.' + encodeURIComponent(ag.ref)).catch(() => [1]);
+              if (!still.length) await patch('hire_agreements?id=eq.' + ag.id, { status: 'Ended', ended_at: new Date().toISOString() }).catch(() => {}); }
+            H.offDone = { ref: c.external_ref, fb }; }
         }
         m('Complete ✓'); await form(el, H);
+        if (H.offDone) { const box = document.createElement('div'); box.className = 'card'; box.style.cssText = 'border:2px solid #16A34A;background:#F0FDF4'; box.innerHTML = `<b style="color:#15803D;font-size:16px">✓ ${esc(a.unit)} off hire – billed to ${fd(H.offDone.fb)}</b><div class="small">The contract has ended, the off-hire inspection is booked and the final invoice is waiting on the contract page.</div>${H.offDone.ref ? `<a class="mini pri2" style="text-decoration:none;display:inline-block;margin-top:6px" href="#/p-contract?ref=${encodeURIComponent(H.offDone.ref)}">Open the contract ›</a>` : ''}`; el.prepend(box); }
         if (H.started) { const box = document.createElement('div'); box.className = 'card'; box.style.cssText = 'border:2px solid #16A34A;background:#F0FDF4'; box.innerHTML = `<b style="color:#15803D;font-size:16px">✓ ${esc(a.unit)} marked as ${esc(H.started.hw.toLowerCase())} on ${esc(H.started.ref)}</b><div class="small">The hire has started – billing from ${fd(H.started.b)}.</div><a class="mini pri2" style="text-decoration:none;display:inline-block;margin-top:6px" href="#/p-contract?ref=${encodeURIComponent(H.started.ref)}">Open the contract ›</a>`; el.prepend(box); }
       } catch (e) { m('Saved, but the unit status didn’t update: ' + e.message); }
     };
@@ -430,7 +447,7 @@
     buttons(span, box, a, live, done) {
       span.innerHTML = live ? `<button class="mini" id="hc_b_on">Delivery check</button><button class="mini" id="hc_b_off" style="border-color:#B45309;color:#92400E">Off-hire</button><button class="mini" id="hc_b_ex">Exchange unit</button>`
         : a.status === 'Off-hired' ? `<a class="mini pri2" style="text-decoration:none" href="#/p-hirecheck?new=off&u=${a.id}">Off-hire check</a>` : `<a class="mini" style="text-decoration:none" href="#/p-hirecheck?new=on&u=${a.id}">Delivery check</a>`;
-      if (live) { $('hc_b_on').onclick = () => (location.hash = '#/p-hirecheck?new=on&u=' + a.id + '&c=' + live.id); $('hc_b_off').onclick = () => offHire(box, a, live, done); $('hc_b_ex').onclick = () => exchange(box, a, live, done); }
+      if (live) { $('hc_b_on').onclick = () => (location.hash = '#/p-hirecheck?new=on&u=' + a.id + '&c=' + live.id); $('hc_b_off').onclick = () => (live.external_ref ? (location.hash = '#/p-contract?ref=' + encodeURIComponent(live.external_ref)) : offHire(box, a, live, done));   // the off-hire is run from the contract page $('hc_b_ex').onclick = () => exchange(box, a, live, done); }
     },
     async tab(p, a) {
       const H = await api('hire_checks?select=id,ref,kind,status,customer,check_date,charges,charges_status,damage&asset_id=eq.' + a.id + '&order=check_date.desc,id.desc').catch(() => []);

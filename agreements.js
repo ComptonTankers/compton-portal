@@ -135,7 +135,7 @@
         ${a.id && a.ref && a.status !== 'Draft' && a.status !== 'Cancelled' ? `<a class="mini pri2" style="text-decoration:none" href="#/p-contract?ref=${encodeURIComponent(a.ref)}">Contract page ›</a>` : ''}
         ${a.id && +a.deposit > 0 && a.status !== 'Cancelled' ? '<button id="ag_depinv">Deposit invoice</button><span id="ag_depst" class="small muted"></span>' : ''}
         ${a.id && ['Signed', 'Sent', 'Draft'].includes(a.status) ? '<button id="ag_start" style="border-color:#16A34A;color:#15803D">Collected / delivered – start hire ›</button>' : ''}
-        ${a.status === 'On hire' ? '<button id="ag_endh" style="border-color:#DC2626;color:#B91C1C">End hire – units back</button>' : ''}
+        ${a.status === 'On hire' ? `<a class="mini" style="text-decoration:none;border-color:#DC2626;color:#B91C1C" href="#/p-contract?ref=${encodeURIComponent(a.ref)}">Off-hire – on the contract page ›</a>` : ''}
         ${a.id && ['Draft', 'Sent', 'Signed'].includes(a.status) ? '<button id="ag_cancel" style="margin-left:auto">Cancel agreement</button>' : ''}
         ${a.quote_id ? `<a class="small" href="#/p-quotes?q=${a.quote_id}">Open the quote</a>` : ''}<a class="small" href="#/p-availability">Availability planner</a><span id="ag_msg" class="small muted"></span></div>${a.id ? '<div class="card" id="ag_chk"></div>' : ''}`;
     if (a.id) checkins(a);
