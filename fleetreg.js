@@ -167,15 +167,15 @@
     const MV = await api('asset_moves?select=*&order=created_at.desc&limit=40').catch(() => []);
     const ln = (id) => { const l = X.tax.loc(id); return l ? l.short || l.name : '–'; };
     box.innerHTML = `<div class="small muted" style="margin-bottom:8px">Every place kit is kept. Add a new yard here, then move units to it from the Units tab (tick them → Move). Changes show everywhere straight away.</div>
-      <table><thead><tr><th></th><th>Name</th><th>Short name</th><th>Type</th><th>Address</th><th class="n">Units here</th><th>In use</th><th></th></tr></thead><tbody>
+      <table><thead><tr><th></th><th>Name</th><th>Short name</th><th>Type</th><th>Address</th><th class="n">Units here</th><th title="Shows in the 'returned to' list on off-hires and return checks">Returns go here</th><th>In use</th><th></th></tr></thead><tbody>
       ${L.map((l) => `<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${yColor(l.id)}"></span></td>
         <td><input data-y="${l.id}" data-k="name" value="${esc(l.name || '')}" style="min-width:170px"></td><td><input data-y="${l.id}" data-k="short" value="${esc(l.short || '')}" style="width:110px"></td>
         <td><select data-y="${l.id}" data-k="kind">${[...new Set([...KINDS, l.kind || ''])].filter(Boolean).map((k) => `<option ${k === l.kind ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></td>
         <td><input data-y="${l.id}" data-k="address" value="${esc(l.address || '')}" style="min-width:240px"></td>
         <td class="n"><a href="#" data-yshow="${l.id}"><b>${live.filter((u) => u.location_id === l.id).length}</b></a></td>
-        <td><input type="checkbox" data-y="${l.id}" data-k="active" ${l.active !== false ? 'checked' : ''}></td><td class="small" id="ys_${l.id}"></td></tr>`).join('')}
+        <td><input type="checkbox" data-y="${l.id}" data-k="for_returns" ${l.for_returns ? 'checked' : ''}></td><td><input type="checkbox" data-y="${l.id}" data-k="active" ${l.active !== false ? 'checked' : ''}></td><td class="small" id="ys_${l.id}"></td></tr>`).join('')}
       <tr><td></td><td><input id="ny_name" placeholder="New yard name" style="min-width:170px"></td><td><input id="ny_short" placeholder="Short" style="width:110px"></td><td><select id="ny_kind">${KINDS.map((k) => `<option>${k}</option>`).join('')}</select></td>
-        <td><input id="ny_addr" placeholder="Address and postcode" style="min-width:240px"></td><td></td><td></td><td><button class="pri2 mini" id="ny_add">+ Add yard</button></td></tr></tbody></table>
+        <td><input id="ny_addr" placeholder="Address and postcode" style="min-width:240px"></td><td></td><td><label class="small"><input type="checkbox" id="ny_ret" checked style="width:auto"> returns</label></td><td></td><td><button class="pri2 mini" id="ny_add">+ Add yard</button></td></tr></tbody></table>
       <div id="ny_say" class="small" style="margin-top:6px"></div>
       <h3 style="margin:18px 0 6px">Recent moves</h3>${MV.length ? `<table><thead><tr><th>Date</th><th>Unit</th><th>From</th><th>To</th><th>By</th><th>Note</th></tr></thead><tbody>${MV.map((m) => { const u = UNITS.find((x) => x.id === m.asset_id) || {}; return `<tr><td>${m.moved_on ? new Date(m.moved_on + 'T12:00:00').toLocaleDateString('en-GB') : ''}</td><td><b>${esc(u.unit || '')}</b></td><td>${esc(ln(m.from_location_id))}</td><td>${esc(ln(m.to_location_id))}</td><td>${esc(m.moved_by || '')}</td><td class="small">${esc(m.note || '')}</td></tr>`; }).join('')}</tbody></table>` : '<div class="small muted">No moves recorded yet.</div>'}`;
     box.querySelectorAll('[data-y]').forEach((i) => (i.onchange = async () => {
@@ -187,7 +187,7 @@
     $('ny_add').onclick = async () => {
       const name = $('ny_name').value.trim(); if (!name) { $('ny_say').textContent = 'Give the yard a name.'; return; }
       if (L.some((l) => (l.name || '').toLowerCase() === name.toLowerCase())) { $('ny_say').textContent = name + ' is already on the list.'; return; }
-      try { await api('locations', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ name, short: $('ny_short').value.trim() || name, kind: $('ny_kind').value, address: $('ny_addr').value.trim() || null, active: true }) }); yards(box, el); }
+      try { await api('locations', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ name, short: $('ny_short').value.trim() || name, kind: $('ny_kind').value, address: $('ny_addr').value.trim() || null, active: true, for_returns: !!($('ny_ret') && $('ny_ret').checked) }) }); yards(box, el); }
       catch (e) { $('ny_say').textContent = 'Could not add: ' + e.message; }
     };
   }

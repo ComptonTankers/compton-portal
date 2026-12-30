@@ -36,6 +36,7 @@
   /* a group "borrows" when its question set was written for another type of unit (e.g. Aviation on the petroleum questions) */
   const OWN = { artic_petroleum: ['petroleum'], rigid_fuel: ['petroleum'], artic_waste: ['waste'], rigid_waste: ['waste'], rigid_combi: ['combination'], artic_bitumen: ['bitumen'], tractor_unit: ['tractor'], rigid_recycler: ['recycler'], artic_adr_waste: ['adr'], rigid_adr_waste: ['adr'], artic_water: ['water'], general: [] };
   const borrowed = (g) => { g = typeof g === 'object' ? g : group(g); if (!g || !g.question_set) return false; const w = String(g.name || '').toLowerCase().split(/[\s–-]+/)[0]; return !(OWN[g.question_set] || []).includes(w); };
+  X.returnLocs = () => L.filter((l) => l.for_returns && l.active !== false);
   X.tax = { borrowed, load, DIVS, groups: () => G, subs: () => S, locs: () => L, group, sub, loc, subsOf, label, pickHtml, parse, locHtml, qset, qsetOf, qsetName, QSET_NAME };
 
   // ---------------- Admin → Lists & prices ----------------
@@ -50,12 +51,12 @@
     const openStock = ST.filter((s) => !['sold', 'written_off', 'moved_to_hire'].includes(s.status));
     el.innerHTML = X.head('Lists & prices', 'The lists everything else picks from: where kit is kept, the standard charges, and the groups and subgroups.') +
       `<div class="card"><h3>Locations</h3><div class="hint">Where kit is kept or worked on. Every hire unit and every sales stock unit can be given a location.</div>
-      <table><thead><tr><th>Name</th><th>Short name</th><th>Type</th><th>Address</th><th>MCS depot</th><th class="n">Hire units</th><th class="n">Sales stock</th><th>In use</th></tr></thead><tbody>
+      <table><thead><tr><th>Name</th><th>Short name</th><th>Type</th><th>Address</th><th>MCS depot</th><th class="n">Hire units</th><th class="n">Sales stock</th><th title="Shows in the 'returned to' list on off-hires and return checks">Returns go here</th><th>In use</th></tr></thead><tbody>
       ${L.map((l) => `<tr><td><input data-l="${l.id}" data-k="name" value="${esc(l.name)}"></td><td><input data-l="${l.id}" data-k="short" value="${esc(l.short || '')}" style="width:100px"></td>
         <td><select data-l="${l.id}" data-k="kind">${KINDS.map((k) => `<option ${k === l.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></td><td><input data-l="${l.id}" data-k="address" value="${esc(l.address || '')}"></td>
         <td class="small muted">${esc(l.mcs_depot || '')}</td><td class="n">${AS.filter((a) => a.location_id === l.id).length}</td><td class="n">${openStock.filter((s) => s.location_id === l.id).length}</td>
-        <td><input type="checkbox" data-l="${l.id}" data-k="active" ${l.active !== false ? 'checked' : ''} style="width:auto"></td></tr>`).join('')}
-      <tr><td><input id="nl_name" placeholder="New location"></td><td><input id="nl_short" style="width:100px"></td><td><select id="nl_kind">${KINDS.map((k) => `<option>${k}</option>`).join('')}</select></td><td><input id="nl_addr"></td><td colspan="4"><button class="pri2 mini" id="nl_add">+ Add location</button> <span id="nl_msg" class="small"></span></td></tr></tbody></table></div>
+        <td><input type="checkbox" data-l="${l.id}" data-k="for_returns" ${l.for_returns ? 'checked' : ''} style="width:auto"></td><td><input type="checkbox" data-l="${l.id}" data-k="active" ${l.active !== false ? 'checked' : ''} style="width:auto"></td></tr>`).join('')}
+      <tr><td><input id="nl_name" placeholder="New location"></td><td><input id="nl_short" style="width:100px"></td><td><select id="nl_kind">${KINDS.map((k) => `<option>${k}</option>`).join('')}</select></td><td><input id="nl_addr"></td><td colspan="5"><button class="pri2 mini" id="nl_add">+ Add location</button> <span id="nl_msg" class="small"></span></td></tr></tbody></table></div>
 
       <div class="card"><h3>Charge items</h3><div class="hint">Delivery, collection, damage waiver, fees and other extras. Choose whether each one is offered on hire quotes, sales quotes or both – they are reported separately for each. Set the standard price here; it can still be changed on each quote. Prices are ex VAT.</div>
       <table><thead><tr><th>Code</th><th>Name</th><th>Used on</th><th>Type</th><th>Charged</th><th class="n">Standard price £</th><th class="n">VAT %</th><th>Notes</th><th>In use</th></tr></thead><tbody>

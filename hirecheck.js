@@ -134,6 +134,7 @@
   };
 
   async function form(el, H) {
+    if (X.tax && X.tax.load && !(X.tax.locs() || []).length) await X.tax.load().catch(() => {});
     const isOff = H.kind === 'Off hire', done = H.status === 'Complete', dis = done ? 'disabled' : '';
     let a = H.asset_id ? assetOf(H.asset_id) : null, cons = a ? await consFor(a) : [], prev = null;
     const pickContract = () => { if (!a) return; const c = H.contract_id ? cons.find((x) => x.id === H.contract_id) : isOff ? (liveOf(cons) || cons.find((x) => x.end_date)) : (liveOf(cons) || cons[0]);
@@ -176,7 +177,7 @@
         <div class="small" style="margin:10px 0 4px">${esc(DECL[H.kind])}</div>
         <div><label class="small"><b>Customer signature</b></label>${H.customer_signature ? `<div><img src="${H.customer_signature}" style="height:90px;border:1px solid #dfe4ea;border-radius:8px;background:#fff"></div>${done ? '' : '<button class="mini" id="hk_resign">Sign again</button>'}` : done ? '<div class="hint">Not signed.</div>' : '<canvas id="hk_sig" width="600" height="200" style="width:100%;max-width:420px;height:140px;border:1px dashed #9aa6b5;border-radius:8px;background:#fff;touch-action:none"></canvas><div><button class="mini" id="hk_clr">Clear</button> <span class="small muted">Sign with a finger</span></div>'}</div></div>
       ${isOff && !done && con() ? (() => { const c = con(), sug = c.final_bill_date || (c.offhire_notice_end && c.offhire_notice_end > (H.check_date || today()) ? c.offhire_notice_end : (H.check_date || today()));
-        return `<div class="card" style="border:2px solid #F15C16;background:#FFF7ED"><h3 style="margin-top:0">Off hire – ${esc(c.customer)}${c.external_ref ? ' · ' + esc(c.external_ref) : ''}</h3><div class="form" style="grid-template-columns:220px 1fr;gap:10px;align-items:end"><div><label style="color:#C2410C;font-weight:800">Final billing date *</label><input type="date" id="hk_fb" value="${esc(H.final_bill || sug)}"></div>
+        return `<div class="card" style="border:2px solid #F15C16;background:#FFF7ED"><h3 style="margin-top:0">Off hire – ${esc(c.customer)}${c.external_ref ? ' · ' + esc(c.external_ref) : ''}</h3><div class="form" style="grid-template-columns:220px 1fr;gap:10px;align-items:end"><div><label style="color:#C2410C;font-weight:800">Final billing date *</label><input type="date" id="hk_fb" value="${esc(H.final_bill || sug)}"></div><div style="grid-column:1/2"><label style="font-weight:800">Returned to *</label><select id="hk_rl"><option value="">Choose…</option>${(X.returnLocs ? X.returnLocs() : []).map((l) => `<option value="${l.id}" ${l.id === (H.ret_loc || c.return_location_id) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
           <div class="small">${c.final_bill_date ? 'Agreed when the off-hire was logged: <b>' + fd(c.final_bill_date) + '</b>.' : c.offhire_notice_end ? 'Their notice ends <b>' + fd(c.offhire_notice_end) + '</b>.' : 'No off-hire notice was logged – check the notice terms before you complete this.'} Completing the check ends this contract on that date, books the off-hire inspection and puts the final invoice on the contract page.</div></div></div>`; })() : ''}
       ${isOff && !done ? `<div class="card"><h3>After the check the unit is</h3><select id="hk_after" style="width:auto">${['Available', 'Inspection', 'Workshop', 'VOR'].map((s) => `<option ${s === (H.unit_after || 'Available') ? 'selected' : ''}>${s}</option>`).join('')}</select> <span class="small muted">Workshop / VOR opens a works order${''} – marked rechargeable when there’s chargeable damage.</span></div>` : ''}
       <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;z-index:3">${done ? '' : '<button class="pri2" id="hk_save">Save</button><button class="pri2" id="hk_done" style="background:#16A34A;border-color:#16A34A">Complete' + (isOff ? '' : ' – unit on hire') + '</button>'}
@@ -268,7 +269,7 @@
     function read() {
       if (done) return; const v = (id) => ($(id) ? $(id).value.trim() : '');
       H.customer = v('hk_cust') || null; H.check_date = v('hk_date') || today(); H.location = v('hk_loc') || null; H.mileage = v('hk_mil') === '' ? null : +v('hk_mil'); H.fuel = v('hk_fuel') || null;
-      H.staff_name = v('hk_staff') || null; H.driver_name = v('hk_drv') || null; H.customer_name = v('hk_cname') || null; H.notes = v('hk_notes') || null; if ($('hk_after')) H.unit_after = $('hk_after').value; if ($('hk_fb')) H.final_bill = $('hk_fb').value;
+      H.staff_name = v('hk_staff') || null; H.driver_name = v('hk_drv') || null; H.customer_name = v('hk_cname') || null; H.notes = v('hk_notes') || null; if ($('hk_after')) H.unit_after = $('hk_after').value; if ($('hk_fb')) H.final_bill = $('hk_fb').value; if ($('hk_rl')) H.ret_loc = +$('hk_rl').value || null;
       if ($('hk_how')) { H.items = H.items || {}; H.items._how = { v: $('hk_how').value }; }
       if (sigDirty && $('hk_sig')) H.customer_signature = $('hk_sig').toDataURL('image/png');
       if ($('hk_con')) H.contract_id = +$('hk_con').value || null;
@@ -284,6 +285,7 @@
     if ($('hk_done')) $('hk_done').onclick = async () => {
       read(); const miss = [];
       if (!H.asset_id) miss.push('the unit'); if (!SLOTS.slice(0, 4).every(([k]) => ph(k))) miss.push('the four photos all round'); if (!H.customer_signature && !isOff) miss.push('the customer’s signature');
+      if (isOff && $('hk_rl') && !H.ret_loc) { m('Choose where it has been returned to.'); $('hk_rl').focus(); return; }
       if (miss.length && !confirm('Still missing: ' + miss.join(', ') + '. Complete it anyway?')) return;
       const charges = chargesTotal(H) > 0 || (H.charges || []).length;
       if (!(await save(false, { status: 'Complete', signed_at: new Date().toISOString(), charges_status: isOff && charges ? 'To invoice' : 'None' }))) return;
@@ -309,9 +311,12 @@
               opened_at: today(), customer: H.customer, contract_ref: c && c.external_ref, rechargeable: cd.length > 0, vor: after === 'VOR', notes: 'From off-hire check ' + H.ref, created_by: await me() });
             await patch('hire_checks?id=eq.' + H.id, { works_order_id: r[0].id }); H.works_order_id = r[0].id; }
           await setStatus(a, after, 'Off-hire check ' + H.ref + (H.customer ? ' – back from ' + H.customer : ''), H.ref);
+          if (H.ret_loc && a.location_id !== H.ret_loc) { const ln = X.tax && X.tax.loc(H.ret_loc);   /* where it now is */
+            await patch('assets?id=eq.' + a.id, { location_id: H.ret_loc, location: ln ? ln.name : null }).catch(() => {});
+            await api('asset_moves', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ asset_id: a.id, from_location_id: a.location_id || null, to_location_id: H.ret_loc, moved_by: await me(), note: 'Returned from ' + (H.customer || 'hire') + ' – check ' + H.ref }) }).catch(() => {}); a.location_id = H.ret_loc; }
           const c = con();
           if (c && c.active) { const fb = H.final_bill || c.final_bill_date || H.check_date || today();
-            await patch('contracts?id=eq.' + c.id, { active: false, end_date: fb, final_bill_date: fb, offhire_return_date: H.check_date || today(), offhire_status: 'Returned', return_check_id: H.id, rolling: false });
+            await patch('contracts?id=eq.' + c.id, { active: false, end_date: fb, final_bill_date: fb, offhire_return_date: H.check_date || today(), offhire_status: 'Returned', return_check_id: H.id, rolling: false, return_location_id: H.ret_loc || c.return_location_id || null });
             const ag = c.external_ref ? (await api('hire_agreements?select=id,ref,status,our_contact_name&ref=eq.' + encodeURIComponent(c.external_ref)).catch(() => []))[0] : null;
             const open = await api('jobs?select=id&insp_type=eq.offhire&asset_id=eq.' + a.id + '&status=in.(assigned,in_progress)').catch(() => []);
             let jid = open[0] && open[0].id;
