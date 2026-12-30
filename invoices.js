@@ -7,6 +7,7 @@
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + (+n || 0)); return x.toISOString().slice(0, 10); };
   const fd = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '');
   const r2 = (n) => Math.round((+n || 0) * 100) / 100;
+  const vatOf = (L) => r2(L.reduce((t, l) => t + (l.tax === 'NONE' || l.tax === 'ZERORATEDOUTPUT' ? 0 : (+l.qty || 0) * (+l.rate || 0) * 0.2), 0));   // lines marked NONE (e.g. hire security deposits) carry no VAT
   let ST = null, SET = {}, ACC = null;
 
   async function call(action, body) {
@@ -53,8 +54,8 @@
       q('#iv_lines').innerHTML = L.map((l, i) => `<tr><td><textarea data-i="${i}" data-k="desc" rows="2" style="width:100%;min-width:340px">${esc(l.desc || '')}</textarea></td><td class="n"><input data-i="${i}" data-k="qty" type="number" step="1" value="${l.qty}" style="width:60px;text-align:right"></td>
         <td class="n"><input data-i="${i}" data-k="rate" type="number" step="0.01" value="${l.rate}" style="width:110px;text-align:right"></td><td><select data-i="${i}" data-k="account" style="max-width:200px"><option value="">–</option>${accOpts(l.account)}</select></td>
         <td class="n">${gbp((+l.qty || 0) * (+l.rate || 0))}</td><td><a href="#" data-del="${i}" class="small">remove</a></td></tr>`).join('');
-      const net = r2(L.reduce((t, l) => t + (+l.qty || 0) * (+l.rate || 0), 0)), vat = r2(net * 0.2);
-      q('#iv_tot').innerHTML = `Net <b>${gbp(net)}</b> · VAT 20% <b>${gbp(vat)}</b> · Total <b style="font-size:1.15em">${gbp(net + vat)}</b> <span class="small muted">(Xero works out the exact figures)</span>`;
+      const net = r2(L.reduce((t, l) => t + (+l.qty || 0) * (+l.rate || 0), 0)), vat = vatOf(L);
+      q('#iv_tot').innerHTML = `Net <b>${gbp(net)}</b> · VAT${vat ? ' 20%' : ' (none)'} <b>${gbp(vat)}</b> · Total <b style="font-size:1.15em">${gbp(net + vat)}</b> <span class="small muted">(Xero works out the exact figures)</span>`;
       bg.querySelectorAll('[data-k]').forEach((i) => (i.onchange = () => { const l = L[+i.dataset.i]; l[i.dataset.k] = i.dataset.k === 'desc' || i.dataset.k === 'account' ? i.value : i.value === '' ? '' : +i.value; draw(); }));
       bg.querySelectorAll('[data-del]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); L.splice(+a.dataset.del, 1); draw(); }));
     };
@@ -78,7 +79,7 @@
         const net = r2(lines.reduce((t, l) => t + (+l.qty || 0) * (+l.rate || 0), 0));
         const ss = await X.session();
         const [row] = await api('invoices', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ kind: o.kind || 'other', quote_id: o.quote_id || null, stock_id: o.stock_id || null, customer: cust, customer_address: q('#iv_ad').value.trim() || null, contact_email: email || null, xero_contact_id: hit ? hit.id : null,
-          reference: q('#iv_ref').value.trim() || null, issue_date: q('#iv_dt').value, due_date: q('#iv_due').value, lines, net, vat: r2(net * 0.2), total: r2(net * 1.2), deposit_invoice_ids: o.deposit_ids || null, created_by: (ss.user && ss.user.email) || null, ...(o.extra || {}) }) });
+          reference: q('#iv_ref').value.trim() || null, issue_date: q('#iv_dt').value, due_date: q('#iv_due').value, lines, net, vat: vatOf(lines), total: r2(net + vatOf(lines)), deposit_invoice_ids: o.deposit_ids || null, created_by: (ss.user && ss.user.email) || null, ...(o.extra || {}) }) });
         let inv;
         try { inv = (await call('create', { id: row.id, draft: mode === 'draft', update_email: q('#iv_upd').checked })).invoice; }
         catch (e) { await api('invoices?id=eq.' + row.id, { method: 'DELETE' }).catch(() => {}); throw e; }
