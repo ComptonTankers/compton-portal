@@ -134,7 +134,7 @@
         ${a.signed_at && a.signature ? '<button class="pri2" id="ag_signed">Signed copy (PDF)</button>' : ''}
         ${a.id && a.ref && a.status !== 'Draft' && a.status !== 'Cancelled' ? `<a class="mini pri2" style="text-decoration:none" href="#/p-contract?ref=${encodeURIComponent(a.ref)}">Contract page ›</a>` : ''}
         ${a.id && +a.deposit > 0 && a.status !== 'Cancelled' ? '<button id="ag_depinv">Deposit invoice</button><span id="ag_depst" class="small muted"></span>' : ''}
-        ${a.id && ['Signed', 'Sent', 'Draft'].includes(a.status) ? '<button id="ag_start" style="border-color:#16A34A;color:#15803D">Start hire – units out</button>' : ''}
+        ${a.id && ['Signed', 'Sent', 'Draft'].includes(a.status) ? '<button id="ag_start" style="border-color:#16A34A;color:#15803D">Collected / delivered – start hire ›</button>' : ''}
         ${a.status === 'On hire' ? '<button id="ag_endh" style="border-color:#DC2626;color:#B91C1C">End hire – units back</button>' : ''}
         ${a.id && ['Draft', 'Sent', 'Signed'].includes(a.status) ? '<button id="ag_cancel" style="margin-left:auto">Cancel agreement</button>' : ''}
         ${a.quote_id ? `<a class="small" href="#/p-quotes?q=${a.quote_id}">Open the quote</a>` : ''}<a class="small" href="#/p-availability">Availability planner</a><span id="ag_msg" class="small muted"></span></div>${a.id ? '<div class="card" id="ag_chk"></div>' : ''}`;
@@ -306,23 +306,7 @@
     if ($('ag_sign')) $('ag_sign').onclick = () => {
       $('ag_msg').innerHTML = `<span class="form" style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:end"><label>Signed by<input id="sg_n" value="${esc(a.contact_name || '')}"></label><label>Position<input id="sg_p"></label><label>PO no.<input id="sg_po"></label><label>Date<input id="sg_d" type="date" value="${today()}"></label><button class="pri2" id="sg_go">Record signature</button></span>`;
       $('sg_go').onclick = async () => { read(); if (await save({ status: 'Signed', signed_name: $('sg_n').value.trim() || null, signed_position: $('sg_p').value.trim() || null, signed_po: $('sg_po').value.trim() || null, signed_at: new Date($('sg_d').value || today()).toISOString() })) msg('Signed – start the hire when the units go out.'); }; };
-    if ($('ag_start')) $('ag_start').onclick = async () => {
-      read(); const named = a.units.filter((u) => (u.unit || '').trim());
-      if (named.length < a.units.length) { msg('Every line needs a fleet number before the hire can start.'); return; }
-      if (a.status !== 'Signed' && !confirm('This agreement hasn’t been marked as signed. Start the hire anyway?')) return;
-      const start = prompt('On-hire date', a.start_date || today()); if (start === null) return; a.start_date = start || today(); a.initial_term_end = addMonths(a.start_date, a.min_term_months);
-      try {
-        const ids = [];
-        for (const u of named) { const fu = FR().units().find((x) => FR().norm(x.unit) === FR().norm(u.unit));
-          const [c] = await api('contracts', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ unit: u.unit, asset_type: u.category || (fu ? FR().cat(fu.category_id).name : null), customer: a.customer,
-            start_date: a.start_date, end_date: a.rolls === false ? a.initial_term_end : null, rolling: a.rolls !== false, notice_days: a.notice_days || null, notice_term: a.notice_term || null, monthly_rate: Math.round((+u.weekly_rate || 0) * 52 / 12 * 100) / 100,
-            source: 'hire agreement', external_ref: a.ref, billing: ['Weekly', 'Spot Hire'].includes(a.hire_type) ? 'Weekly' : 'Monthly', notes: (a.min_term_months ? 'Minimum term ' + a.min_term_months + ' months to ' + a.initial_term_end + '. ' : '') + 'Hire agreement ' + a.ref, active: true }) });
-          ids.push(c.id);
-          const asset = fu && fu.id ? fu : null; if (asset && X.compliance && asset.status !== 'On hire') await X.compliance.setStatus(asset, 'On hire', 'Hire agreement ' + a.ref + ' – ' + a.customer, a.ref).catch(() => {}); }
-        if (a.pipeline_id) await api('pipeline?id=eq.' + a.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ stage: 'Won', probability: 100, contract_id: ids[0] || null, start_date: a.start_date, next_action: null, next_action_date: null }) }).catch(() => {});
-        await save({ status: 'On hire', started_at: new Date(a.start_date).toISOString(), notes: ((a.notes || '') + ' · contracts ' + ids.join(', ')).replace(/^ · /, '') });
-        $('ag_msg').innerHTML = 'On hire – ' + ids.length + ' contract' + (ids.length === 1 ? '' : 's') + ' created, units On hire and the pipeline deal marked Won. <a href="#/p-hirechecks">Do the delivery checks</a>.';
-      } catch (e) { msg('Could not start the hire: ' + e.message); } };
+    if ($('ag_start')) $('ag_start').onclick = () => { read(); if (a.units.some((u) => !(u.unit || '').trim())) { msg('Every line needs a fleet number before the hire can start.'); return; } location.hash = '#/p-contract?ref=' + encodeURIComponent(a.ref) + '&handover=1'; };
     if ($('ag_endh')) $('ag_endh').onclick = async () => {
       const d = prompt('Off-hire date (units back)', today()); if (d === null) return; const off = d || today();
       try { await api('contracts?external_ref=eq.' + encodeURIComponent(a.ref) + '&active=is.true', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ active: false, end_date: off }) });
@@ -342,5 +326,30 @@
     w.document.write(X.agreementDoc(doc, { base, style: a.doc_style || 'house', mail: mail || null })); w.document.close();
   }
   X.agreements.pdf = (a, signed) => pdf(a, signed);
+  /* HAND OVER = start the hire. The kit going out (collected or delivered, date and time) is kept apart from the date billing
+     starts – they can collect early and billing still starts on the agreed day. Creates the live contracts (billing from
+     the billing date), puts the units On hire, marks the deal Won and the agreement On hire. */
+  X.agreements.startHire = async function (a, o) {
+    const billing = o.billing || a.start_date || today(), out = o.out || new Date().toISOString(), FRr = X.fleetReg;
+    if (!FRr.units().length) await FRr.load();
+    const named = (a.units || []).filter((u) => (u.unit || '').trim()); if (!named.length || named.length < (a.units || []).length) throw new Error('Every line needs a fleet number first.');
+    const existing = await api('contracts?select=id,unit&external_ref=eq.' + encodeURIComponent(a.ref) + '&active=is.true').catch(() => []);
+    const termEnd = a.min_term_months ? (() => { const d = new Date(billing + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + +a.min_term_months); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })() : a.initial_term_end;
+    const ids = existing.map((c) => c.id);
+    for (const u of named) { if (existing.some((c) => FRr.norm(c.unit) === FRr.norm(u.unit))) continue;
+      const fu = FRr.units().find((x) => FRr.norm(x.unit) === FRr.norm(u.unit));
+      const [c] = await api('contracts', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ unit: u.unit, asset_type: u.category || (fu ? FRr.cat(fu.category_id).name : null), customer: a.customer,
+        start_date: billing, end_date: a.rolls === false ? termEnd : null, rolling: a.rolls !== false, notice_days: a.notice_days || null, notice_term: a.notice_term || null, monthly_rate: Math.round((+u.weekly_rate || 0) * 52 / 12 * 100) / 100,
+        source: 'hire agreement', external_ref: a.ref, billing: ['Weekly', 'Spot Hire'].includes(a.hire_type) ? 'Weekly' : 'Monthly', handed_over_at: out, handover_type: o.type || null,
+        notes: (a.min_term_months ? 'Minimum term ' + a.min_term_months + ' months to ' + termEnd + '. ' : '') + 'Hire agreement ' + a.ref, active: true }) });
+      ids.push(c.id);
+      if (fu && fu.id && X.compliance && fu.status !== 'On hire') await X.compliance.setStatus(fu, 'On hire', (o.type || 'Out') + ' – hire agreement ' + a.ref + ' – ' + a.customer, a.ref).catch(() => {}); }
+    if (a.pipeline_id) await api('pipeline?id=eq.' + a.pipeline_id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ stage: 'Won', probability: 100, contract_id: ids[0] || null, start_date: billing, next_action: null, next_action_date: null }) }).catch(() => {});
+    await api('hire_bookings?agreement_id=eq.' + a.id + '&status=neq.Cancelled', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'On hire' }) }).catch(() => {});
+    const ss = await X.session().catch(() => null), me = (X.me && X.me.name) || (ss && ss.user && ss.user.email) || null;
+    await api('hire_agreements?id=eq.' + a.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'On hire', start_date: billing, initial_term_end: termEnd || a.initial_term_end, started_at: new Date(billing + 'T00:00:00Z').toISOString(),
+      handover_at: out, handover_type: o.type || null, handover_notes: o.notes || null, handover_by: me, notes: ((a.notes || '') + ' · contracts ' + ids.join(', ')).replace(/^ · /, '') }) });
+    return ids;
+  };
   const signUrl = (a) => location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'sign/#' + a.sign_token;
 })();

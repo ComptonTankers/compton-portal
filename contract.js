@@ -130,6 +130,7 @@
       X.head(`${esc(ref)} <span class="pill ${stCol}" style="vertical-align:middle">${esc(st)}</span>`, `${esc(cust)} · ${M.units.length} unit${M.units.length === 1 ? '' : 's'} · ${esc(ag ? (ag.hire_type || 'Hire') : 'MCS contract')} · ${M.startD > t ? 'starts' : 'started'} ${fd(M.startD)}${M.fixedEnd ? ' · ' + (ag && ag.rolls !== false ? 'minimum term to ' : 'ends ') + fd(M.fixedEnd) : ''}`) +
       `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">${ag ? `<button class="mini pri2" id="ct_pdf">${ag.signed_at ? 'Signed agreement (PDF)' : 'Agreement (PDF)'}</button><a class="mini" style="text-decoration:none" href="#/p-agreements?a=${ag.id}">Edit agreement ›</a>` : ''}
         <a class="mini" style="text-decoration:none" href="#/p-crm?c=${enc(ckRef)}">Customer account ›</a><a class="mini" style="text-decoration:none" href="#/p-hireinvoicing">Hire invoicing ›</a></div>` +
+      '<div id="ct_hand"></div>' +
       X.tiles([{ l: M.live.length ? 'Hire rate' : 'Rate', v: g0(M.monthly) + '/mo', s: (M.units.some((u) => isPCM(u, ag)) ? 'billed monthly (PCM) · ' : 'billed weekly · ') + g0(M.monthly * 12 / 52) + ' a week', c: 'g' },
         { l: 'Earned so far', v: g0(M.earned), s: M.inv.length ? 'invoiced on ' + new Set(M.inv.map((x) => x.no)).size + ' invoices' : 'nothing invoiced yet' },
         { l: 'Clocked up, not invoiced', v: g0(M.accrued), s: M.acc.length ? 'since ' + fd(M.acc.map((a) => a.from).sort()[0]) : 'nothing on hire', c: M.accrued ? 'o' : '' },
@@ -152,6 +153,46 @@
       <div class="row"><div class="card"><h3>Delivery, returns &amp; inspections</h3><div id="ct_chk"></div></div><div class="card"><h3>Documents</h3><div id="ct_docs"></div></div></div>
       <div class="card"><h3>Deposit &amp; terms</h3><div id="ct_terms"></div></div>`;
     if (X.insurance) X.insurance.card($('ct_ins'), cust, null, { compact: true });
+    /* -- going out: collected or delivered, and when billing starts -- */
+    (() => { const H = $('ct_hand'), hc = D.cons.find((c) => c.handed_over_at), hAt = (ag && ag.handover_at) || (hc && hc.handed_over_at), hType = (ag && ag.handover_type) || (hc && hc.handover_type);
+      const bill = M.startD, pcm = M.units.some((u) => isPCM(u, ag));
+      const monthEnd = (s) => iso(new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7), 0)));
+      // hire is invoiced in arrears in the month-end run: the first invoice is the end of the month billing starts in
+      const firstInv = bill ? monthEnd(bill) : null, firstAmt = bill ? M.units.reduce((s, u) => s + valueOf(u.monthly_rate, isPCM(u, ag), bill, firstInv), 0) : 0;
+      const lastInv = M.inv.filter((x) => x.kind === 'hire').map((x) => x.to).sort().pop(), nextInv = lastInv ? monthEnd(addDays(lastInv, 1)) : firstInv;
+      const dt = (s) => new Date(s).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const chkBtns = M.units.filter((u) => u.a).map((u) => `<a class="mini" style="text-decoration:none" href="#/p-hirecheck?new=on&u=${u.a.id}">${hType === 'Delivered' ? 'Delivery' : 'Collection'} check – ${esc(u.unit)} (photos + their signature)</a>`).join(' ');
+      if (ag && ['Signed', 'Sent', 'Draft'].includes(ag.status)) {
+        const open = /[?&]handover=1/.test(location.hash) || ag.status === 'Signed';
+        H.innerHTML = `<div class="card" style="border:2px solid #F15C16;background:#FFF7ED">
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="font-size:30px">🚚</div><div style="flex:1;min-width:220px"><div style="font-size:18px;font-weight:800;color:#082956">Not gone out yet</div>
+            <div class="small">When ${esc(M.units.map((u) => u.unit).join(', '))} ${M.units.length > 1 ? 'are' : 'is'} collected or delivered, record it here. Billing starts on the date you set – it can be later than the day it goes out.</div></div>
+            ${open ? '' : '<button class="mini pri2" id="ho_show">Collected / delivered</button>'}</div>
+          <div id="ho_form" style="display:${open ? 'block' : 'none'};margin-top:10px"><div class="form" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end">
+            <div><label>How it went out</label><select id="ho_t"><option>Collected</option><option>Delivered</option></select></div>
+            <div><label>Out on (date &amp; time)</label><input type="datetime-local" id="ho_at" value="${new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)}"></div>
+            <div><label>Billing starts <b style="color:#F15C16">*</b></label><input type="date" id="ho_b" value="${esc(ag.start_date || t)}"></div>
+            <div><label>Notes</label><input id="ho_n" placeholder="e.g. collected by their driver, J. Smith"></div></div>
+            <div class="small" id="ho_sum" style="margin-top:8px"></div>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><button class="pri2" id="ho_go">Record it – units out</button><span class="small muted">Do the collection / delivery check with photos and their signature on the yard tablet as it goes.</span><span id="ho_m" class="small"></span></div></div></div>`;
+        const sum = () => { const b = $('ho_b').value, at = $('ho_at').value; if (!b) { $('ho_sum').textContent = ''; return; }
+          const fi = monthEnd(b), fa = M.units.reduce((s, u) => s + valueOf(u.monthly_rate, isPCM(u, ag), b, fi), 0), gap = at && b > at.slice(0, 10) ? days(at.slice(0, 10), b) : 0;
+          $('ho_sum').innerHTML = `Billing from <b>${fd(b)}</b>${gap ? ` – <b style="color:#C2410C">${gap} day${gap > 1 ? 's' : ''} out with them before billing starts</b>` : ''}. First invoice in the <b>${fd(fi)}</b> month-end run: ${fd(b)} – ${fd(fi)}, <b>${g0(fa)}</b>${pcm ? ' (part month of ' + g0(M.monthly) + ' PCM)' : ''}. 3-monthly inspection due ${fd(addMonths(b, 3))}.`; };
+        ['ho_b', 'ho_at'].forEach((id) => { $(id).onchange = sum; $(id).oninput = sum; }); sum();
+        if ($('ho_show')) $('ho_show').onclick = () => { $('ho_form').style.display = 'block'; $('ho_show').remove(); };
+        $('ho_go').onclick = async () => { const b = $('ho_b').value, at = $('ho_at').value, m = $('ho_m'); if (!b || !at) { m.innerHTML = '<span style="color:#b3261e">Fill in when it went out and when billing starts.</span>'; return; }
+          if (ag.status !== 'Signed' && !confirm('This agreement hasn’t been signed yet. Record it as gone out anyway?')) return;
+          $('ho_go').disabled = true; m.textContent = 'Saving…';
+          try { await X.agreements.startHire(ag, { billing: b, out: new Date(at).toISOString(), type: $('ho_t').value, notes: $('ho_n').value.trim() || null });
+            if (X.fleetReg && X.fleetReg.load) await X.fleetReg.load(true).catch(() => {});
+            location.hash = '#/p-contract?ref=' + enc(ref) + '&t=' + Date.now(); } catch (e) { m.innerHTML = '<span style="color:#b3261e">Could not save: ' + esc(e.message) + '</span>'; $('ho_go').disabled = false; } };
+      } else if (M.live.length || hAt) {
+        H.innerHTML = `<div class="card" style="border:2px solid #16A34A;background:#F0FDF4"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:center">
+          <div><div class="small muted">${hType ? esc(hType) : 'On hire'}</div><div style="font-size:17px;font-weight:800;color:#15803D">${hAt ? '✓ ' + dt(hAt) : 'Since ' + fd(M.startD)}</div>${ag && ag.handover_notes ? `<div class="small muted">${esc(ag.handover_notes)}</div>` : ''}</div>
+          <div><div class="small muted">Billing ${bill > t ? 'starts' : 'started'}</div><div style="font-size:17px;font-weight:800;color:#082956">${fd(bill)}</div>${hAt && bill > hAt.slice(0, 10) ? `<div class="small" style="color:#C2410C">${days(hAt.slice(0, 10), bill)} days out before billing</div>` : ''}</div>
+          <div><div class="small muted">${lastInv ? 'Next invoice' : 'First invoice'}</div><div style="font-size:17px;font-weight:800;color:#082956">${fd(nextInv)}</div><div class="small">${lastInv ? 'month-end run' : fd(bill) + ' – ' + fd(firstInv) + ' · ' + g0(firstAmt)}</div></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">${D.checks.some((h) => h.kind !== 'Off hire') ? '<span class="pill g">✓ ' + (hType === 'Delivered' ? 'Delivery' : 'Collection') + ' check done</span>' : chkBtns}</div></div></div>`;
+      } })();
     if ($('ct_pdf')) $('ct_pdf').onclick = () => (X.agreements && X.agreements.pdf ? X.agreements.pdf(ag, !!ag.signed_at) : alert('Open it from the Agreements page.'));
 
     /* -- month by month: invoiced (navy), clocked up this month (orange), committed (pale) -- */

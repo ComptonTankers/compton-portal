@@ -27,9 +27,9 @@
   function spans(u) {
     FR = FR || X.fleetReg;   // used by hire agreements and quotes before this page has loaded
     const out = [], n = FR.norm(u.unit);
-    FR.contracts().filter((c) => FR.norm(c.unit) === n).forEach((c) => out.push({ kind: 'hire', from: c.start_date || '2000-01-01', to: c.rolling || !c.end_date ? null : c.end_date, label: c.customer, c }));
+    FR.contracts().filter((c) => FR.norm(c.unit) === n).forEach((c) => out.push({ kind: 'hire', from: (c.handed_over_at && c.handed_over_at.slice(0, 10) < (c.start_date || '9')) ? c.handed_over_at.slice(0, 10) : c.start_date || '2000-01-01', to: c.rolling || !c.end_date ? null : c.end_date, label: c.customer, c }));
     HIST.filter((c) => FR.norm(c.unit) === n).forEach((c) => out.push({ kind: 'hire', past: true, from: c.start_date || c.end_date, to: c.end_date, label: c.customer, c }));
-    FR.allBookings().filter((b) => FR.norm(b.unit) === n && b.status !== 'Cancelled').forEach((b) => out.push({ kind: b.status === 'On hire' ? 'hire' : 'booked', from: b.start_date, to: b.end_date, label: b.customer, b }));
+    FR.allBookings().filter((b) => FR.norm(b.unit) === n && b.status !== 'Cancelled' && !(b.status === 'On hire' && FR.contracts().some((c) => FR.norm(c.unit) === n))).forEach((b) => out.push({ kind: b.status === 'On hire' ? 'hire' : 'booked', from: b.start_date, to: b.end_date, label: b.customer, b }));
     const jobs = WOS.filter((w) => w.asset_id === u.id || FR.norm(w.unit) === n);
     jobs.forEach((w) => { if (!out.some((s) => s.kind === 'hire' && s.from <= today() && (!s.to || s.to >= today()))) out.push({ kind: w.vor || u.status === 'VOR' ? 'vor' : 'shop', from: w.opened_at || today(), to: w.due_date && w.due_date >= today() ? w.due_date : null, label: (w.vor || u.status === 'VOR' ? 'VOR – ' : '') + w.ref + ' ' + w.wo_type, w }); });
     if (!jobs.length && ['Workshop', 'VOR', 'Inspection', 'Off-hired', 'For sale', 'On order', 'Reserved'].includes(u.status) && !out.some((s) => s.kind === 'hire' && s.from <= today() && (!s.to || s.to >= today()))) out.push({ kind: u.status === 'For sale' ? 'sale' : u.status === 'VOR' ? 'vor' : 'shop', from: '2000-01-01', to: null, label: u.status });
