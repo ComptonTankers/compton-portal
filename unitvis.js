@@ -30,7 +30,7 @@
     const pre = [...new Set([a.unit, a.reg].filter(Boolean).flatMap((r) => { const t = String(r).replace(/[,()*]/g, '').trim(); return [t, t.replace(/\s+/g, '')]; }))];
     const keyOr = pre.map((r) => 'reg.ilike.' + encodeURIComponent(r + '*')).join(',');
     const [jobs, ues, cins, defs, hcs] = await Promise.all([
-      api('jobs?select=id,ref,status,submitted_at,reviewed_at,data&status=in.(submitted,reviewed)&or=(' + keyOr + ')&order=submitted_at.desc&limit=6').catch(() => []),
+      api('jobs?select=id,ref,status,submitted_at,reviewed_at,insp_type,data&status=in.(submitted,reviewed)&or=(' + keyOr + ')&order=submitted_at.desc&limit=6').catch(() => []),
       api('spec_library?select=photos&asset_id=eq.' + a.id).catch(() => []),
       api('hire_checkins?select=due_date,status,submitted_at,submitted_name,data&asset_id=eq.' + a.id + '&order=due_date.desc&limit=6').catch(() => []),
       api('defect_reports?select=id,description,status,created_at&asset_id=eq.' + a.id + '&status=neq.Closed&order=created_at.desc').catch(() => []),
@@ -38,11 +38,15 @@
     const okP = (x) => x && x.path && x.status !== 'skip' && x.status !== 'skipped' && !/_cert$|_plate$/.test(x.key || '');
     const ue = ues[0], uePics = ((ue && ue.photos) || []).filter((x) => x && x.path), ueCut = uePics.filter((x) => x.cut), ueReal = uePics.filter((x) => !x.cut);
     // condition records, newest first: our inspections, delivery / return checks, the customer's 3-monthly
-    const REC = [...jobs.map((j) => ({ src: 'Inspection', date: (j.submitted_at || j.reviewed_at || '').slice(0, 10), ref: j.ref, note: j.status === 'reviewed' ? 'reviewed' : 'waiting for review', bad: ((j.data && j.data.defects) || []).filter((x) => x && (x.text || x.note || x.desc || x.label)).length, photos: ((j.data && j.data.photos) || []).filter(okP), link: '#/p-stock' })),
+    // a new machine inspection is how the unit came in – its photos are quote pictures, not a condition record
+    const ITN = { prehire: 'Pre-hire inspection', offhire: 'Off-hire inspection', periodic: 'Periodic inspection', sales: 'Sales stock inspection', damage: 'Damage inspection' };
+    const newJobs = jobs.filter((j) => j.insp_type === 'new'), condJobs = jobs.filter((j) => j.insp_type !== 'new');
+    const REC = [...condJobs.map((j) => ({ src: ITN[j.insp_type] || 'Inspection', date: (j.submitted_at || j.reviewed_at || '').slice(0, 10), ref: j.ref, note: j.status === 'reviewed' ? 'reviewed' : 'waiting for review', bad: ((j.data && j.data.defects) || []).filter((x) => x && (x.text || x.note || x.desc || x.label)).length, photos: ((j.data && j.data.photos) || []).filter(okP), link: '#/p-stock' })),
       ...hcs.map((h) => ({ src: h.kind === 'On hire' ? 'Delivery check' : 'Return check', date: h.check_date, ref: h.ref, note: (h.customer ? h.customer + ' · ' : '') + String(h.status || '').toLowerCase(), bad: (h.damage || []).length, photos: (h.photos || []).filter((x) => x && x.path), link: '#/p-hirecheck?id=' + h.id })),
       ...cins.filter((c) => c.submitted_at).map((c) => { const d = c.data || {}; return { src: 'Customer 3-monthly', date: c.submitted_at.slice(0, 10), ref: '', note: 'by ' + (c.submitted_name || 'customer'), bad: Object.values(d.answers || {}).filter((v) => v === 'attention').length, photos: Object.entries(d.photos || {}).map(([k, p]) => ({ path: p, label: k })), link: '#/p-agreements' }; })]
       .filter((r) => r.date).sort((x, y) => (x.date < y.date ? 1 : -1));
-    const quotePics = [...ueCut.slice(0, 1), ...ueReal].slice(0, 5);
+    let quotePics = [...ueCut.slice(0, 1), ...ueReal].slice(0, 5), qFrom = quotePics.some((x) => /new machine/.test(x.from || '')) ? 'from the new machine inspection' : '';
+    if (!quotePics.length && newJobs.length) { const nd = newJobs[0].data || {}; quotePics = [...(nd.cutouts || []).filter((c) => c && c.path).slice(0, 1).map((c) => ({ path: c.path, cut: true, label: 'Cut-out' })), ...(nd.photos || []).filter(okP)].slice(0, 5); qFrom = 'from the new machine inspection ' + (newJobs[0].ref || '') + ' – not saved to its spec yet'; }
     const urls = await sign([...quotePics, ...REC.slice(0, 4).flatMap((r) => r.photos.slice(0, 8))].map((x) => x.path));
     // spec lines → label: value
     const lines = (a.spec_sections || []).flatMap((s) => s.items || []).map((t) => { const i = String(t).indexOf(':'); return i > 0 ? [t.slice(0, i).trim(), t.slice(i + 1).trim()] : null; }).filter(Boolean);
@@ -72,7 +76,7 @@
           <div style="flex:1;min-width:180px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#E3641D;text-transform:uppercase">${esc(catName || 'Unit')}${cat && cat !== catName ? ' · ' + esc(cat) : ''}</div>
             <div style="font-size:22px;font-weight:700;color:#082956;line-height:1.2">${esc(a.description || [a.make, a.model].filter(Boolean).join(' ') || a.unit)}</div>
             <div class="small muted">${esc([[a.make, a.model].filter(Boolean).join(' '), a.year, a.reg && a.reg !== a.unit ? a.reg : '', a.chassis_no ? 'VIN ' + a.chassis_no : ''].filter(Boolean).join(' · '))}</div></div></div>
-        <div><div style="font-size:12px;font-weight:700;color:#082956;margin-bottom:4px">On quotes &amp; agreements <span class="small muted" style="font-weight:400">– the pictures customers see</span></div>
+        <div><div style="font-size:12px;font-weight:700;color:#082956;margin-bottom:4px">On quotes &amp; agreements <span class="small muted" style="font-weight:400">– the pictures customers see${qFrom ? ' · ' + esc(qFrom) : ''}</span></div>
           ${quotePics.length ? `<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px">${quotePics.map((x) => `<a href="${esc(urls[x.path] || '#')}" target="_blank" title="${esc(x.label || (x.cut ? 'Cut-out' : ''))}"><img src="${esc(urls[x.path] || '')}" alt="" style="width:100%;aspect-ratio:4/3;object-fit:${x.cut ? 'contain' : 'cover'};border-radius:7px;background:#F7F9FC;display:block"></a>`).join('')}</div>`
             : `<div class="small" style="background:#FFF7F2;border:1px solid #FBD5BF;border-radius:8px;padding:8px 10px">No quote pictures set yet${REC.some((r) => r.photos.length) ? ' – its inspection photos are below; pick the best ones and make a cut-out' : ''}. <a href="#/p-register?edit=${a.id}" class="small">Spec, photos &amp; values ›</a></div>`}</div>
         ${keys.length ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${keys.slice(0, 6).map(([k, l, v]) => `<div style="display:flex;gap:8px;align-items:center;background:#F7F9FC;border-radius:10px;padding:8px 10px">${ico(k, 30)}<div style="min-width:0"><div style="font-size:11px;color:#5B6472">${esc(l)}</div><div style="font-weight:700;color:#082956;font-size:13px;line-height:1.25;overflow-wrap:anywhere">${esc(v)}</div></div></div>`).join('')}</div>`

@@ -82,7 +82,7 @@
   const typeName = (k) => (((X.specQs && X.specQs.TYPES) || []).find((t) => t[0] === k) || [, k || ''])[1];
 
   // ---- used by quotes ----
-  X.specLib = { mountUnit,
+  X.specLib = { mountUnit, syncUnit: (p) => syncUnit(p), reload: () => load(),
     async list(withUnits) { if (!L.length && !U.length) await load().catch(() => []); return withUnits ? L.concat(U) : L; },
     async units() { if (!L.length && !U.length) await load().catch(() => []); return U; },
     async get(id) { const [s] = await api('spec_library?id=eq.' + id + '&select=*').catch(() => []); return s || null; },

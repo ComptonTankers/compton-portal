@@ -6,6 +6,8 @@
   const TYPES = [['artic_petroleum', 'Artic – petroleum tanker'], ['artic_bitumen', 'Artic – bitumen tanker'], ['artic_water', 'Artic – clean water tanker'], ['artic_waste', 'Artic – waste tanker'], ['tractor_unit', 'Tractor unit'], ['rigid_fuel', 'Rigid – fuel tanker'], ['rigid_waste', 'Rigid – waste tanker'], ['rigid_combi', 'Rigid – combination tanker (jetvac)'], ['rigid_adr_waste', 'Rigid – ADR waste tanker'], ['artic_adr_waste', 'Artic – ADR waste tanker'], ['rigid_recycler', 'Rigid – recycler (jetvac)'], ['general', 'General – plant & specials']];
   const TLAB = Object.fromEntries(TYPES);
   /* the group (and subgroup) is the vehicle type; the group decides which questions are asked */
+  const ITYPES = [['new', 'New machine (arrival)'], ['sales', 'Sales stock'], ['prehire', 'Pre-hire'], ['offhire', 'Off-hire'], ['periodic', 'Periodic safety inspection'], ['damage', 'Damage']];
+  const ITL = Object.fromEntries(ITYPES), itPill = (j) => (j && j.insp_type ? `<span class="pill ${j.insp_type === 'new' ? 'g' : 'b'}" style="margin-left:4px">${esc(ITL[j.insp_type] || j.insp_type)}</span>` : '');
   const grpLab = (s) => (X.tax && s.category_id && X.tax.label(s.category_id, s.subgroup_id)) || TLAB[s.vehicle_type] || s.vehicle_type || '';
   const STAT = { awaiting_inspection: ['Awaiting inspection', 'a'], inspected: ['Inspected', 'b'], for_sale: ['For sale', 'g'], reserved: ['Reserved', 'a'], sold: ['Sold', 'r'], moved_to_hire: ['Moved to hire fleet', 'b'], written_off: ['Scrapped / written off', 'r'] };
   const JS = { assigned: ['Link sent', 'a'], in_progress: ['In progress', 'b'], submitted: ['Submitted', 'g'], reviewed: ['Reviewed', 'g'], cancelled: ['Cancelled', 'r'] };
@@ -42,7 +44,7 @@
         <td><select data-st="${s.id}">${Object.entries(STAT).map(([k, v]) => `<option value="${k}" ${k === s.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></td>
         <td class="n"><input class="num" data-f="cost" data-id="${s.id}" value="${s.cost == null ? '' : Number(s.cost).toLocaleString('en-GB')}" placeholder="0"></td>
         <td class="n"><input class="num" data-f="asking_price" data-id="${s.id}" value="${s.asking_price == null ? '' : Number(s.asking_price).toLocaleString('en-GB')}" placeholder="0"></td>
-        <td>${js ? `<span class="pill ${js[1]}">${js[0]}</span>` : '<span class="muted small">no job</span>'}</td>
+        <td>${js ? `<span class="pill ${js[1]}">${js[0]}</span>${itPill(j)}` : '<span class="muted small">no job</span>'}</td>
         <td style="white-space:nowrap">${j && ['assigned', 'in_progress'].includes(j.status) ? `<button class="mini" data-copy="${j.id}" data-s="${s.id}">Copy link</button> <a class="mini" style="text-decoration:none;display:inline-block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg(s, j.id))}">WhatsApp</a> <a class="mini" style="text-decoration:none;display:inline-block" href="sms:?&body=${encodeURIComponent(msg(s, j.id))}">Text</a>` : ''}
           ${j && ['submitted', 'reviewed'].includes(j.status) ? `<button class="mini pri2" data-view="${s.id}">View inspection</button>` : ''}
           ${!j || ['submitted', 'reviewed', 'cancelled'].includes(j.status) ? `<button class="mini" data-newjob="${s.id}">${j ? 'New inspection' : 'Create link'}</button>` : ''}
@@ -60,6 +62,7 @@
       <div><label>Stock ref (optional)</label><input id="s_ref"></div><div><label>Where is it?</label><input id="s_loc" placeholder="Yard / site"></div>
       <div><label>Cost £</label><input id="s_cost" type="number" step="0.01"></div><div><label>Asking price £</label><input id="s_ask" type="number" step="0.01"></div>
       <div><label>New or used</label><select id="s_cond"><option value="Used">Used</option><option value="New">New</option><option value="">Let the inspector choose</option></select></div>
+      <div><label>Inspection type</label><select id="s_it">${ITYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div><label>Available for</label><select id="s_av"><option value="sale">For sale</option><option value="hire">For hire</option><option value="both">For sale and hire</option></select></div>
       <div><label>Notes for the person in the yard</label><input id="s_notes"></div><button id="s_add" type="button">Add &amp; create link</button></div><div class="err" id="s_err"></div><div id="s_out"></div></div>` +
       `<div class="card"><h3>Stock</h3><div class="hint">Change status from the dropdown. Cost and asking price save when you leave the box. “Moved to hire fleet” takes it out of sales stock.</div>
@@ -78,7 +81,7 @@
       try {
         err('');
         const [s] = await api('stock', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ reg, advert: { avail: $('s_av').value, cond: $('s_cond').value || null }, vehicle_type: vt, category_id: grp.category_id, subgroup_id: grp.subgroup_id, stock_ref: $('s_ref').value.trim() || null, location: $('s_loc').value.trim() || null, cost: +$('s_cost').value || null, asking_price: +$('s_ask').value || null, notes: $('s_notes').value.trim() || null }) });
-        const j = await newJob(s, $('s_notes').value.trim());
+        const j = await newJob(s, $('s_notes').value.trim(), $('s_it').value);
         await load(); draw(el); showLink(s, j);
       } catch (e) { err('Could not save: ' + e.message); }
     };
@@ -106,13 +109,17 @@
     el.querySelectorAll('[data-delveh]').forEach((b) => b.addEventListener('click', async () => { const s = ST.find((x) => x.id == b.dataset.delveh); if (!s) return;
       if (!confirm('Remove ' + s.reg + ' from sales stock, including its inspection requests and reports? This cannot be undone.')) return;
       try { await api('jobs?stock_id=eq.' + s.id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); await api('stock?id=eq.' + s.id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); await load(); draw(el); } catch (e) { alert('Could not remove: ' + e.message); } }));
-    el.querySelectorAll('[data-newjob]').forEach((b) => b.addEventListener('click', async () => { const s = ST.find((x) => x.id == b.dataset.newjob); try { const j = await newJob(s, s.notes || ''); await load(); draw(el); showLink(s, j); } catch (e) { alert('Could not create: ' + e.message); } }));
+    el.querySelectorAll('[data-newjob]').forEach((b) => b.addEventListener('click', () => { const s = ST.find((x) => x.id == b.dataset.newjob);
+      const w = document.createElement('span'); w.style.whiteSpace = 'nowrap';   // pick the inspection type, then create the link
+      w.innerHTML = `<select style="width:auto;font-size:12px">${ITYPES.map(([k, l]) => `<option value="${k}" ${k === (JOBS[s.id] ? 'sales' : (s.advert && s.advert.cond === 'New' ? 'new' : 'sales')) ? 'selected' : ''}>${l}</option>`).join('')}</select> <button class="mini pri2">Create link</button>`;
+      b.replaceWith(w);
+      w.querySelector('button').onclick = async () => { try { const j = await newJob(s, s.notes || '', w.querySelector('select').value); await load(); draw(el); showLink(s, j); } catch (e) { alert('Could not create: ' + e.message); } }; }));
     el.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => view(b.dataset.view)));
   }
 
-  async function newJob(s, notes) {
+  async function newJob(s, notes, type) {
     const id = crypto.randomUUID();
-    const [j] = await api('jobs', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ id, ref: 'J' + Date.now().toString(36).toUpperCase(), vehicle_type: s.vehicle_type, reg: s.reg, stock_ref: s.stock_ref, location: s.location, notes: notes || null, stock_id: s.id, status: 'assigned', data: (s.advert && s.advert.cond) ? { preset: { condition: s.advert.cond } } : null }) });
+    const [j] = await api('jobs', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ id, ref: 'J' + Date.now().toString(36).toUpperCase(), vehicle_type: s.vehicle_type, reg: s.reg, stock_ref: s.stock_ref, location: s.location, notes: notes || null, stock_id: s.id, status: 'assigned', insp_type: type || (!JOBS[s.id] && s.advert && s.advert.cond === 'New' ? 'new' : 'sales'), data: (s.advert && s.advert.cond) ? { preset: { condition: s.advert.cond } } : null }) });
     return j;
   }
   function showLink(s, j) {
@@ -172,6 +179,53 @@
     setTimeout(() => bg.querySelector('#du_reg').focus(), 50);
   }
 
+  /* NEW MACHINE → a unit: choose hire fleet or sales stock and fixed asset register or stock; the inspection's answers
+     become the unit's spec, and the photos picked here (plus its cut-outs) become the pictures on its quotes and agreements */
+  async function setupUnit(box, s, j, d) {
+    const nm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), unitNo = String(s.stock_ref || s.reg || '').split(/\s+[-–]\s+/)[0].trim().toUpperCase();
+    const assets = await api('assets?select=id,unit,reg,status,allocation,accounting,category_id,subgroup_id').catch(() => []);
+    const ex = assets.find((x) => nm(x.unit) === nm(unitNo) || (x.reg && nm(x.reg) === nm(unitNo)));
+    const fas = await api('fa_assets?select=id,ref').catch(() => []), fa = fas.find((f) => nm(f.ref) === nm(unitNo) || (ex && nm(f.ref) === nm(ex.unit)));
+    const ph = (d.photos || []).filter((x) => x.path && x.status !== 'skip' && x.status !== 'skipped' && !/_cert$|_plate$/.test(x.key || '')), cuts = (d.cutouts || []).filter((c) => c && c.path);
+    const urls = {}; try { const cfg = window.SUPABASE_CONFIG, ss = await X.session(); const r = await fetch(cfg.url + '/storage/v1/object/sign/inspections', { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600, paths: [...cuts, ...ph].map((x) => x.path) }) }); (await r.json()).forEach((x) => { if (x.signedURL) urls[x.path] = cfg.url + '/storage/v1' + x.signedURL; }); } catch (e) {}
+    const WALK = /front|rear|side|square/i, avail = (s.advert && s.advert.avail) || 'sale', defAlloc = ex && ex.allocation ? ex.allocation : avail === 'sale' ? 'sales' : 'hire';
+    const host = document.createElement('div'); host.className = 'card'; host.style.cssText = 'margin-top:12px;border:2px solid #16A34A';
+    host.innerHTML = `<h3 style="margin-top:0">Set up ${esc(unitNo)} from its new machine inspection</h3>
+      <div class="hint">${ex ? `<b>${esc(ex.unit)}</b> is already on the fleet register – this fills in its spec and quote pictures.` : `This adds <b>${esc(unitNo)}</b> to the fleet register.`} Nothing is sent to anyone.</div>
+      <div class="form" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px">
+        <label>Fleet number<input id="su_u" value="${esc(ex ? ex.unit : unitNo)}" ${ex ? 'readonly' : ''}></label>
+        <label>Goes into<select id="su_al"><option value="hire" ${defAlloc === 'hire' ? 'selected' : ''}>Hire fleet</option><option value="sales" ${defAlloc === 'sales' ? 'selected' : ''}>Sales stock</option></select></label>
+        <label>Accounting<select id="su_ac"><option value="fa">Fixed asset register (depreciates 8.33% a year)</option><option value="stock">Held as stock – not on the register</option></select></label></div>
+      <div class="small" id="su_fa" style="margin-top:4px"></div>
+      <label class="small" id="su_mvw" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="su_mv" style="width:auto" ${s.status === 'moved_to_hire' ? 'checked disabled' : ''}> Mark this sales stock record “Moved to hire fleet”</label>
+      <div style="margin-top:10px"><b class="small">Pictures for its quotes and agreements</b> <span class="small muted">– tick the ones customers should see</span>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin-top:6px">${[...cuts.map((c, i) => ({ path: c.path, label: 'Cut-out ' + (i + 1), cut: true, on: i === 0 })), ...ph.map((x) => ({ path: x.path, label: x.label || x.key, cut: false, on: WALK.test(x.key || x.label || '') }))].map((x, i) => `<label style="display:block;border:1px solid #E3E7EE;border-radius:8px;padding:4px;cursor:pointer"><img src="${esc(urls[x.path] || '')}" alt="" style="width:100%;aspect-ratio:4/3;object-fit:${x.cut ? 'contain' : 'cover'};border-radius:6px;background:#F7F9FC"><span class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-sp="${i}" data-path="${esc(x.path)}" data-cut="${x.cut ? 1 : 0}" data-label="${esc(x.label || '')}" ${x.on ? 'checked' : ''} style="width:auto">${esc(x.label || '')}</span></label>`).join('')}</div></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:10px"><button class="pri2" id="su_go">Set up the unit</button><button id="su_x">Cancel</button><span id="su_m" class="small muted"></span></div>`;
+    box.querySelector('#s_card').after(host); host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const faNote = () => { const al = host.querySelector('#su_al').value, ac = host.querySelector('#su_ac'); host.querySelector('#su_mvw').style.display = al === 'hire' ? 'flex' : 'none'; const mv = host.querySelector('#su_mv'); if (!mv.disabled && !mv.dataset.touched) mv.checked = al === 'hire'; if (!ac.dataset.touched) ac.value = al === 'hire' ? 'fa' : 'stock';
+      host.querySelector('#su_fa').innerHTML = ac.value === 'fa' ? (fa ? `<span style="color:#15803D">✓ On the fixed asset register as ${esc(fa.ref)}.</span>` : `<span style="color:#B45309">Not on the fixed asset register yet – add it on <a href="#/p-fa">Fixed assets</a> with its cost${s.cost ? ' (' + gbp(+s.cost) + ' on the stock record)' : ''} and purchase date, so its book value and depreciation show.</span>`) : '<span class="muted">Held as stock: no depreciation; its cost and asking price stay on the sales stock record.</span>'; };
+    host.querySelector('#su_al').onchange = faNote; host.querySelector('#su_ac').onchange = (e) => { e.target.dataset.touched = 1; faNote(); }; faNote();
+    host.querySelector('#su_x').onclick = () => host.remove(); host.querySelector('#su_mv').onchange = (e) => { e.target.dataset.touched = 1; };
+    host.querySelector('#su_go').onclick = async () => { const m = host.querySelector('#su_m'), btn = host.querySelector('#su_go'); btn.disabled = true; m.textContent = 'Setting up…';
+      try {
+        const al = host.querySelector('#su_al').value, ac = host.querySelector('#su_ac').value, unit = host.querySelector('#su_u').value.trim().toUpperCase();
+        const rows = (d.rows || []).filter((r) => r && r[0] !== 'Job');
+        const v = (re) => { const r = rows.find((x) => re.test(String(x[1] || ''))); return r ? String(r[2] || '').trim() : ''; };
+        let a = ex;
+        if (!a) { [a] = await api('assets', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ unit, reg: /^[A-Z]{2}\d{2}\s?[A-Z]{3}$/.test(unit) ? unit : null, category_id: s.category_id || null, subgroup_id: s.subgroup_id || null, status: 'Available', allocation: al, accounting: ac, active: true, condition: 'New', long_description: s.long_description || null, fa_ref: fa ? fa.ref : null }) }); }
+        else await api('assets?id=eq.' + a.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ allocation: al, accounting: ac, category_id: a.category_id || s.category_id || null, subgroup_id: a.subgroup_id || s.subgroup_id || null }) });
+        const pics = [...host.querySelectorAll('[data-sp]:checked')].map((x) => ({ path: x.dataset.path, label: x.dataset.label, cut: x.dataset.cut === '1' || undefined, from: 'new machine inspection ' + (j.ref || '') }));
+        pics.sort((x, y) => (y.cut ? 1 : 0) - (x.cut ? 1 : 0));
+        const [e0] = await api('spec_library?select=*&asset_id=eq.' + a.id).catch(() => []);
+        const body = { name: unit + (v(/^make$/i) ? ' – ' + [v(/^make$/i), v(/^model$/i)].filter(Boolean).join(' ') : ''), category_id: a.category_id || s.category_id || null, subgroup_id: a.subgroup_id || s.subgroup_id || null, vehicle_type: s.vehicle_type || null, description: s.long_description || (e0 && e0.description) || null, spec: rows, photos: [...pics, ...(((e0 && e0.photos) || []).filter((x) => !pics.some((p) => p.path === x.path)))], asset_id: a.id, updated_at: new Date().toISOString() };
+        let e = e0; if (e0) await api('spec_library?id=eq.' + e0.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+        else [e] = await api('spec_library', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(Object.assign({ typical: false, files: [], notes: null }, body)) });
+        if (X.specLib && X.specLib.syncUnit) await X.specLib.syncUnit(Object.assign({}, e || {}, body)).catch(() => {});   // make, model, year, VIN, capacity, key spec and the main picture onto the unit
+        if (al === 'hire' && s.status !== 'moved_to_hire' && host.querySelector('#su_mv').checked) await api('stock?id=eq.' + s.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'moved_to_hire' }) }).catch(() => {});
+        m.innerHTML = `<span style="color:#15803D">✓ ${esc(unit)} is set up${al === 'hire' ? ' in the hire fleet' : ' as sales stock'}, with ${pics.length} quote picture${pics.length === 1 ? '' : 's'}.</span> <a href="#/p-asset?u=${a.id}" class="small">Open ${esc(unit)} ›</a>`;
+      } catch (er) { m.textContent = 'Could not set it up: ' + er.message; btn.disabled = false; } };
+  }
+
   async function view(stockId) {
     await loadTpls();
     const s = ST.find((x) => x.id == stockId), j = JOBS[stockId]; const box = $('s_view'); if (!j || !box) return;
@@ -182,6 +236,14 @@
       <div class="row"><div><h3 style="font-size:17px">Details <span class="small muted" style="font-weight:400"><b style="color:#d11a1a">*</b> = appears in the asset pack</span></h3><div class="box2"><table>${augment(rows, s.vehicle_type).map(([g, l, v]) => { const h = g !== sec ? `<tr><th colspan="2">${esc(g)}</th></tr>` : ''; sec = g; return h + `<tr><td class="muted">${esc(l)}${PACKRE.test(l) ? ' ' + STAR : ''}</td><td>${v === '' || v == null ? '<span style="color:#b3261e">not recorded</span>' : esc(v)}</td></tr>`; }).join('') || '<tr><td>No details recorded.</td></tr>'}</table></div></div>
       <div><h3 style="font-size:17px">Photos</h3><div id="s_ph" class="phg"></div></div></div></div>`;
     $('s_close').onclick = () => { box.innerHTML = ''; };
+    /* ---- the inspection type, and for a new machine: set the unit up from it ---- */
+    (() => { const hd = box.querySelector('div[style*="display:flex;gap:8px"]'); if (!hd) return;
+      const sel = document.createElement('select'); sel.style.cssText = 'width:auto;font-size:13px'; sel.title = 'Inspection type';
+      sel.innerHTML = '<option value="">Type not set</option>' + ITYPES.map(([k, l]) => `<option value="${k}" ${k === j.insp_type ? 'selected' : ''}>${l}</option>`).join('');
+      sel.onchange = async () => { try { await api('jobs?id=eq.' + j.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ insp_type: sel.value || null }) }); j.insp_type = sel.value || null; view(stockId); } catch (e) { alert(e.message); } };
+      hd.insertBefore(sel, hd.firstChild);
+      if (j.insp_type === 'new') { const su = document.createElement('button'); su.className = 'mini pri2'; su.textContent = 'Set up the unit'; su.title = 'Make it a hire fleet unit or sales stock, with its spec and quote pictures from this inspection'; su.onclick = () => setupUnit(box, s, j, d); hd.insertBefore(su, hd.firstChild); }
+    })();
     /* ---- sales description: the 'About this unit' text on quotes ---- */
     (async () => { const sc = $('s_card'); if (!sc) return;
       sc.insertAdjacentHTML('beforeend', `<div style="margin-top:14px;border-top:1px solid #e3e7ee;padding-top:12px"><h3 style="font-size:17px;margin:0 0 4px">Sales description</h3>
