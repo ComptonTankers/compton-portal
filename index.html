@@ -118,15 +118,6 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <a href="#/home" data-r="home">Overview</a>
 <input id="navq" class="navq" placeholder="Find a page…" autocomplete="off">
 <div class="navset" id="nav_new">
-<div class="ng" data-g="fleet"><button type="button" class="nh">Fleet<span class="nc">7</span></button><div class="nb">
-<a href="#/p-fleetov" data-r="p-fleetov">Overview</a>
-<a href="#/p-register" data-r="p-register">Fleet register</a>
-<a href="#/p-orders" data-r="p-orders">Kit on order</a>
-<a href="#/p-stock" data-r="p-stock">Inspections</a>
-<a href="#/p-wm" data-r="p-wm">Workshop &amp; maintenance</a>
-<a href="#/p-specs" data-r="p-specs">Specs &amp; groups</a>
-<a href="#/p-fleetreports" data-r="p-fleetreports">Fleet reports</a>
-</div></div>
 <div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">8</span></button><div class="nb">
 <a href="#/p-hireov" data-r="p-hireov">Overview</a>
 <a href="#/p-availability" data-r="p-availability">Hire fleet</a>
@@ -144,6 +135,15 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <a href="#/p-quotes?div=sales" data-r="p-quotes">Quotes</a>
 <a href="#/p-invoices" data-r="p-invoices">Invoices</a>
 <a href="#/p-shipments" data-r="p-shipments">Shipments</a>
+</div></div>
+<div class="ng" data-g="fleet"><button type="button" class="nh">Fleet<span class="nc">7</span></button><div class="nb">
+<a href="#/p-fleetov" data-r="p-fleetov">Overview</a>
+<a href="#/p-register" data-r="p-register">Fleet register</a>
+<a href="#/p-orders" data-r="p-orders">Kit on order</a>
+<a href="#/p-stock" data-r="p-stock">Inspections</a>
+<a href="#/p-wm" data-r="p-wm">Workshop &amp; maintenance</a>
+<a href="#/p-specs" data-r="p-specs">Specs &amp; groups</a>
+<a href="#/p-fleetreports" data-r="p-fleetreports">Fleet reports</a>
 </div></div>
 <div class="ng" data-g="parking"><button type="button" class="nh">Parking<span class="nc">8</span></button><div class="nb">
 <a href="#/p-parkov" data-r="p-parkov">Overview</a>
@@ -635,7 +635,7 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="monthend.js?v=1"></script>
 <script src="boardpack.js?v=3"></script>
 <script src="ma.js?v=15"></script><script src="assets.js?v=7"></script><script src="hpextra.js?v=3"></script><script src="preview.js?v=8"></script><script src="preview2.js?v=18"></script><script src="preview3.js?v=6"></script><script src="pages.js?v=11"></script><script src="users.js?v=14"></script><script>(function(){ // collapsible menu: remember open groups, open the current page's group, quick find
-var KEY='ct.nav.open',side=document.getElementById('side'),open;try{open=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){open=null}if(!Array.isArray(open))open=['fleet','hire','sales'];
+var KEY='ct.nav.open',side=document.getElementById('side'),open;try{open=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){open=null}if(!Array.isArray(open))open=['hire','sales','fleet'];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(open))}catch(e){}}
 function paint(){side.querySelectorAll('.ng').forEach(function(g){g.classList.toggle('open',open.indexOf(g.dataset.g)>=0)})}
 side.querySelectorAll('.nh').forEach(function(h){h.onclick=function(){var g=h.parentNode.dataset.g,i=open.indexOf(g);if(i>=0)open.splice(i,1);else open.push(g);save();paint()}});
