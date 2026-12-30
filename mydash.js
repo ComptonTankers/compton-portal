@@ -29,7 +29,7 @@
     const areas = ME.role === 'admin' || !ME.areas || !ME.areas.length ? ['hire', 'sales', 'parking'] : ME.areas;
     const has = (a) => areas.includes(a), trade = has('hire') || has('sales');
     const t = today();
-    const [staff, tasks, quotes, pipe, assets, cons, bookings, checks, wos, comp, jobs, ych, ytasks, pags, xinv, pinv] = await Promise.all([
+    const [staff, tasks, quotes, pipe, assets, cons, bookings, checks, wos, comp, jobs, ych, ytasks, pags, xinv, pinv, cins] = await Promise.all([
       safe(api('staff?select=name,email,role')),
       safe(api('crm_tasks?select=*&status=eq.Open&order=due_date.asc.nullslast')),
       trade ? safe(api('quotes?select=id,ref,version,customer,status,sent_at,valid_until,viewed_at,signed_at,owner,division,totals&status=eq.Sent&signed_at=is.null&order=sent_at.asc')) : [],
@@ -45,7 +45,8 @@
       has('parking') ? safe(api('yard_tasks?select=id,name,next_due&active=eq.true&next_due=lte.' + plus(30) + '&order=next_due.asc')) : [],
       has('parking') ? safe(api('park_agreements?select=id,ref,customer,status,sent_at,signed_at&signed_at=is.null&sent_at=not.is.null')) : [],
       safe(api('xero_invoices?select=number,customer,amount_due,due_date,status&status=neq.Paid&due_date=lt.' + t + '&order=due_date.asc')),
-      safe(api('invoices?select=id,number,customer,amount_due,due_date,kind&amount_due=gt.0&due_date=lt.' + t + '&order=due_date.asc'))
+      safe(api('invoices?select=id,number,customer,amount_due,due_date,kind&amount_due=gt.0&due_date=lt.' + t + '&order=due_date.asc')),
+      has('hire') ? safe(api('hire_checkins?select=id,agreement_id,unit,customer,due_date,status,sent_at&or=(status.eq.Submitted,and(status.in.(Due,Sent),due_date.lte.' + plus(7) + '))&order=due_date.asc')) : []
     ]);
     const meName = (staff.find((s) => (s.email || '').toLowerCase() === email) || {}).name || ME.name || '';
     const isMe = (v) => { const s = String(v || '').toLowerCase(); return !s || s === email || (meName && s === meName.toLowerCase()); };
@@ -61,7 +62,8 @@
     const goOut = bookings.filter((b) => b.start_date && b.start_date <= plus(14));
     const draftChk = checks.filter((h) => h.status === 'Draft'), toInv = checks.filter((h) => h.charges_status === 'To invoice');
     const overdue = [...xinv.map((x) => ({ no: x.number, c: x.customer, d: x.due_date, v: +x.amount_due })), ...pinv.map((x) => ({ no: x.number || ('#' + x.id), c: x.customer, d: x.due_date, v: +x.amount_due }))];
-    const hireN = back.length + goOut.length + cons.length + toInv.length + draftChk.length, fleetN = wos.length + comp.length + jobs.length, parkN = ych.length + ytasks.length + pags.length;
+    const ciSend = cins.filter((c) => c.status === 'Due'), ciLate = cins.filter((c) => c.status === 'Sent' && c.due_date < plus(-7)), ciRev = cins.filter((c) => c.status === 'Submitted');   // 3-monthly customer inspections
+    const hireN = back.length + goOut.length + cons.length + toInv.length + draftChk.length + ciSend.length + ciLate.length + ciRev.length, fleetN = wos.length + comp.length + jobs.length, parkN = ych.length + ytasks.length + pags.length;
 
     const row = (l, r, extra) => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid #eef1f5${extra || ''}"><div style="min-width:0">${l}</div><div style="flex-shrink:0;text-align:right">${r}</div></div>`;
     const card = (title, n, body, link) => `<div class="card" style="margin:0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h3 style="margin:0 0 6px">${title}${n ? ` <span class="pill">${n}</span>` : ''}</h3>${link || ''}</div>${body}</div>`;
@@ -85,6 +87,9 @@
         ${trade ? card('Quotes waiting on the customer', Q.length, Q.length ? Q.slice(0, 15).map((q) => { const age = q.sent_at ? -days(q.sent_at) : null, exp = q.valid_until && q.valid_until <= plus(7); return row(`<a href="#/p-quotes?q=${q.id}"><b>${esc(q.ref || 'Quote')}</b>${q.version > 1 ? ' v' + q.version : ''}</a> ${cust(q.customer)} <span class="small muted">${esc(q.division || '')}</span>`, `${age != null ? `<span class="small ${age >= 7 ? 'pill a' : ''}">sent ${age === 0 ? 'today' : age + 'd ago'}</span>` : ''}${q.viewed_at ? ' <span class="pill g" title="The customer opened it">seen</span>' : ''}${exp ? ` <span class="pill r">expires ${fd(q.valid_until)}</span>` : ''}`); }).join('') : none('No quotes out waiting for an answer.'), go('#/p-quotes', 'Quotes')) : ''}
         ${trade || has('parking') ? card('Deals – next step', P.length, P.length ? P.slice(0, 15).map((d) => row(`<b>${esc(d.customer || d.ref || 'Deal')}</b> <span class="pill b">${esc(d.stage)}</span><div class="small">${esc(d.next_action || 'No next step set – add one')}</div>`, when(d.next_action_date) + (SCOPE === 'all' ? '<div>' + who(d.owner) + '</div>' : ''))).join('') : none('No deals with a step due this week.'), go('#/p-pipeline?div=hire', 'Pipeline')) : ''}
         ${has('hire') ? card('Hire', hireN, `
+          ${ciSend.map((c) => row(`<b>${esc(c.unit)}</b> 3-monthly inspection due – send ${cust(c.customer)} the link`, `${when(c.due_date)} <a class="small" href="#/p-agreements?a=${c.agreement_id}">Send ›</a>`)).join('')}
+          ${ciLate.map((c) => row(`<b>${esc(c.unit)}</b> 3-monthly inspection <b style="color:#B91C1C">not returned</b> by ${cust(c.customer)} – chase them`, `${when(c.due_date)} <a class="small" href="#/p-agreements?a=${c.agreement_id}">Open ›</a>`)).join('')}
+          ${ciRev.map((c) => row(`<b>${esc(c.unit)}</b> 3-monthly inspection returned by ${cust(c.customer)} – review it`, `<a class="small" href="#/p-agreements?a=${c.agreement_id}">Review ›</a>`)).join('')}
           ${back.map((a) => row(`<b>${esc(a.unit)}</b> is back – do the off-hire check`, `<a class="mini pri2" style="text-decoration:none" href="#/p-hirecheck?new=off&u=${a.id}">Off-hire check</a>`)).join('')}
           ${draftChk.map((h) => row(`${h.kind === 'On hire' ? 'Delivery' : 'Off-hire'} check <b>${esc(h.ref || '')}</b> ${esc(h.unit || '')} not finished`, `<a class="small" href="#/p-hirecheck?id=${h.id}">Finish ›</a>`)).join('')}
           ${goOut.map((b) => row(`<b>${esc(b.unit || 'Unit to pick')}</b> going out to ${cust(b.customer)}`, when(b.start_date))).join('')}

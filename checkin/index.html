@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Compton Tankers – 3-monthly equipment inspection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#082956;--orange:#F15C16;--grey:#6B7280;--line:#E6E9EE}
+  *{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:var(--navy);background:#F3F5F8}
+  header{background:#fff;border-bottom:3px solid var(--orange);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;z-index:5}
+  header img{height:34px}header span{color:var(--grey);font-size:13px;text-align:right}
+  main{max-width:640px;margin:0 auto;padding:14px}
+  .card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(8,41,86,.08);padding:16px;margin-bottom:12px}
+  h1{font-size:21px;margin:0 0 4px}h2{font-size:18px;margin:0 0 6px}.muted{color:var(--grey);font-size:14px}
+  .unit{display:flex;gap:12px;align-items:center}.unit img{width:120px;max-height:80px;object-fit:contain;border-radius:8px;background:#fff}
+  input[type=text],input[type=date],input[type=number],textarea{width:100%;padding:11px 12px;border:1px solid #CBD2DC;border-radius:8px;font:16px Poppins,Arial,sans-serif;color:var(--navy);background:#fff}
+  label.l{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  button{font:600 15px Poppins,Arial,sans-serif;border-radius:9px;border:2px solid var(--navy);background:#fff;color:var(--navy);padding:10px 16px;cursor:pointer}
+  button.go{background:var(--orange);border-color:var(--orange);color:#fff;font-size:17px;padding:13px 22px;width:100%}button:disabled{opacity:.5}
+  .q{border-top:1px solid var(--line);padding:10px 0}.q .t{font-size:15px;margin-bottom:6px}.q .h{font-size:12px;color:var(--grey);margin:-3px 0 6px}
+  .yn{display:flex;gap:8px}.yn button{flex:1;padding:10px 6px;border-width:1px;border-color:#CBD2DC;font-weight:600;font-size:14px}
+  .yn button.y.on{background:#16A34A;border-color:#16A34A;color:#fff}.yn button.n.on{background:#DC2626;border-color:#DC2626;color:#fff}.yn button.na.on{background:#64748B;border-color:#64748B;color:#fff}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ph{border:2px dashed #9AA7BA;border-radius:12px;padding:10px;text-align:center;background:#FAFBFC;font-size:13px;font-weight:600;position:relative}
+  .ph.done{border-style:solid;border-color:#16A34A}.ph img{width:100%;height:110px;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
+  .ph label{display:block;cursor:pointer;padding:8px 4px}.ph input{display:none}.ph .s{font-size:11px;color:var(--grey);font-weight:400}
+  .err{color:#B91C1C;font-size:14px;margin-top:8px}.ok{font-size:44px}.c{text-align:center}
+  .chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-top:12px}.chk input{width:22px;height:22px;flex:0 0 22px;margin-top:2px}
+  footer{color:var(--grey);font-size:11px;text-align:center;padding:14px}
+</style></head>
+<body>
+<header><img src="../assets/compton-logo.png" alt="Compton Tankers"><span>3-monthly inspection</span></header>
+<main id="app"><div class="card c muted">Loading…</div></main>
+<footer>Compton Tankers · a trading name of Tanker Rent UK Ltd · 01525 371 707 (option 2) · <a href="../maintenance/" style="color:inherit">Maintenance guidelines</a></footer>
+<script>
+(function(){
+  const CFG={url:'https://swqpnumuqtsgwpqowxid.supabase.co',key:'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT'};
+  const T=(location.hash||'').replace(/^#\/?/,'').trim(), app=document.getElementById('app'), $=(i)=>document.getElementById(i);
+  const esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const rpc=(fn,body)=>fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async(r)=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||('Error '+r.status));return j;});
+  const fail=(m)=>{app.innerHTML=`<div class="card c"><h2>${esc(m)}</h2><p class="muted">Please call Compton Tankers on 01525 371 707 (option 2) and we will send you a new link.</p></div>`;};
+  const PHOTOS=[['fd','Front – driver side corner'],['fp','Front – passenger side corner'],['rd','Rear – driver side corner'],['rp','Rear – passenger side corner'],['ty','Tyres – the worst tyre'],['eq','Tank, pump and equipment'],['hb','Hubometer / odometer reading'],['dm','Any damage or defect','optional']];
+  const QS=[['tyres','Tyres','Pressures, tread depth, no cuts or bulges'],['lights','Lights, reflectors and markers','All working, clean and undamaged'],['brakes','Brakes, air and electrical lines','No air leaks or warning lights, couplings sound'],['body','Bodywork and chassis','No new damage since the hire started'],['tank','Tank, valves, hatches and seals','No leaks, cracks or missing caps'],['hoses','Hoses and couplings','Not split, crushed or perished'],['pump','Pump / vacuum system','Working properly, serviced, oil level correct'],['clean','Cleanliness','Kept clean inside and out for the product carried']];
+  const local='ct_checkin_'+T; let C=null, D=null, saving=null;
+  if(!/^[0-9a-f-]{36}$/i.test(T)) return fail('This inspection link is not complete');
+  rpc('checkin_get',{t:T}).then((c)=>{ if(!c) return fail('This inspection link is not valid any more'); C=c;
+    if(c.status==='Submitted'||c.status==='Reviewed') return done(true);
+    let L=null; try{L=JSON.parse(localStorage.getItem(local)||'null');}catch(e){}
+    D=Object.assign({photos:{},answers:{},notes:{}}, c.data||{}); if(L&&L.at&&(!D.at||L.at>D.at)) D=Object.assign(D,L); D.photos=D.photos||{}; D.answers=D.answers||{}; D.notes=D.notes||{};
+    form(); }).catch((e)=>fail('Could not open the inspection: '+e.message));
+  const persist=()=>{ D.at=Date.now(); try{localStorage.setItem(local,JSON.stringify(D));}catch(e){} clearTimeout(saving); saving=setTimeout(()=>rpc('checkin_save',{t:T,d:D}).catch(()=>{}),700); };
+  function shrink(f){ return new Promise((res,rej)=>{ const img=new Image(), u=URL.createObjectURL(f); img.onload=()=>{ const m=1600,s=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas'); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s); c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); c.toBlob((b)=>b?res(b):rej(new Error('could not read the photo')),'image/jpeg',0.72); }; img.onerror=()=>rej(new Error('could not read the photo')); img.src=u; }); }
+  const thumbs={};
+  function form(){
+    const fd=(d)=>d?new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}):'';
+    app.innerHTML=`<div class="card"><div class="unit">${C.photo_url?`<img src="${esc(C.photo_url)}" alt="">`:''}<div><h1>${esc(C.unit)}${C.reg?' · '+esc(C.reg):''}</h1><div class="muted">${esc(C.description||'')}</div><div class="muted">${esc(C.customer||'')}${C.ref?' · hire agreement '+esc(C.ref):''}</div></div></div>
+      <p class="muted" style="margin:10px 0 0">Your 3-monthly inspection${C.due_date?', due '+fd(C.due_date):''}. It takes about 10 minutes – take the photos with your phone, answer the checks and submit. Your progress is saved as you go.</p></div>
+      <div class="card"><h2>1. Photos</h2><div class="grid">${PHOTOS.map(([k,l,o])=>`<div class="ph ${D.photos[k]?'done':''}" id="p_${k}">${thumbs[k]?`<img src="${thumbs[k]}" alt="">`:''}<label>${D.photos[k]?'✓ ':''}${esc(l)}${o?'<div class="s">optional</div>':''}<div class="s">${D.photos[k]?'Tap to retake':'Tap to take photo'}</div><input type="file" accept="image/*" capture="environment" data-ph="${k}"></label><div class="s" id="ps_${k}"></div></div>`).join('')}</div></div>
+      <div class="card"><h2>2. Checks</h2>${QS.map(([k,t,h])=>`<div class="q"><div class="t"><b>${esc(t)}</b></div><div class="h">${esc(h)}</div><div class="yn" data-q="${k}">${[['ok','Good','y'],['attention','Needs attention','n'],['na','N/A','na']].map(([v,l,c])=>`<button type="button" class="${c} ${D.answers[k]===v?'on':''}" data-v="${v}">${l}</button>`).join('')}</div>${D.answers[k]==='attention'?`<textarea rows="2" data-note="${k}" placeholder="What needs attention?" style="margin-top:6px">${esc(D.notes[k]||'')}</textarea>`:''}</div>`).join('')}</div>
+      <div class="card"><h2>3. Readings and servicing</h2>
+        <label class="l">Hubometer / odometer reading</label><input type="text" id="f_hub" inputmode="numeric" value="${esc(D.hub||'')}">
+        <label class="l">Date of the last safety inspection</label><input type="date" id="f_insp" value="${esc(D.last_inspection||'')}">
+        <label class="l">Date of the last service of the pump / equipment</label><input type="date" id="f_serv" value="${esc(D.last_service||'')}">
+        <label class="l">Who maintains it for you (workshop name)</label><input type="text" id="f_who" value="${esc(D.maintainer||'')}">
+        <label class="l">Anything else we should know?</label><textarea id="f_notes" rows="3">${esc(D.comments||'')}</textarea></div>
+      <div class="card"><h2>4. Submit</h2>
+        <label class="l">Your name</label><input type="text" id="f_name" autocomplete="name" value="${esc(D.name||'')}">
+        <label class="l">Position</label><input type="text" id="f_pos" value="${esc(D.position||'')}">
+        <label class="chk"><input type="checkbox" id="f_ok" ${D.confirm?'checked':''}><span>I confirm this inspection is a true record of the equipment’s condition today, and that it has been maintained in line with the Compton Tankers maintenance guidelines.</span></label>
+        <div style="margin-top:14px"><button class="go" id="go">Submit inspection</button></div><div class="err" id="er"></div></div>`;
+    app.querySelectorAll('input[data-ph]').forEach((inp)=>inp.onchange=async()=>{ const k=inp.dataset.ph, f=inp.files[0]; if(!f) return; const st=$('ps_'+k); st.textContent='Saving photo…';
+      try{ const blob=await shrink(f), path=`checkins/${T}/${k}-${Date.now().toString(36)}.jpg`;
+        const r=await fetch(CFG.url+'/storage/v1/object/inspections/'+path,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'image/jpeg'},body:blob});
+        if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.message||('upload failed '+r.status));}
+        D.photos[k]=path; thumbs[k]=URL.createObjectURL(blob); persist(); keep(); form(); }
+      catch(err){ st.innerHTML='<span style="color:#B91C1C">Could not save: '+esc(err.message)+'. Check your signal and try again.</span>'; } });
+    app.querySelectorAll('.yn').forEach((g)=>g.querySelectorAll('button').forEach((b)=>b.onclick=()=>{ keep(); D.answers[g.dataset.q]=b.dataset.v; persist(); form(); }));
+    app.querySelectorAll('[data-note]').forEach((t)=>t.oninput=()=>{ D.notes[t.dataset.note]=t.value; persist(); });
+    ['f_hub','f_insp','f_serv','f_who','f_notes','f_name','f_pos'].forEach((i)=>$(i).oninput=$(i).onchange=()=>{ keep(); persist(); });
+    $('f_ok').onchange=()=>{ keep(); persist(); };
+    $('go').onclick=async()=>{ keep(); const er=$('er'); er.textContent='';
+      const missP=PHOTOS.filter(([k,,o])=>!o&&!D.photos[k]); if(missP.length){er.textContent='Please take every photo ('+missP.length+' left: '+missP.map((x)=>x[1]).join(', ')+').';return;}
+      const missQ=QS.filter(([k])=>!D.answers[k]); if(missQ.length){er.textContent='Please answer every check ('+missQ.length+' left).';return;}
+      if(!D.name||D.name.trim().length<2){er.textContent='Please give your name.';return;}
+      if(!D.confirm){er.textContent='Please tick the confirmation.';return;}
+      $('go').disabled=true; $('go').textContent='Submitting…';
+      try{ const r=await rpc('checkin_submit',{t:T,p_name:D.name,p_position:D.position||'',d:D}); if(!r||!r.ok) throw new Error((r&&r.error)||'Could not submit');
+        try{localStorage.removeItem(local);}catch(e){} done(false); }
+      catch(e){ er.textContent=e.message; $('go').disabled=false; $('go').textContent='Submit inspection'; } };
+  }
+  function keep(){ if(!$('f_name')) return; D.hub=$('f_hub').value.trim(); D.last_inspection=$('f_insp').value; D.last_service=$('f_serv').value; D.maintainer=$('f_who').value.trim(); D.comments=$('f_notes').value.trim(); D.name=$('f_name').value.trim(); D.position=$('f_pos').value.trim(); D.confirm=$('f_ok').checked; }
+  function done(before){ app.innerHTML=`<div class="card c"><div class="ok">✓</div><h2>${before?'This inspection has already been submitted':'Thank you – inspection submitted'}</h2><p class="muted">${esc(C.unit)}${C.customer?' · '+esc(C.customer):''}${C.submitted_name&&before?'<br>Submitted by '+esc(C.submitted_name):''}</p><p class="muted">We will be in touch if anything needs attention. Questions? Call 01525 371 707 (option 2).</p></div>`; }
+})();
+</script>
+</body></html>

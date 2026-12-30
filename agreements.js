@@ -136,8 +136,53 @@
         ${a.id && ['Signed', 'Sent', 'Draft'].includes(a.status) ? '<button id="ag_start" style="border-color:#16A34A;color:#15803D">Start hire – units out</button>' : ''}
         ${a.status === 'On hire' ? '<button id="ag_endh" style="border-color:#DC2626;color:#B91C1C">End hire – units back</button>' : ''}
         ${a.id && ['Draft', 'Sent', 'Signed'].includes(a.status) ? '<button id="ag_cancel" style="margin-left:auto">Cancel agreement</button>' : ''}
-        ${a.quote_id ? `<a class="small" href="#/p-quotes?q=${a.quote_id}">Open the quote</a>` : ''}<a class="small" href="#/p-availability">Availability planner</a><span id="ag_msg" class="small muted"></span></div>`;
+        ${a.quote_id ? `<a class="small" href="#/p-quotes?q=${a.quote_id}">Open the quote</a>` : ''}<a class="small" href="#/p-availability">Availability planner</a><span id="ag_msg" class="small muted"></span></div>${a.id ? '<div class="card" id="ag_chk"></div>' : ''}`;
+    if (a.id) checkins(a);
     drawUnits(locked); drawList('ag_charges', 'additional_charges', locked); drawList('ag_options', 'options', locked); drawList('ag_special', 'special_terms', locked); tot(); wire(locked);
+  }
+  // ---- 3-monthly customer inspections: the customer fills in a short check + photos from a link ----
+  async function checkins(a) {
+    const box = $('ag_chk'); if (!box) return; const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''), link = (c) => base + 'checkin/#' + c.token;
+    const fd = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : ''), today = new Date().toISOString().slice(0, 10);
+    let C = []; try { C = await api('hire_checkins?select=*&agreement_id=eq.' + a.id + '&order=due_date.asc'); } catch (e) { box.innerHTML = '<div class="hint">Could not load the inspections: ' + esc(e.message) + '</div>'; return; }
+    const pill = (c) => { const late = ['Due', 'Sent'].includes(c.status) && c.due_date < today, col = c.status === 'Reviewed' ? '#15803D' : c.status === 'Submitted' ? '#1D4ED8' : late ? '#B91C1C' : c.status === 'Sent' ? '#B45309' : '#475569';
+      return `<span style="color:${col};font-weight:600">${late ? 'Overdue' : esc(c.status)}</span>`; };
+    const flagged = (c) => Object.entries((c.data && c.data.answers) || {}).filter(([, v]) => v === 'attention').length;
+    box.innerHTML = `<h3>3-monthly inspections</h3><div class="hint">${esc(a.customer || 'The customer')} completes a short check with photos from a link every 3 months (agreement: Maintenance and add-ons). The first is due 3 months after the hire starts; each one returned sets up the next. <a href="${base}maintenance/" target="_blank">Maintenance guidelines</a></div>
+      ${C.length ? `<table style="margin-top:8px"><thead><tr><th>Due</th><th>Unit</th><th>Status</th><th>Returned</th><th></th></tr></thead><tbody>${C.map((c) => `<tr><td>${fd(c.due_date)}</td><td><b>${esc(c.unit)}</b></td><td>${pill(c)}${c.sent_at ? ' <span class="small muted">sent ' + fd(c.sent_at) + '</span>' : ''}</td><td class="small">${c.submitted_at ? fd(c.submitted_at) + ' by ' + esc(c.submitted_name || '') + (flagged(c) ? ' <b style="color:#B91C1C">· ' + flagged(c) + ' need attention</b>' : '') : ''}</td>
+        <td style="white-space:nowrap">${['Due', 'Sent'].includes(c.status) ? `<button class="mini pri2" data-cs="${c.id}">✉ Send link</button> <button class="mini" data-cc="${c.id}">Copy link</button>` : `<button class="mini pri2" data-cv="${c.id}">View</button>`}</td></tr>`).join('')}</tbody></table>`
+        : `<div class="small muted" style="margin-top:8px">${a.status === 'On hire' ? 'None yet.' : 'They are set up automatically when you press Start hire.'}</div>`}
+      ${a.status === 'On hire' || C.length ? '<button class="mini" id="cki_add" style="margin-top:8px">+ Ask for one now</button>' : ''}<span id="cki_msg" class="small muted"></span>`;
+    const byId = (id) => C.find((c) => c.id === +id), msg = (t) => { const m = $('cki_msg'); if (m) m.textContent = ' ' + t; };
+    box.querySelectorAll('[data-cc]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(link(byId(b.dataset.cc))); msg('Link copied ✓'); } catch (e) { prompt('Copy this link:', link(byId(b.dataset.cc))); } }));
+    box.querySelectorAll('[data-cs]').forEach((b) => (b.onclick = async () => { const c = byId(b.dataset.cs), to = a.contact_email || a.invoice_email || '', ME = await mySig().catch(() => ({}));
+      const body = `Dear ${String(a.contact_name || '').split(' ')[0] || 'Sir / Madam'},\n\nYour 3-monthly inspection of ${c.unit} on hire from Compton Tankers (hire agreement ${a.ref}) is due${c.due_date ? ' on ' + fd(c.due_date) : ''}.\n\nPlease complete it on your phone using the link below – it takes about 10 minutes: a few photos of the equipment and some quick checks.\n\n${link(c)}\n\nPlease complete it within 7 days. Our maintenance guidelines are here: ${base}maintenance/\n\nMany thanks,\n${ME.name || 'Compton Tankers'}${ME.position ? '\n' + ME.position : ''}\nCompton Tankers · 01525 371 707 (option 2)`;
+      location.href = 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent(c.unit + ' – 3-monthly inspection due (' + a.ref + ')') + '&body=' + encodeURIComponent(body);
+      await api('hire_checkins?id=eq.' + c.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Sent', sent_at: new Date().toISOString(), sent_to: to || null, updated_at: new Date().toISOString() }) }).catch(() => {});
+      setTimeout(() => checkins(a), 800); }));
+    if ($('cki_add')) $('cki_add').onclick = async () => { const units = (a.units || []).map((u) => u.unit).filter(Boolean); if (!units.length) return; const FR = X.fleetReg;
+      try { for (const u of units) { const fu = FR && FR.units().find((x) => FR.norm(x.unit) === FR.norm(u)); await api('hire_checkins', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ agreement_id: a.id, asset_id: fu ? fu.id : null, unit: u, customer: a.customer, due_date: today }) }); } checkins(a); } catch (e) { msg('Could not add: ' + e.message); } };
+    box.querySelectorAll('[data-cv]').forEach((b) => (b.onclick = () => viewCheckin(a, byId(b.dataset.cv))));
+  }
+  async function viewCheckin(a, c) {
+    const d = c.data || {}, P = [['fd', 'Front – driver side'], ['fp', 'Front – passenger side'], ['rd', 'Rear – driver side'], ['rp', 'Rear – passenger side'], ['ty', 'Tyres'], ['eq', 'Tank, pump and equipment'], ['hb', 'Hubometer'], ['dm', 'Damage / defect']];
+    const Q = [['tyres', 'Tyres'], ['lights', 'Lights, reflectors and markers'], ['brakes', 'Brakes, air and electrical lines'], ['body', 'Bodywork and chassis'], ['tank', 'Tank, valves, hatches and seals'], ['hoses', 'Hoses and couplings'], ['pump', 'Pump / vacuum system'], ['clean', 'Cleanliness']];
+    const paths = P.map(([k]) => (d.photos || {})[k]).filter(Boolean); let urls = {};
+    try { const cfg = window.SUPABASE_CONFIG, ss = await X.session(); const r = await fetch(cfg.url + '/storage/v1/object/sign/inspections', { method: 'POST', headers: { apikey: cfg.anonKey, Authorization: 'Bearer ' + ss.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600, paths }) });
+      (await r.json()).forEach((x) => { if (x.signedURL) urls[x.path] = cfg.url + '/storage/v1' + x.signedURL; }); } catch (e) {}
+    const lbl = { ok: '<span style="color:#15803D;font-weight:600">Good</span>', attention: '<span style="color:#B91C1C;font-weight:700">Needs attention</span>', na: '<span class="muted">N/A</span>' }, fd = (x) => (x ? new Date(x).toLocaleDateString('en-GB') : '–');
+    const bg = document.createElement('div'); bg.className = 'dlg-bg';
+    bg.innerHTML = `<div class="dlg" style="width:min(96vw,900px);max-height:92vh;overflow:auto"><h3>${esc(c.unit)} – 3-monthly inspection</h3><div class="small muted">${esc(a.customer || '')} · ${esc(a.ref || '')} · due ${fd(c.due_date)} · returned ${fd(c.submitted_at)} by <b>${esc(c.submitted_name || '')}</b>${c.submitted_position ? ' (' + esc(c.submitted_position) + ')' : ''}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-top:10px">${P.filter(([k]) => (d.photos || {})[k]).map(([k, l]) => { const u = urls[d.photos[k]]; return `<a href="${esc(u || '#')}" target="_blank" style="text-decoration:none;color:inherit"><img src="${esc(u || '')}" alt="" style="width:100%;height:130px;object-fit:cover;border-radius:8px;background:#EEF0F3"><div class="small">${esc(l)}</div></a>`; }).join('')}</div>
+      <table style="margin-top:10px"><tbody>${Q.map(([k, l]) => `<tr><td>${esc(l)}</td><td>${lbl[(d.answers || {})[k]] || '–'}${(d.notes || {})[k] ? '<div class="small">' + esc(d.notes[k]) + '</div>' : ''}</td></tr>`).join('')}
+        <tr><td>Hubometer / odometer</td><td>${esc(d.hub || '–')}</td></tr><tr><td>Last safety inspection</td><td>${fd(d.last_inspection)}</td></tr><tr><td>Last pump / equipment service</td><td>${fd(d.last_service)}</td></tr><tr><td>Maintained by</td><td>${esc(d.maintainer || '–')}</td></tr><tr><td>Comments</td><td>${esc(d.comments || '–')}</td></tr></tbody></table>
+      <label class="small" style="display:block;margin-top:10px">Our review notes<textarea id="cv_n" rows="2" style="width:100%">${esc(c.review_notes || '')}</textarea></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button id="cv_x">Close</button>${c.status === 'Submitted' ? '<button class="pri2" id="cv_ok">Mark as reviewed</button>' : `<span class="small muted" style="align-self:center">Reviewed ${fd(c.reviewed_at)} by ${esc(c.reviewed_by || '')}</span><button id="cv_sv">Save notes</button>`}</div></div>`;
+    document.body.appendChild(bg); bg.addEventListener('click', (e) => { if (e.target === bg) bg.remove(); });
+    bg.querySelector('#cv_x').onclick = () => bg.remove();
+    const upd = async (extra) => { const ME = await mySig().catch(() => ({})); await api('hire_checkins?id=eq.' + c.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(Object.assign({ review_notes: bg.querySelector('#cv_n').value.trim() || null, updated_at: new Date().toISOString() }, extra ? { status: 'Reviewed', reviewed_at: new Date().toISOString(), reviewed_by: ME.name || null } : {})) }); bg.remove(); checkins(a); };
+    if (bg.querySelector('#cv_ok')) bg.querySelector('#cv_ok').onclick = () => upd(true).catch((e) => alert(e.message));
+    if (bg.querySelector('#cv_sv')) bg.querySelector('#cv_sv').onclick = () => upd(false).catch((e) => alert(e.message));
   }
   function drawUnits(locked) {
     const a = CUR, dis = locked ? 'disabled' : '';
