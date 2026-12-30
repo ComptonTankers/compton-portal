@@ -41,7 +41,7 @@
     const lines = (a.spec_sections || []).flatMap((s) => s.items || []).map((t) => { const i = String(t).indexOf(':'); return i > 0 ? [t.slice(0, i).trim(), t.slice(i + 1).trim()] : null; }).filter(Boolean);
     const val = (re) => { const r = lines.find(([l, v]) => re.test(l) && v && !/^(n\/?a|none|no|-)$/i.test(v)); return r ? r[1] : ''; };
     const cat = (ctx.sub && ctx.sub.name) || '', catName = ((X.tax && X.tax.group && X.tax.group(a.category_id)) || {}).name || (X.fleetReg && X.fleetReg.cat && (X.fleetReg.cat(a.category_id) || {}).name) || cat, fam = family(catName + ' ' + (a.description || ''));
-    const keys = KEYS[fam].map(([k, l, re]) => [k, l, k === 'capacity' ? (val(re) || String(a.capacity || '').split(' (')[0]) : val(re)]).filter(([, , v]) => v);
+    const keys = KEYS[fam].map(([k, l, re]) => [k, l, k === 'capacity' ? ((v) => (/^\d{3,6}$/.test(v) ? (+v).toLocaleString('en-GB') + ' L' : v))(val(re) || String(a.capacity || '').split(' (')[0]) : val(re)]).filter(([, , v]) => v);
     if (a.year) keys.splice(Math.min(keys.length, 5), 0, ['year', 'Year', String(a.year)]);
     // everything with a date: compliance, dates on the spec, the 3-monthly customer inspection
     const due = [...(ctx.comp || []).filter((c) => c.next_due).map((c) => ({ what: c.kind, date: c.next_due })),
