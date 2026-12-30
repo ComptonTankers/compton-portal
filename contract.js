@@ -116,7 +116,7 @@
     const ckRef = ckey(cust);
 
     el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px"><a href="#/p-crm?c=${enc(ckRef)}" class="mini" style="text-decoration:none">← ${esc(cust)}</a><a href="#/p-contracts" class="mini" style="text-decoration:none">All contracts</a></div>` +
-      X.head(`${esc(ref)} <span class="pill ${stCol}" style="vertical-align:middle">${esc(st)}</span>`, `${esc(cust)} · ${M.units.length} unit${M.units.length === 1 ? '' : 's'} · ${esc(ag ? (ag.hire_type || 'Hire') : 'MCS contract')} · started ${fd(M.startD)}${M.fixedEnd ? ' · ' + (ag && ag.rolls !== false ? 'minimum term to ' : 'ends ') + fd(M.fixedEnd) : ''}`) +
+      X.head(`${esc(ref)} <span class="pill ${stCol}" style="vertical-align:middle">${esc(st)}</span>`, `${esc(cust)} · ${M.units.length} unit${M.units.length === 1 ? '' : 's'} · ${esc(ag ? (ag.hire_type || 'Hire') : 'MCS contract')} · ${M.startD > t ? 'starts' : 'started'} ${fd(M.startD)}${M.fixedEnd ? ' · ' + (ag && ag.rolls !== false ? 'minimum term to ' : 'ends ') + fd(M.fixedEnd) : ''}`) +
       `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">${ag ? `<button class="mini pri2" id="ct_pdf">${ag.signed_at ? 'Signed agreement (PDF)' : 'Agreement (PDF)'}</button><a class="mini" style="text-decoration:none" href="#/p-agreements?a=${ag.id}">Edit agreement ›</a>` : ''}
         <a class="mini" style="text-decoration:none" href="#/p-crm?c=${enc(ckRef)}">Customer account ›</a><a class="mini" style="text-decoration:none" href="#/p-hireinvoicing">Hire invoicing ›</a></div>` +
       X.tiles([{ l: M.live.length ? 'Hire rate' : 'Rate', v: g0(M.monthly) + '/mo', s: g0(M.monthly * 12 / 52) + ' a week', c: 'g' },
