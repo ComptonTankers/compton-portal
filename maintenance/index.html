@@ -3,90 +3,112 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maintenance guidelines – Compton Tankers hire equipment</title>
+<title>Maintenance guide – Compton Tankers hire equipment</title>
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   :root { --dk: #082956; --or: #E3641D; --grey: #5B6472; --line: #E3E7EE; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: Poppins, Arial, sans-serif; color: #1F2937; background: #F5F7FA; line-height: 1.6; font-size: 15px; }
-  header { background: #fff; border-bottom: 3px solid var(--or); padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  header img { height: 42px; }
+  body { margin: 0; font-family: Poppins, Arial, sans-serif; color: #1F2937; background: #F5F7FA; line-height: 1.55; font-size: 15px; }
+  header { background: #fff; border-bottom: 3px solid var(--or); padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
+  header img { height: 38px; }
   header a { color: var(--dk); font-weight: 600; text-decoration: none; font-size: 14px; }
-  main { max-width: 860px; margin: 0 auto; padding: 24px 18px 40px; }
-  h1 { color: var(--dk); font-size: 26px; line-height: 1.25; margin: 6px 0 6px; }
+  main { max-width: 820px; margin: 0 auto; padding: 18px 14px 40px; }
+  h1 { color: var(--dk); font-size: 24px; line-height: 1.25; margin: 4px 0; }
   .eyb { color: var(--or); font-weight: 700; letter-spacing: .08em; font-size: 12px; text-transform: uppercase; }
-  .lead { color: var(--grey); margin: 0 0 18px; }
-  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin: 0 0 14px; }
-  h2 { color: var(--dk); font-size: 18px; margin: 0 0 8px; }
-  h2 span { color: var(--or); }
-  ul { margin: 6px 0 0; padding-left: 20px; }
-  li { margin: 3px 0; }
-  .call { background: var(--dk); color: #fff; border-radius: 10px; padding: 16px 20px; }
-  .call h2 { color: #fff; }
-  .call a { color: #FFB98A; font-weight: 700; }
-  .note { font-size: 13px; color: var(--grey); }
+  .muted { color: var(--grey); font-size: 14px; }
+  section, .unit { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 0 0 12px; }
+  .unit { display: flex; gap: 14px; align-items: center; }
+  .unit img { width: 150px; max-height: 100px; object-fit: contain; }
+  h2 { color: var(--dk); font-size: 17px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+  h2 .ic { width: 26px; height: 26px; border-radius: 7px; background: #FFF1E8; color: var(--or); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; flex: none; }
+  h3 { color: var(--dk); font-size: 15px; margin: 12px 0 4px; }
+  ul { margin: 4px 0 0; padding-left: 20px; } li { margin: 3px 0; }
+  .tag { display: inline-block; background: #EEF3FB; color: var(--dk); border-radius: 20px; padding: 2px 10px; font-size: 12px; font-weight: 600; margin: 2px 4px 2px 0; }
+  .due { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; } .due:last-child { border-bottom: 0; }
+  .due .late { color: #B91C1C; font-weight: 700; } .due .soon { color: #B45309; font-weight: 700; }
+  .ck { display: flex; gap: 10px; align-items: flex-start; padding: 8px 4px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 15px; } .ck:last-child { border-bottom: 0; }
+  .ck input { width: 22px; height: 22px; flex: 0 0 22px; margin-top: 1px; accent-color: #16A34A; }
+  .ck.on span { color: #6B7280; text-decoration: line-through; }
+  .bar { height: 8px; background: #E6E9EE; border-radius: 5px; overflow: hidden; margin: 6px 0 2px; } .bar i { display: block; height: 100%; background: #16A34A; }
+  button { font: 600 15px Poppins, Arial, sans-serif; border-radius: 9px; border: 2px solid var(--dk); background: #fff; color: var(--dk); padding: 9px 14px; cursor: pointer; }
+  button.go { background: var(--or); border-color: var(--or); color: #fff; } button.red { background: #B91C1C; border-color: #B91C1C; color: #fff; width: 100%; font-size: 16px; padding: 12px; }
+  button:disabled { opacity: .5; }
+  input[type=text], input[type=tel], textarea { width: 100%; padding: 10px 12px; border: 1px solid #CBD2DC; border-radius: 8px; font: 16px Poppins, Arial, sans-serif; color: var(--dk); }
+  label.l { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  .ph { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; } .ph img { width: 80px; height: 80px; object-fit: cover; border-radius: 8px; }
+  .err { color: #B91C1C; font-size: 14px; margin-top: 6px; }
+  .call { background: var(--dk); color: #fff; border-radius: 12px; padding: 14px 18px; margin-bottom: 12px; } .call h2 { color: #fff; } .call a { color: #FFB98A; font-weight: 700; }
+  .note { font-size: 12px; color: var(--grey); }
   footer { text-align: center; color: #82868C; font-size: 12px; padding: 0 18px 30px; }
 </style>
 </head>
 <body>
 <header><img src="../assets/compton-logo.png" alt="Compton Tankers"><a href="tel:01525371707">01525 371 707 · option 2 for hire</a></header>
-<main>
-  <div class="eyb">Hire equipment</div>
-  <h1>Maintenance guidelines</h1>
-  <p class="lead">These guidelines apply to every tanker and trailer on hire from Compton Tankers, unless your hire agreement includes our maintenance package. Following them keeps the equipment safe, legal and working, and avoids repair charges at the end of the hire.</p>
-
-  <section>
-    <h2><span>1.</span> Daily checks – before every journey</h2>
-    <ul>
-      <li>Tyres: pressures, tread depth, cuts, bulges and wheel nut indicators.</li>
-      <li>Lights, reflectors, markers and number plate – all working and clean.</li>
-      <li>Air and electrical lines, couplings, fifth wheel / kingpin and landing legs.</li>
-      <li>Brakes: no air leaks, warning lights clear, trailer park brake working.</li>
-      <li>Tank, valves, hatches, seals and hoses: no leaks, damage or missing caps.</li>
-      <li>Vacuum and pump units: oil level, moisture trap / catch pot drained, shut-off and relief valves working.</li>
-      <li>Record each check on your daily walkaround sheet and keep it.</li>
-    </ul>
-  </section>
-
-  <section>
-    <h2><span>2.</span> Safety inspections and servicing</h2>
-    <ul>
-      <li>Carry out safety inspections at the interval set for your operator’s licence, and in line with the DVSA Guide to Maintaining Roadworthiness.</li>
-      <li>Service the pump, PTO / hydraulic drive and any donkey engine at the manufacturer’s intervals, using the correct oils and filters.</li>
-      <li>Grease and lubricate the running gear, fifth wheel / kingpin and moving parts regularly.</li>
-      <li>Keep every inspection, service and repair record. We may ask to see them.</li>
-    </ul>
-  </section>
-
-  <section>
-    <h2><span>3.</span> Using the equipment</h2>
-    <ul>
-      <li>Only load products the equipment is built and certified for, and never exceed its plated weights or capacity.</li>
-      <li>Clean the tank and pipework after use as the product requires. It must come back clean, or cleaning is charged.</li>
-      <li>Do not modify, remove or add parts, signs or markings without our written agreement.</li>
-      <li>ADR / dangerous goods kit must only be used by trained drivers, with its certificates and equipment kept in date.</li>
-    </ul>
-  </section>
-
-  <section>
-    <h2><span>4.</span> Defects, damage and breakdowns</h2>
-    <ul>
-      <li>Stop using the equipment if it is unsafe, and tell us straight away.</li>
-      <li>Report any damage, defect or accident to us within 24 hours, with photos.</li>
-      <li>Get our agreement before any repair other than an emergency roadside repair.</li>
-    </ul>
-  </section>
-
-  <section>
-    <h2><span>5.</span> Your 3-monthly inspection</h2>
-    <p style="margin:0">Every 3 months we send you a link to a short inspection of the equipment. It takes about 10 minutes on a phone: photos of each side, tyres, the tank and equipment, plus a few questions on its condition and servicing. Please complete it within 7 days of receiving the link. We will remind you if it has not been returned.</p>
-  </section>
-
-  <div class="call"><h2>Questions or a problem?</h2>Call <a href="tel:01525371707">01525 371 707</a> (option 2 for hire) or email <a href="mailto:info@comptontankers.com">info@comptontankers.com</a>.</div>
-  <p class="note">These guidelines form part of your hire agreement with Compton Tankers. If they differ from your hire agreement or the Master Hire Agreement terms, those documents take priority.</p>
-</main>
+<main id="app"><section class="muted">Loading…</section></main>
 <footer>Compton Tankers is a trading name of Tanker Rent UK Limited · Registered in England and Wales No. 04432719 · Compton’s Yard, Grovebury Road, Leighton Buzzard LU7 4TS</footer>
+<script>
+(function () {
+  const CFG = { url: 'https://swqpnumuqtsgwpqowxid.supabase.co', key: 'sb_publishable_n25KLWM-u9E0t6whfWMgew_uYWquUJT' };
+  const T = (location.hash || '').replace(/^#\/?/, '').trim(), app = document.getElementById('app'), $ = (i) => document.getElementById(i);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rpc = (fn, body) => fetch(CFG.url + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => null); if (!r.ok) throw new Error((j && j.message) || ('Error ' + r.status)); return j; });
+  const today = new Date().toISOString().slice(0, 10), tok = /^[0-9a-f-]{36}$/i.test(T) ? T : null;
+  let G = null, ticks = {};
+  const tickKey = 'ct_daily_' + (tok || 'general') + '_' + today;
+  try { ticks = JSON.parse(localStorage.getItem(tickKey) || '{}'); } catch (e) { ticks = {}; }
+  rpc('maint_guide', { t: tok }).then((g) => { G = g; draw(); }).catch((e) => { app.innerHTML = '<section><h2>Could not load the guide</h2><p class="muted">' + esc(e.message) + '. Please call 01525 371 707 (option 2).</p></section>'; });
+
+  // UK dates like 30-09-2027 or 30/09/2027 → yyyy-mm-dd
+  const parseD = (s) => { const m = /(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/.exec(String(s || '')); if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); } return /^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? String(s).slice(0, 10) : null; };
+  const fd = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+  function draw() {
+    const U = G.unit, guides = G.guides || [], daily = guides.flatMap((g) => (g.daily || []).map((t, i) => ({ k: g.id + '_' + i, t })));
+    const done = daily.filter((d) => ticks[d.k]).length;
+    const due = (G.due || []).map((d) => ({ what: d.what, date: d.date || parseD(d.text), text: d.text })).sort((a, b) => String(a.date || '9').localeCompare(String(b.date || '9')));
+    const dueRow = (d) => { const days = d.date ? Math.round((new Date(d.date) - new Date(today)) / 864e5) : null, cls = days == null ? '' : days < 0 ? 'late' : days <= 30 ? 'soon' : '';
+      return `<div class="due"><span>${esc(d.what)}</span><span class="${cls}">${d.date ? fd(d.date) + (days < 0 ? ' · overdue' : days <= 30 ? ' · in ' + days + ' day' + (days === 1 ? '' : 's') : '') : esc(d.text || '')}</span></div>`; };
+    app.innerHTML = `
+      ${U ? `<div class="unit">${U.photo_url ? `<img src="${esc(U.photo_url)}" alt="">` : ''}<div><div class="eyb">Maintenance guide</div><h1>${esc(U.unit)}${U.reg ? ' · ' + esc(U.reg) : ''}</h1><div class="muted">${esc(U.description || '')}${U.customer ? ' · on hire to ' + esc(U.customer) : ''}</div>
+        <div style="margin-top:4px">${guides.map((g) => `<span class="tag">${esc(g.title)}</span>`).join('')}</div></div></div>`
+      : `<div class="eyb">Hire equipment</div><h1>Maintenance guidelines</h1><p class="muted">These apply to every tanker and trailer on hire from Compton Tankers. Your own unit’s guide – with its daily checks and due dates – is linked from your hire agreement.</p>`}
+      ${U && due.length ? `<section><h2><span class="ic">📅</span>Due dates for ${esc(U.unit)}</h2>${due.map(dueRow).join('')}<div class="note" style="margin-top:6px">The dates we hold. If any are wrong, please tell us.</div></section>` : ''}
+      ${daily.length ? `<section><h2><span class="ic">✓</span>Daily checks – before every journey</h2><div class="muted">${done} of ${daily.length} done today</div><div class="bar"><i style="width:${Math.round(done / daily.length * 100)}%"></i></div>
+        ${daily.map((d) => `<label class="ck ${ticks[d.k] ? 'on' : ''}"><input type="checkbox" data-k="${d.k}" ${ticks[d.k] ? 'checked' : ''}><span>${esc(d.t)}</span></label>`).join('')}
+        <div class="note" style="margin-top:6px">${done === daily.length ? '<b style="color:#16A34A">All done – safe journey.</b> ' : ''}Your ticks are only kept on this phone and clear each day. Record the check on your walkaround sheet as normal.</div></section>` : ''}
+      ${U ? `<section><h2><span class="ic">⚠</span>Found a problem?</h2><p class="muted" style="margin:0 0 8px">Report damage, a defect or a breakdown straight to us – with photos.</p><div id="dfx"><button class="red" id="df_open">Report a defect</button></div></section>` : ''}
+      ${guides.map((g) => `<section><h2><span class="ic">🔧</span>${esc(g.title)}</h2>${g.intro ? `<p class="muted" style="margin:0 0 4px">${esc(g.intro)}</p>` : ''}${(g.sections || []).map((s) => `<h3>${esc(s.h)}</h3><ul>${(s.items || []).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}</section>`).join('')}
+      <div class="call"><h2>Questions or a breakdown?</h2>Call <a href="tel:01525371707">01525 371 707</a> (option 2 for hire) or email <a href="mailto:info@comptontankers.com">info@comptontankers.com</a>.</div>
+      <p class="note">These guidelines form part of your hire agreement with Compton Tankers. If they differ from your hire agreement or the Master Hire Agreement terms, those documents take priority.</p>`;
+    app.querySelectorAll('[data-k]').forEach((c) => (c.onchange = () => { ticks[c.dataset.k] = c.checked; try { localStorage.setItem(tickKey, JSON.stringify(ticks)); } catch (e) {} const y = window.scrollY; draw(); window.scrollTo(0, y); }));
+    if ($('df_open')) $('df_open').onclick = defectForm;
+  }
+
+  function shrink(f) { return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(f); img.onload = () => { const m = 1600, s = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob((b) => b ? res(b) : rej(new Error('could not read the photo')), 'image/jpeg', 0.72); }; img.onerror = () => rej(new Error('could not read the photo')); img.src = u; }); }
+  function defectForm() {
+    const P = [], box = $('dfx');
+    box.innerHTML = `<label class="l">What is the problem?</label><textarea id="df_t" rows="3" placeholder="e.g. air leak on the rear axle, damaged rear light, pump not pulling vacuum"></textarea>
+      <label class="l">Photos</label><label style="display:inline-block"><span style="display:inline-block;background:var(--dk);color:#fff;border-radius:9px;padding:9px 14px;font-weight:600;cursor:pointer">📷 Add a photo</span><input type="file" accept="image/*" capture="environment" id="df_p" style="display:none"></label><div class="ph" id="df_ph"></div><div class="note" id="df_ps"></div>
+      <label class="l">Your name</label><input type="text" id="df_n" autocomplete="name"><label class="l">Phone number</label><input type="tel" id="df_m" autocomplete="tel">
+      <div style="margin-top:12px;display:flex;gap:8px"><button class="go" id="df_go" style="flex:1">Send to Compton Tankers</button><button id="df_x">Cancel</button></div><div class="err" id="df_e"></div>
+      <div class="note" style="margin-top:6px">If it is unsafe or urgent, stop and call us on 01525 371 707 as well.</div>`;
+    $('df_x').onclick = () => draw();
+    $('df_p').onchange = async () => { const f = $('df_p').files[0]; if (!f) return; if (P.length >= 6) { $('df_ps').textContent = 'Up to 6 photos.'; return; } $('df_ps').textContent = 'Saving photo…';
+      try { const blob = await shrink(f), path = `defects/${tok}/${Date.now().toString(36)}.jpg`;
+        const r = await fetch(CFG.url + '/storage/v1/object/inspections/' + path, { method: 'POST', headers: { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'image/jpeg' }, body: blob });
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || ('upload failed ' + r.status)); }
+        P.push(path); $('df_ph').insertAdjacentHTML('beforeend', `<img src="${URL.createObjectURL(blob)}" alt="">`); $('df_ps').textContent = P.length + ' photo' + (P.length > 1 ? 's' : '') + ' added'; $('df_p').value = ''; }
+      catch (e) { $('df_ps').innerHTML = '<span style="color:#B91C1C">Could not save the photo: ' + esc(e.message) + '</span>'; } };
+    $('df_go').onclick = async () => { const e = $('df_e'); e.textContent = ''; const t = $('df_t').value.trim(), n = $('df_n').value.trim();
+      if (t.length < 3) { e.textContent = 'Please describe the problem.'; return; } if (n.length < 2) { e.textContent = 'Please give your name.'; return; }
+      $('df_go').disabled = true; $('df_go').textContent = 'Sending…';
+      try { const r = await rpc('defect_report', { t: tok, p_name: n, p_phone: $('df_m').value.trim(), p_text: t, p_photos: P }); if (!r || !r.ok) throw new Error((r && r.error) || 'Could not send');
+        box.innerHTML = '<div style="text-align:center;padding:8px"><div style="font-size:36px">✓</div><b style="color:var(--dk)">Thank you – we have your report.</b><div class="muted">We will call you back. If it is urgent, call 01525 371 707.</div></div>'; }
+      catch (err) { e.textContent = err.message; $('df_go').disabled = false; $('df_go').textContent = 'Send to Compton Tankers'; } };
+  }
+})();
+</script>
 </body>
 </html>

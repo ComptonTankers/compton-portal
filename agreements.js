@@ -43,7 +43,7 @@
     const u = FR() && FR().units().find((x) => FR().norm(x.unit) === FR().norm(unit)); if (!u) return { unit, description: '', weekly_rate: rate ?? '' };
     const d = FR().fullDesc(u), c = FR().cat(u.category_id);
     return { unit: u.unit, reg: d.reg, category: c.name || '', code: c.code || '', description: d.title, spec: d.lines.join(' · '), year: u.year || '', condition: u.condition || '', chassis_no: u.chassis_no || '', tank_serial: u.tank_serial || '',
-      replacement_value: u.replacement_value ?? '', weekly_rate: rate ?? FR().stdRate(u) ?? '', long_description: u.long_description || c.long_description || '', photo_url: u.photo_url || c.photo_url || '', spec_sections: (u.spec_sections && u.spec_sections.length ? u.spec_sections : c.spec_sections) || null };
+      replacement_value: u.replacement_value ?? '', weekly_rate: rate ?? FR().stdRate(u) ?? '', long_description: u.long_description || c.long_description || '', photo_url: u.photo_url || c.photo_url || '', guide_token: u.guide_token || null, spec_sections: (u.spec_sections && u.spec_sections.length ? u.spec_sections : c.spec_sections) || null };
   }
 
   // ---- create from an accepted quote: agreement + a booking for each unit ----
@@ -82,7 +82,7 @@
   // fill any blank unit details on an unsigned agreement from the fleet register as it is now (nothing typed on the agreement is overwritten)
   function topUp(a) {
     (a.units || []).forEach((u) => { if (!u.unit) return; const s = unitSnap(u.unit, u.weekly_rate === '' ? null : u.weekly_rate);
-      if (s.photo_url && s.photo_url !== u.photo_url) u.photo_url = s.photo_url;   // the picture belongs to the unit (its cut-out): always the latest until signed
+      if (s.photo_url && s.photo_url !== u.photo_url) u.photo_url = s.photo_url; if (s.guide_token) u.guide_token = s.guide_token;   // the picture belongs to the unit (its cut-out): always the latest until signed
       Object.keys(s).forEach((k) => { const v = u[k]; if ((v == null || v === '' || (Array.isArray(v) && !v.length)) && s[k] != null && s[k] !== '') u[k] = s[k]; }); });
   }
 
@@ -148,7 +148,7 @@
     const pill = (c) => { const late = ['Due', 'Sent'].includes(c.status) && c.due_date < today, col = c.status === 'Reviewed' ? '#15803D' : c.status === 'Submitted' ? '#1D4ED8' : late ? '#B91C1C' : c.status === 'Sent' ? '#B45309' : '#475569';
       return `<span style="color:${col};font-weight:600">${late ? 'Overdue' : esc(c.status)}</span>`; };
     const flagged = (c) => Object.entries((c.data && c.data.answers) || {}).filter(([, v]) => v === 'attention').length;
-    box.innerHTML = `<h3>3-monthly inspections</h3><div class="hint">${esc(a.customer || 'The customer')} completes a short check with photos from a link every 3 months (agreement: Maintenance and add-ons). The first is due 3 months after the hire starts; each one returned sets up the next. <a href="${base}maintenance/" target="_blank">Maintenance guidelines</a></div>
+    box.innerHTML = `<h3>3-monthly inspections</h3><div class="hint">${esc(a.customer || 'The customer')} completes a short check with photos from a link every 3 months (agreement: Maintenance and add-ons). The first is due 3 months after the hire starts; each one returned sets up the next. ${(a.units || []).filter((u) => u.guide_token).map((u) => `<a href="${base}maintenance/#${u.guide_token}" target="_blank">${esc(u.unit)} maintenance guide</a>`).join(' · ') || `<a href="${base}maintenance/" target="_blank">Maintenance guidelines</a>`}</div>
       ${C.length ? `<table style="margin-top:8px"><thead><tr><th>Due</th><th>Unit</th><th>Status</th><th>Returned</th><th></th></tr></thead><tbody>${C.map((c) => `<tr><td>${fd(c.due_date)}</td><td><b>${esc(c.unit)}</b></td><td>${pill(c)}${c.sent_at ? ' <span class="small muted">sent ' + fd(c.sent_at) + '</span>' : ''}</td><td class="small">${c.submitted_at ? fd(c.submitted_at) + ' by ' + esc(c.submitted_name || '') + (flagged(c) ? ' <b style="color:#B91C1C">· ' + flagged(c) + ' need attention</b>' : '') : ''}</td>
         <td style="white-space:nowrap">${['Due', 'Sent'].includes(c.status) ? `<button class="mini pri2" data-cs="${c.id}">✉ Send link</button> <button class="mini" data-cc="${c.id}">Copy link</button>` : `<button class="mini pri2" data-cv="${c.id}">View</button>`}</td></tr>`).join('')}</tbody></table>`
         : `<div class="small muted" style="margin-top:8px">${a.status === 'On hire' ? 'None yet.' : 'They are set up automatically when you press Start hire.'}</div>`}
@@ -156,7 +156,7 @@
     const byId = (id) => C.find((c) => c.id === +id), msg = (t) => { const m = $('cki_msg'); if (m) m.textContent = ' ' + t; };
     box.querySelectorAll('[data-cc]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(link(byId(b.dataset.cc))); msg('Link copied ✓'); } catch (e) { prompt('Copy this link:', link(byId(b.dataset.cc))); } }));
     box.querySelectorAll('[data-cs]').forEach((b) => (b.onclick = async () => { const c = byId(b.dataset.cs), to = a.contact_email || a.invoice_email || '', ME = await mySig().catch(() => ({}));
-      const body = `Dear ${String(a.contact_name || '').split(' ')[0] || 'Sir / Madam'},\n\nYour 3-monthly inspection of ${c.unit} on hire from Compton Tankers (hire agreement ${a.ref}) is due${c.due_date ? ' on ' + fd(c.due_date) : ''}.\n\nPlease complete it on your phone using the link below – it takes about 10 minutes: a few photos of the equipment and some quick checks.\n\n${link(c)}\n\nPlease complete it within 7 days. Our maintenance guidelines are here: ${base}maintenance/\n\nMany thanks,\n${ME.name || 'Compton Tankers'}${ME.position ? '\n' + ME.position : ''}\nCompton Tankers · 01525 371 707 (option 2)`;
+      const body = `Dear ${String(a.contact_name || '').split(' ')[0] || 'Sir / Madam'},\n\nYour 3-monthly inspection of ${c.unit} on hire from Compton Tankers (hire agreement ${a.ref}) is due${c.due_date ? ' on ' + fd(c.due_date) : ''}.\n\nPlease complete it on your phone using the link below – it takes about 10 minutes: a few photos of the equipment and some quick checks.\n\n${link(c)}\n\nPlease complete it within 7 days. Your maintenance guide for ${c.unit} – daily checks, due dates and a button to report a defect – is here: ${base}maintenance/${((a.units || []).find((u) => u.unit === c.unit) || {}).guide_token ? '#' + (a.units || []).find((u) => u.unit === c.unit).guide_token : ''}\n\nMany thanks,\n${ME.name || 'Compton Tankers'}${ME.position ? '\n' + ME.position : ''}\nCompton Tankers · 01525 371 707 (option 2)`;
       location.href = 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent(c.unit + ' – 3-monthly inspection due (' + a.ref + ')') + '&body=' + encodeURIComponent(body);
       await api('hire_checkins?id=eq.' + c.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Sent', sent_at: new Date().toISOString(), sent_to: to || null, updated_at: new Date().toISOString() }) }).catch(() => {});
       setTimeout(() => checkins(a), 800); }));

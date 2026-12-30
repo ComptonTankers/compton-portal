@@ -117,7 +117,7 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <a href="#/p-mydash" data-r="p-mydash" style="font-weight:700">My dashboard</a>
 <a href="#/home" data-r="home">Overview</a>
 <input id="navq" class="navq" placeholder="Find a page…" autocomplete="off">
-<div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">9</span></button><div class="nb">
+<div class="ng" data-g="hire"><button type="button" class="nh">Hire<span class="nc">10</span></button><div class="nb">
 <a href="#/p-availability" data-r="p-availability">Fleet</a>
 <a href="#/p-hirechecks" data-r="p-hirechecks">Delivery &amp; returns</a>
 <a href="#/p-hireinvoicing" data-r="p-hireinvoicing">Hire invoicing</a>
@@ -128,6 +128,7 @@ table.cf td.b2{color:var(--bad)}table.cf tr.note td{font-size:12px;color:var(--m
 <a href="#/analyser" data-r="analyser">Deal analyser</a>
 <a href="#/p-specs" data-r="p-specs">Spec library</a>
 <a href="#/p-agreements" data-r="p-agreements">Hire agreements</a>
+<a href="#/p-mguides" data-r="p-mguides">Maintenance guides</a>
 <a href="#/p-fleetreports" data-r="p-fleetreports">Fleet reports</a>
 </div></div>
 <div class="ng" data-g="sales"><button type="button" class="nh">Sales<span class="nc">8</span></button><div class="nb">
@@ -474,7 +475,7 @@ window.CT.routes=routes;
 /* ---------- areas: some people only use Hire, Sales or Parking (Admin › Users) ---------- */
 const AREA_HOME={hire:'p-availability',sales:'p-salesov',parking:'p-parkov'};
 function areasFor(r,q){if(r==='p-mydash')return['hire','sales','parking'];if(/^p-park|^p-yard$/.test(r))return['parking'];if(['p-salesov','p-sales','p-stock','inspections','p-shipments'].includes(r))return['sales'];if(r==='p-invoices')return['sales','parking'];
- if(r==='p-specs')return['hire','sales'];if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets','analyser','p-asset','p-workshop','p-compliance','p-hirechecks','p-hirecheck','p-hireinvoicing','p-fleetreports'].includes(r))return['hire'];return null}
+ if(r==='p-specs')return['hire','sales'];if(r==='p-quotes'||r==='p-pipeline')return[/div=sales/.test(q)?'sales':'hire'];if(['p-availability','p-register','p-agreements','p-fleet','p-assets','analyser','p-asset','p-workshop','p-compliance','p-hirechecks','p-hirecheck','p-hireinvoicing','p-fleetreports','p-mguides'].includes(r))return['hire'];return null}
 function allowed(r,q){const me=window.CT.me;if(!me||!me.areas||!me.areas.length||me.role==='admin')return true;const a=areasFor(r,q);return !!a&&a.some(x=>me.areas.includes(x))}
 function applyAreas(){const me=window.CT.me,lim=me&&me.areas&&me.areas.length&&me.role!=='admin';
  document.querySelectorAll('aside .ng').forEach(g=>{g.style.display=!lim||me.areas.includes(g.dataset.g)?'':'none'});
@@ -542,10 +543,11 @@ if(document.readyState==='complete')boot();else addEventListener('load',boot);
 <script src="terms.js?v=1"></script>
 <script src="doc-foot.js?v=2"></script>
 <script src="agreement-doc.js?v=16"></script>
-<script src="agreements.js?v=28"></script>
+<script src="agreements.js?v=29"></script>
+<script src="mguides.js?v=1"></script>
 <script src="quotes.js?v=50"></script>
 <script src="invoice-doc.js?v=8"></script>
-<script src="pack/quote-doc.js?v=72"></script>
+<script src="pack/quote-doc.js?v=73"></script>
 <script src="invoices.js?v=5"></script>
 <script src="park-doc.js?v=8"></script>
 <script src="parkcrm.js?v=7"></script>
