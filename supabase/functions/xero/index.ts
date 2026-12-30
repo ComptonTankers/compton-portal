@@ -171,6 +171,25 @@ Deno.serve(async (req) => {
       const overdue = list.filter((x: any) => x.due_amt > 0 && x.due && x.due < today).reduce((t: number, x: any) => t + x.due_amt, 0);
       return json({ connected: true, contact: { id: cur.ContactID, name: cur.Name }, outstanding: ar.Outstanding ?? list.reduce((t: number, x: any) => t + (x.due_amt || 0), 0), overdue: ar.Overdue ?? overdue, invoices: list });
     }
+    if (A === 'contacts_all') {   // every customer contact in Xero with its invoicing details – to bring into the portal's customers
+      const out: any[] = [];
+      for (let page = 1; page <= 30; page++) {
+        const t = await xero('/Contacts?page=' + page + '&includeArchived=false');
+        const L = t.Contacts || []; if (!L.length) break;
+        for (const c of L) {
+          if (c.ContactStatus === 'ARCHIVED') continue;
+          const ad = (type: string) => { const x = (c.Addresses || []).find((y: any) => y.AddressType === type) || {}; return [x.AttentionTo, x.AddressLine1, x.AddressLine2, x.AddressLine3, x.AddressLine4, x.City, x.Region, x.PostalCode, x.Country].filter((s: any) => s && String(s).trim()).join('\n'); };
+          const ph = (type: string) => { const p = (c.Phones || []).find((y: any) => y.PhoneType === type) || {}; return [p.PhoneCountryCode, p.PhoneAreaCode, p.PhoneNumber].filter(Boolean).join(' ').trim(); };
+          const st = c.PaymentTerms?.Sales; const ar = c.Balances?.AccountsReceivable || {};
+          out.push({ id: c.ContactID, name: c.Name, customer: !!c.IsCustomer, supplier: !!c.IsSupplier, account_no: c.AccountNumber || '', email: c.EmailAddress || '', first: c.FirstName || '', last: c.LastName || '',
+            phone: ph('DEFAULT'), mobile: ph('MOBILE'), billing: ad('POBOX'), street: ad('STREET'), vat: c.TaxNumber || '', company_no: c.CompanyNumber || '', website: c.Website || '',
+            terms: st ? { day: st.Day, type: st.Type } : null, outstanding: ar.Outstanding ?? null, overdue: ar.Overdue ?? null, updated: fromXeroDate(c.UpdatedDateUTC),
+            people: (c.ContactPersons || []).map((p: any) => ({ first: p.FirstName || '', last: p.LastName || '', email: p.EmailAddress || '', invoices: !!p.IncludeInEmails })) });
+        }
+        if (L.length < 100) break;
+      }
+      return json({ contacts: out });
+    }
     return json({ error: 'Unknown action' }, 400);
   } catch (e) {
     return json({ error: String((e as Error).message || e) }, 500);

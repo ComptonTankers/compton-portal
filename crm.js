@@ -63,6 +63,7 @@
     rows.sort((a, b) => (b.rev[L] || 0) - (a.rev[L] || 0));
 
     el.innerHTML = X.head('Customers', 'Renewals, rate reviews, contacts and the service log. Revenue is hire revenue from MCS.') +
+      '<div style="margin:-4px 0 10px"><a class="mini" style="text-decoration:none" href="#/p-xerosync">⇩ Bring in invoicing details from Xero</a></div>' +
       X.tiles([
         (() => { const L2 = allFollow().filter((x) => mine(x.who) && x.due && x.due <= t); return { l: 'My follow-ups due', v: L2.length, s: 'today or earlier', c: L2.length ? 'o' : '' }; })(),
         (() => { const L2 = allFollow().filter((x) => x.due && x.due < t); return { l: 'Overdue follow-ups', v: L2.length, s: 'everyone', c: L2.length ? 'r' : '' }; })(),
