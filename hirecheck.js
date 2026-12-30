@@ -447,7 +447,7 @@
     buttons(span, box, a, live, done) {
       span.innerHTML = live ? `<button class="mini" id="hc_b_on">Delivery check</button><button class="mini" id="hc_b_off" style="border-color:#B45309;color:#92400E">Off-hire</button><button class="mini" id="hc_b_ex">Exchange unit</button>`
         : a.status === 'Off-hired' ? `<a class="mini pri2" style="text-decoration:none" href="#/p-hirecheck?new=off&u=${a.id}">Off-hire check</a>` : `<a class="mini" style="text-decoration:none" href="#/p-hirecheck?new=on&u=${a.id}">Delivery check</a>`;
-      if (live) { $('hc_b_on').onclick = () => (location.hash = '#/p-hirecheck?new=on&u=' + a.id + '&c=' + live.id); $('hc_b_off').onclick = () => (live.external_ref ? (location.hash = '#/p-contract?ref=' + encodeURIComponent(live.external_ref)) : offHire(box, a, live, done));   // the off-hire is run from the contract page $('hc_b_ex').onclick = () => exchange(box, a, live, done); }
+      if (live) { $('hc_b_on').onclick = () => (location.hash = '#/p-hirecheck?new=on&u=' + a.id + '&c=' + live.id); $('hc_b_off').onclick = () => (live.external_ref ? (location.hash = '#/p-contract?ref=' + encodeURIComponent(live.external_ref)) : offHire(box, a, live, done)); $('hc_b_ex').onclick = () => exchange(box, a, live, done); }
     },
     async tab(p, a) {
       const H = await api('hire_checks?select=id,ref,kind,status,customer,check_date,charges,charges_status,damage&asset_id=eq.' + a.id + '&order=check_date.desc,id.desc').catch(() => []);
