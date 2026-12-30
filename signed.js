@@ -24,8 +24,10 @@
       A.includes('parking') ? safe(api('park_agreements?select=id,ref,customer,status,signed_at,signed_name&signed_at=gte.' + since + '&order=signed_at.desc')) : []]);
     let deps = [], jobs = [];
     if (ags.length) { const refs = ags.map((a) => a.ref); [deps, jobs] = await Promise.all([
-      safe(api('invoices?select=id,number,reference,status,amount_due&or=(' + refs.map((r) => 'reference.ilike.' + enc(r) + '*').join(',') + ')')),
+      safe(api('invoices?select=id,number,reference,status,amount_due,xero_invoice_id&or=(' + refs.map((r) => 'reference.ilike.' + enc(r) + '*').join(',') + ')')),
       safe(api('jobs?select=id,ref,reg,status,insp_type,agreement_id&status=neq.cancelled&agreement_id=in.(' + ags.map((a) => a.id).join(',') + ')'))]); }
+    const st = deps.filter((i) => i.xero_invoice_id && !['PAID', 'VOIDED', 'DELETED'].includes(i.status));   // up to date from Xero before we say what's next
+    if (st.length && X.invoices && X.invoices.call) await Promise.race([Promise.all(st.map((i) => X.invoices.call('refresh', { id: i.id }).then((r) => { const n = (r.invoices || [])[0]; if (n && !n.error) Object.assign(i, n); }).catch(() => {}))), new Promise((ok) => setTimeout(ok, 6000))]);
     ags.forEach((a) => out.push({ id: 'ha' + a.id + '@' + a.signed_at, kind: 'Hire agreement', ref: a.ref, customer: a.customer, by: a.signed_name, at: a.signed_at, started: a.status !== 'Signed',
       units: (a.units || []).map((u) => u.unit).filter(Boolean), open: '#/p-contract?ref=' + enc(a.ref), a, dep: deps.find((i) => /deposit/i.test(i.reference || '') && String(i.reference || '').toUpperCase().startsWith(a.ref.toUpperCase())), jobs: jobs.filter((j) => j.agreement_id === a.id) }));
     qs.filter((q) => (q.division === 'sales' ? A.includes('sales') : A.includes('hire'))).forEach((q) => out.push({ id: 'q' + q.id + '@' + q.signed_at, kind: (q.division === 'sales' ? 'Sales' : 'Hire') + ' quote', ref: q.ref + (q.version > 1 ? ' v' + q.version : ''), customer: q.customer, by: q.signed_name, at: q.signed_at, open: '#/p-quotes?q=' + q.id, q }));
@@ -36,7 +38,7 @@
   // what to do next, per thing signed
   function steps(s) {
     if (s.a) { const a = s.a, L = [];
-      L.push(+a.deposit > 0 ? (s.dep ? (s.dep.status === 'PAID' || +s.dep.amount_due === 0 ? ['✓', 'Deposit ' + gbp(a.deposit) + ' paid', ''] : (/draft/i.test(s.dep.status || '') ? ['!', 'Deposit invoice ' + (s.dep.number || '') + ' is still a draft in Xero – approve and send it (' + gbp(a.deposit) + ')', '#/p-contract?ref=' + enc(a.ref)] : ['•', 'Deposit invoice ' + (s.dep.number || '') + ' sent – waiting for ' + gbp(a.deposit), ''])) : ['!', 'Raise the deposit invoice – ' + gbp(a.deposit), '#/p-agreements?a=' + a.id]) : ['✓', 'No deposit on this one', '']);
+      L.push(+a.deposit > 0 ? (s.dep ? (s.dep.status === 'PAID' || +s.dep.amount_due === 0 ? ['✓', 'Deposit ' + gbp(a.deposit) + ' paid', ''] : (/draft/i.test(s.dep.status || '') ? ['!', 'Deposit invoice ' + (s.dep.number || '') + ' is still a draft in Xero – approve and send it (' + gbp(a.deposit) + ')', '#/p-contract?ref=' + enc(a.ref)] : ['•', 'Deposit invoice ' + (s.dep.number || '') + ' sent – waiting for ' + gbp(s.dep.amount_due != null ? s.dep.amount_due : a.deposit), '#/p-contract?ref=' + enc(a.ref)])) : ['!', 'Raise the deposit invoice – ' + gbp(a.deposit), '#/p-agreements?a=' + a.id]) : ['✓', 'No deposit on this one', '']);
       const pre = s.jobs.filter((j) => j.insp_type === 'prehire');
       L.push(pre.length ? ['•', 'Pre-hire inspection booked for ' + pre.map((j) => j.reg).join(', ') + ' – send the link to the yard', '#/p-stock?fj=' + pre[0].id] : ['!', 'Book the pre-hire inspection', '#/p-stock']);
       L.push(['•', 'Book delivery or collection' + (a.start_date ? ' for ' + new Date(a.start_date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''), '#/p-deliveries']);
