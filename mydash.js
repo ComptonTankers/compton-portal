@@ -22,6 +22,15 @@
   const when = (d) => { if (!d) return '<span class="small muted">no date</span>'; const n = days(d); return n < 0 ? `<span class="pill r">${-n}d overdue</span>` : n === 0 ? '<span class="pill a">today</span>' : n === 1 ? '<span class="pill a">tomorrow</span>' : `<span class="small">${fd(d)}</span>`; };
   let SCOPE = 'mine';
 
+  // where a to-do takes you: the contract / agreement, quote, unit or customer it is about
+  const taskLink = (x) => { const r = String(x.quote_ref || ''), s = (x.title || '') + ' ' + (x.notes || '');
+    if (/^HA-/i.test(r)) return '#/p-contract?ref=' + encodeURIComponent(r);
+    if (/^PA-/i.test(r)) return '#/p-parkagreements';
+    if (r) return '#/p-quotes';
+    const m = /\b(HA-\d{4,})\b/i.exec(s); if (m) return '#/p-contract?ref=' + encodeURIComponent(m[1].toUpperCase());
+    if (/inspection booked|Fleet › Inspections/i.test(s)) return '#/p-stock';
+    if (/defect reported/i.test(s)) return '#/p-wm';
+    return x.customer ? '#/p-crm?c=' + encodeURIComponent(ckey(x.customer)) : ''; };
   X.routes['p-mydash'] = async (el) => {
     el.innerHTML = '<div class="card">Loading your dashboard…</div>';
     const ME = X.me || {}; let email = '';
@@ -31,7 +40,7 @@
     const t = today();
     const [staff, tasks, quotes, pipe, assets, cons, bookings, checks, wos, comp, jobs, ych, ytasks, pags, xinv, pinv, cins] = await Promise.all([
       safe(api('staff?select=name,email,role')),
-      safe(api('crm_tasks?select=*&status=eq.Open&order=due_date.asc.nullslast')),
+      safe(api('crm_tasks?select=*&or=(status.eq.Open,and(status.eq.Done,done_at.gte.' + new Date(Date.now() - 7 * 864e5).toISOString() + '))&order=due_date.asc.nullslast')),
       trade ? safe(api('quotes?select=id,ref,version,customer,status,sent_at,valid_until,viewed_at,signed_at,owner,division,totals&status=eq.Sent&signed_at=is.null&order=sent_at.asc')) : [],
       safe(api('pipeline?select=id,ref,customer,stage,owner,next_action,next_action_date,division,weekly_rate,qty,sale_value&stage=not.in.(Won,Lost)&order=next_action_date.asc.nullslast')),
       trade ? safe(api('assets?select=id,unit,status,location_id&active=eq.true')) : [],
@@ -54,7 +63,8 @@
     const who = (v) => { if (!v) return '<span class="small muted">unassigned</span>'; const s = staff.find((x) => (x.email || '').toLowerCase() === String(v).toLowerCase() || x.name === v); return `<span class="small">${esc(s ? s.name : v)}</span>`; };
     const unit = (id) => assets.find((a) => a.id === id) || {};
 
-    const T = tasks.filter((x) => mine(x.assigned_to));
+    const DONE = tasks.filter((x) => x.status === 'Done' && mine(x.assigned_to)).sort((a, b) => (a.done_at < b.done_at ? 1 : -1));
+    const T = tasks.filter((x) => x.status !== 'Done' && mine(x.assigned_to));
     const Tover = T.filter((x) => x.due_date && x.due_date < t), Tnow = T.filter((x) => x.due_date === t);
     const Q = quotes.filter((x) => mine(x.owner));
     const P = pipe.filter((x) => mine(x.owner) && x.stage !== 'On hold' && (!x.next_action_date || x.next_action_date <= plus(7)));
@@ -77,7 +87,7 @@
     const go = (href, l) => `<a class="small" href="${href}">${l} ›</a>`;
     const hr = new Date().getHours(), hi = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
 
-    el.innerHTML = `${X.head('My dashboard', hi + (meName ? ', ' + esc(meName.split(' ')[0]) : '') + ' – what needs you today')}
+    el.innerHTML = `${X.head('My dashboard', hi + (meName ? ', ' + esc(meName.split(' ')[0]) : '') + ' – what needs you today')}<div id="md_signed"></div>
       ${ME.role === 'admin' ? `<div style="display:flex;gap:6px;margin:0 0 10px"><button class="mini ${SCOPE === 'mine' ? 'pri2' : ''}" id="md_mine">Mine</button><button class="mini ${SCOPE === 'all' ? 'pri2' : ''}" id="md_all">Everyone</button><span class="small muted" style="align-self:center">“Mine” = assigned to you, plus anything not assigned to anyone yet.</span></div>` : ''}
       ${X.tiles([
         { l: 'Tasks overdue', v: Tover.length, s: Tnow.length + ' due today', c: Tover.length ? 'r' : 'g' },
@@ -89,7 +99,7 @@
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:14px">
         ${card('Tasks & follow-ups', T.length, `
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px"><input id="md_t" placeholder="Add a task…" style="flex:2;min-width:160px"><input id="md_c" placeholder="Customer (optional)" style="flex:1;min-width:120px"><input id="md_d" type="date" value="${t}" style="width:auto"><select id="md_w" style="width:auto">${staff.map((s) => `<option value="${esc(s.email || '')}" ${(s.email || '').toLowerCase() === email ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select><button class="mini pri2" id="md_add">Add</button></div><div id="md_msg" class="small"></div>
-          ${T.length ? T.slice(0, 25).map((x) => row(`<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-done="${x.id}" style="width:auto;margin-top:3px"><span><b>${esc(x.title || '')}</b>${x.customer ? ' – ' + cust(x.customer) : ''}${x.notes ? `<div class="small muted">${esc(String(x.notes).slice(0, 120))}</div>` : ''}</span></label>`, when(x.due_date) + (SCOPE === 'all' ? '<div>' + who(x.assigned_to) + '</div>' : ''))).join('') + (T.length > 25 ? none('+ ' + (T.length - 25) + ' more in the CRM') : '') : none('Nothing on your list. Add one above, or log a call on a customer and set a follow-up.')}`, go('#/p-crm', 'CRM'))}
+          ${T.length ? T.slice(0, 25).map((x) => row(`<div style="display:flex;gap:8px;align-items:flex-start" data-trow="${x.id}"><input type="checkbox" data-done="${x.id}" title="Tick off as done" style="width:18px;height:18px;margin-top:2px;flex:none;cursor:pointer"><span style="flex:1">${taskLink(x) ? `<a href="${taskLink(x)}"><b>${esc(x.title || '')}</b></a>` : `<b>${esc(x.title || '')}</b>`}${x.customer ? ' – ' + cust(x.customer) : ''}${x.notes ? `<div class="small muted">${esc(String(x.notes).slice(0, 120))}</div>` : ''}</span></div>`, when(x.due_date) + (taskLink(x) ? ` <a class="small" href="${taskLink(x)}">View ›</a>` : '') + (SCOPE === 'all' ? '<div>' + who(x.assigned_to) + '</div>' : ''))).join('') + (T.length > 25 ? none('+ ' + (T.length - 25) + ' more in the CRM') : '') : none('Nothing on your list. Add one above, or log a call on a customer and set a follow-up.')}${DONE.length ? `<details style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:700;color:#164698">Ticked off in the last 7 days (${DONE.length})</summary>${DONE.slice(0, 20).map((x) => `<div class="small" style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #EEF0F4"><span style="color:#15803D">✓</span><span style="flex:1">${taskLink(x) ? `<a href="${taskLink(x)}">${esc(x.title || '')}</a>` : esc(x.title || '')}${x.customer ? ' – ' + esc(x.customer) : ''}</span><button class="mini" data-reopen="${x.id}">Put back</button></div>`).join('')}</details>` : ''}`, go('#/p-crm', 'CRM'))}
         ${trade ? card('Quotes waiting on the customer', Q.length, Q.length ? Q.slice(0, 15).map((q) => { const age = q.sent_at ? -days(q.sent_at) : null, exp = q.valid_until && q.valid_until <= plus(7); return row(`<a href="#/p-quotes?q=${q.id}"><b>${esc(q.ref || 'Quote')}</b>${q.version > 1 ? ' v' + q.version : ''}</a> ${cust(q.customer)} <span class="small muted">${esc(q.division || '')}</span>`, `${age != null ? `<span class="small ${age >= 7 ? 'pill a' : ''}">sent ${age === 0 ? 'today' : age + 'd ago'}</span>` : ''}${q.viewed_at ? ' <span class="pill g" title="The customer opened it">seen</span>' : ''}${exp ? ` <span class="pill r">expires ${fd(q.valid_until)}</span>` : ''}`); }).join('') : none('No quotes out waiting for an answer.'), go('#/p-quotes', 'Quotes')) : ''}
         ${trade || has('parking') ? card('Deals – next step', P.length, P.length ? P.slice(0, 15).map((d) => row(`<b>${esc(d.customer || d.ref || 'Deal')}</b> <span class="pill b">${esc(d.stage)}</span><div class="small">${esc(d.next_action || 'No next step set – add one')}</div>`, when(d.next_action_date) + (SCOPE === 'all' ? '<div>' + who(d.owner) + '</div>' : ''))).join('') : none('No deals with a step due this week.'), go('#/p-pipeline?div=hire', 'Pipeline')) : ''}
         ${has('hire') ? card('Hire', hireN, `
@@ -134,9 +144,15 @@
       catch (e) { $('md_msg').textContent = 'Could not add: ' + e.message; }
     };
     $('md_t').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('md_add').click(); });
+    if (X.signedBanner) X.signedBanner(document.getElementById('md_signed'));
+    el.querySelectorAll('[data-reopen]').forEach((b) => (b.onclick = async () => { try { await api('crm_tasks?id=eq.' + b.dataset.reopen, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Open', done_at: null, done_by: null }) }); re(); } catch (e) { alert(e.message); } }));
     el.querySelectorAll('[data-done]').forEach((b) => (b.onchange = async () => {
       b.disabled = true;
-      try { await api('crm_tasks?id=eq.' + b.dataset.done, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Done', done_at: new Date().toISOString(), done_by: email || null }) }); re(); }
+      try { await api('crm_tasks?id=eq.' + b.dataset.done, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Done', done_at: new Date().toISOString(), done_by: email || null }) });
+        const rw = b.closest('[data-trow]'), sp = rw && rw.querySelector('span'); if (sp) sp.style.cssText += ';text-decoration:line-through;opacity:.6';
+        const u = document.createElement('button'); u.className = 'mini'; u.textContent = 'Undo'; u.style.marginLeft = '6px'; if (rw) rw.appendChild(u);
+        const tm = setTimeout(re, 8000);
+        u.onclick = async () => { clearTimeout(tm); try { await api('crm_tasks?id=eq.' + b.dataset.done, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'Open', done_at: null, done_by: null }) }); } catch (e) {} re(); }; }
       catch (e) { b.disabled = false; alert('Could not tick off: ' + e.message); }
     }));
   };
