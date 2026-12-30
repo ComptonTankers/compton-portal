@@ -131,6 +131,7 @@
         <button id="ag_pdf">${a.signed_at ? 'Unsigned copy (PDF)' : 'Agreement PDF'}</button>
         ${a.id && ['Draft', 'Sent'].includes(a.status) ? '<button class="pri2" id="ag_esign">Send for e-signature</button><button id="ag_sign" style="border-color:#7C3AED;color:#6D28D9">Signed on paper</button>' : ''}
         ${a.signed_at && a.signature ? '<button class="pri2" id="ag_signed">Signed copy (PDF)</button>' : ''}
+        ${a.id && +a.deposit > 0 && a.status !== 'Cancelled' ? '<button id="ag_depinv">Deposit invoice</button><span id="ag_depst" class="small muted"></span>' : ''}
         ${a.id && ['Signed', 'Sent', 'Draft'].includes(a.status) ? '<button id="ag_start" style="border-color:#16A34A;color:#15803D">Start hire – units out</button>' : ''}
         ${a.status === 'On hire' ? '<button id="ag_endh" style="border-color:#DC2626;color:#B91C1C">End hire – units back</button>' : ''}
         ${a.id && ['Draft', 'Sent', 'Signed'].includes(a.status) ? '<button id="ag_cancel" style="margin-left:auto">Cancel agreement</button>' : ''}
@@ -215,6 +216,16 @@
         Object.assign(CUR, extra); if (!(await save(extra))) return; }
       pdf(CUR); };
     if ($('ag_signed')) $('ag_signed').onclick = () => pdf(CUR, true);
+    if ($('ag_depinv')) {   // the deposit invoice goes through Xero (Invoices page); found again by its reference
+      const dref = CUR.ref + ' deposit', show = (rows) => { const v = rows.filter((i) => !['VOIDED', 'DELETED'].includes(i.status));
+        $('ag_depst').innerHTML = v.length ? v.map((i) => 'Invoice <b>' + esc(i.number || 'draft') + '</b> ' + X.gbp(i.total) + ' – ' + esc(i.status || '') + (i.online_url ? ' · <a href="' + esc(i.online_url) + '" target="_blank">online invoice</a>' : '')).join(' · ') : ''; if (v.length) $('ag_depinv').textContent = 'Another deposit invoice'; };
+      api('invoices?select=number,total,status,online_url&reference=eq.' + encodeURIComponent(dref)).then(show).catch(() => {});
+      $('ag_depinv').onclick = async () => { if (!X.invoices) { alert('The invoices module is still loading – try again in a moment.'); return; } await X.invoices.status(); const SET = X.invoices.settings() || {}, u = (CUR.units || []).map((x) => x.unit + (x.description ? ' (' + x.description + ')' : '')).join(', ');
+        X.invoices.builder({ kind: 'deposit', title: 'Deposit invoice – ' + esc(CUR.ref), customer: CUR.customer, address: CUR.customer_address, email: CUR.invoice_email || CUR.contact_email, reference: dref, due_days: SET.deposit_due_days ?? 7, account_key: 'deposit_account',
+          note: 'Deposit / security for hire agreement <b>' + esc(CUR.ref) + '</b>' + (+CUR.deposit_weeks > 0 ? ' – ' + CUR.deposit_weeks + ' weeks’ hire' : '') + '. Send it with the agreement; the hire starts once it is paid.',
+          lines: [{ desc: 'Deposit / security – ' + (+CUR.deposit_weeks > 0 ? CUR.deposit_weeks + ' weeks’ hire ' : '') + 'for ' + u + ' under hire agreement ' + CUR.ref + (CUR.start_date ? ', hire starting ' + new Date(CUR.start_date).toLocaleDateString('en-GB') : '') + '.', qty: 1, rate: +CUR.deposit, account: SET.deposit_account || '' }],
+          after: async () => { show(await api('invoices?select=number,total,status,online_url&reference=eq.' + encodeURIComponent(dref)).catch(() => [])); } }); };
+    }
     if ($('ag_esign')) $('ag_esign').onclick = async () => {
       read(); if (!(CUR.units || []).length) { msg('Add the equipment first.'); return; }
       // whoever sends it signs for Tanker Rent UK Ltd – with the signature they drew once (asked for here the first time)
